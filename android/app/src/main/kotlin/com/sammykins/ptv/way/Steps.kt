@@ -24,7 +24,10 @@ data class Step(
     /** Whether [then] is close enough to need on a lock screen. */
     val soon: Boolean = false,
     val arrived: Boolean = false,
-)
+) {
+    /** The [detail] and [warning] on one line, such as `The 4:24 leaves at 4:34, 10 min late`. */
+    val brief get() = listOfNotNull(detail.ifEmpty { null }, warning).joinToString(if (warning?.first()?.isDigit() == true) ", " else ". ")
+}
 
 fun Itinerary.stepAt(
     now: Long,

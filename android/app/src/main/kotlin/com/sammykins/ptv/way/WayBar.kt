@@ -54,8 +54,7 @@ fun WayBar(
     ) {
         Column(Modifier.weight(1f)) {
             Text(step.todo, color = ink, style = Type.field, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val more = listOfNotNull(step.detail.ifEmpty { null }, step.warning).joinToString()
-            if (more.isNotEmpty()) Text(more, color = ink, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (step.brief.isNotEmpty()) Text(step.brief, color = ink, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         step.line?.let { Icon(Glyphs.of(it.kind), it.name, Modifier.clip(RoundedCornerShape(8.dp)).background(it.fill).padding(6.dp).size(14.dp), it.fill.ink) }
     }

@@ -27,7 +27,7 @@ fun wayNotice(
     val lines =
         listOfNotNull(
             step.line?.let { "${it.name} ${sign(step.toward)}" },
-            listOfNotNull(step.detail.ifEmpty { null }, step.warning).joinToString(". ").ifEmpty { null },
+            step.brief.ifEmpty { null },
             step.then?.takeIf { step.soon },
             step.thenWarning?.takeIf { step.soon },
         )
