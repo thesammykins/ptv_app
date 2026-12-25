@@ -1,0 +1,85 @@
+namespace ptvbridge
+
+@derive(std.Json)
+struct Plan {
+    /// Places by ID, as `find` gives them.
+    from: str
+    to: str
+    /// Unix time. Exactly one is set.
+    leave: Option<i64> = .None
+    arrive: Option<i64> = .None
+}
+
+@derive(std.Json)
+struct Trips { trips: Vec<Trip> }
+
+@derive(std.Json)
+struct Trip {
+    depart: i64
+    arrive: i64
+    changes: u64
+    legs: Vec<LegRow>
+}
+
+/// A walk has no line.
+@derive(std.Json)
+struct LegRow {
+    depart: i64
+    arrive: i64
+    line: Option<LineRow> = .None
+    toward: str = ""
+    platform: str = ""
+    /// The rider is already on board, because the last ride's train becomes this one.
+    stay: bool = false
+    /// Where a ride calls, from getting on to getting off.
+    calls: Vec<CallRow> = []
+}
+
+@derive(std.Json)
+struct LineRow {
+    id: str
+    name: str
+    long_name: str
+    mode: u64
+}
+
+@derive(std.Json)
+struct CallRow {
+    stop: str
+    name: str
+    at: i64
+}
+
+fn plan(t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str {
+    let when: ptv.plan.When = if p.leave is .Some(n) { .LeaveAt(n) } else if p.arrive is .Some(n) { .ArriveBy(n) } else { return refused("there was no time to plan for") }
+    let .Some(from) = place_called(t.net, p.from) else { return refused("the start isn't in this timetable") }
+    let .Some(to) = place_called(t.net, p.to) else { return refused("the destination isn't in this timetable") }
+    let q = ptv.plan.Query { from: ptv.place.doors(t.net, from), to: ptv.place.doors(t.net, to), when, on_request: false }
+    let found = ptv.plan.plan(t, zone, q) catch { ptv.plan.NotCovered { .. } => return refused("the timetable doesn't cover that day") }
+    // The planner gives the best trip last.
+    std.json.encode(Trips { trips: [trip(t, zone, found[found.len() - n]) for n in 1..=found.len()] })
+}
+
+fn place_called(t: ptv.pack.Network, id: str) -> Option<u64> { t.places.find_index({ p => p.id == id }) }
+
+fn trip(t: ptv.pack.Timetable, zone: time.TimeZone, j: ptv.plan.Journey) -> Trip {
+    Trip { depart: j.depart, arrive: j.arrive, changes: j.changes, legs: [leg(t, zone, l) for l in j.legs] }
+}
+
+fn leg(t: ptv.pack.Timetable, zone: time.TimeZone, l: ptv.plan.Leg) -> LegRow {
+    match l {
+        .Walk(w) => LegRow { depart: w.depart, arrive: w.arrive }
+        .Ride(r) => {
+            let route = t.net.routes[t.pattern_route[ptv.plan.pattern_of(t, r.trip)].to_u64()]
+            let start = ptv.clock.service_start(zone, r.day)
+            let calls = ptv.lookup.calls(t, r.trip)
+            LegRow {
+                depart: r.depart, arrive: r.arrive, stay: r.stay
+                line: .Some(LineRow { id: route.id.clone(), name: route.short_name.clone(), long_name: route.long_name.clone(), mode: route.mode })
+                toward: t.signs[t.trip_sign[r.trip].to_u64()].headsign.clone()
+                platform: t.net.stops[calls[r.on].stop].platform.clone()
+                calls: [CallRow { stop: t.net.stops[calls[i].stop].id.clone(), name: t.net.stops[ptv.lookup.listed(t.net, calls[i].stop)].name.clone(), at: start + (if i == r.off { calls[i].arrives } else { calls[i].departs }).to_i64() } for i in r.on..=r.off]
+            }
+        }
+    }
+}

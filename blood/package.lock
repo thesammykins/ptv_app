@@ -1,0 +1,34 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "csv"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.19"
+      commit: "2d107f137191b2c89b36998034017627a48fbf34"
+      hash: "blake3:0ac8ef89790701cb4db8aa0bfdb1261ddef45bae869463f17f31914fa5866203"
+      path: "pkg/csv"
+    }
+    LockedDep {
+      name: "ptv"
+      url: "https://github.com/thesammykins/ptv_cli"
+      version: "0.1.0"
+      ref: "refs/tags/v1.0.1"
+      commit: "36183d529a59d9cd4cfe5068102c9411ae59e206"
+      hash: "blake3:c4290c17be9ac7138d87dba02b66dc41d4d5d04a9e9ee3ce26c0f337e6591978"
+      path: "core"
+      deps: ["csv", "time"]
+      caps: [.Fs]
+    }
+    LockedDep {
+      name: "time"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.19"
+      commit: "2d107f137191b2c89b36998034017627a48fbf34"
+      hash: "blake3:07e6293ec9289118054395332d7b0760185d79afdc1d9863e5a6e4c80a34a4ea"
+      path: "pkg/time"
+      caps: [.Fs]
+    }
+  ]
+}

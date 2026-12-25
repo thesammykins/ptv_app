@@ -1,0 +1,10 @@
+.gradle/
+.kotlin/
+.blood/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.amp/portals/*
+.amp/in/

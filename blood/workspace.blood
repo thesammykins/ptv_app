@@ -1,0 +1,8 @@
+Workspace {
+    members: ["bridge"]
+    toolchain: "0.0.19"
+    grants: [
+        // Blood's time package can load zone files from disk. The bridge gives nothing the right to.
+        Grant { via: ["ptv", "time"], caps: [.Fs] }
+    ]
+}

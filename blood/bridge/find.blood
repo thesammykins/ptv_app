@@ -1,0 +1,34 @@
+namespace ptvbridge
+
+@derive(std.Json)
+struct Find { text: str }
+
+@derive(std.Json)
+struct Matches {
+    /// Whether the words can only mean the one place.
+    sure: bool
+    places: Vec<PlaceRow>
+}
+
+@derive(std.Json)
+struct PlaceRow {
+    id: str
+    name: str
+    suburb: str
+    railway: bool
+    lat: f64
+    lon: f64
+}
+
+fn find(t: ptv.pack.Network, f: Find) -> Matches {
+    match ptv.place.find(t, f.text, []) {
+        .One(p) => Matches { sure: true, places: [place_row(t, p)] }
+        .Several(all) => Matches { sure: false, places: [place_row(t, p) for p in all] }
+        .Nothing => Matches { sure: false, places: [] }
+    }
+}
+
+fn place_row(t: ptv.pack.Network, place: u64) -> PlaceRow {
+    let p = t.places[place]
+    PlaceRow { id: p.id.clone(), name: p.name.clone(), suburb: if p.suburb is .Some(s) { t.suburbs[s].clone() } else { "" }, railway: p.railway, lat: p.at.lat, lon: p.at.lon }
+}

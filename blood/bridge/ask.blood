@@ -1,0 +1,33 @@
+namespace ptvbridge
+
+/// One question. Exactly one field is set.
+@derive(std.Json)
+struct Question {
+    find: Option<Find> = .None
+    plan: Option<Plan> = .None
+}
+
+/// Days are counted from 1 January 1970, as `LocalDate.ofEpochDay` does.
+@derive(std.Json, Copy)
+struct Opened {
+    first_day: i64
+    last_day: i64
+    built_at: i64
+    places: u64
+}
+
+@derive(std.Json)
+struct Refused { error: str }
+
+fn opened(t: ptv.pack.Network) -> Opened {
+    Opened { first_day: t.first_day, last_day: t.first_day + t.days.to_i64() - 1, built_at: t.feed.built_at, places: t.places.len() }
+}
+
+fn reply(t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str {
+    let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return refused("the question can't be read") }
+    if q.find is .Some(f) { return std.json.encode(find(t.net, f)) }
+    if q.plan is .Some(p) { return plan(t, zone, p) }
+    refused("there was no question")
+}
+
+fn refused(why: str) -> str { std.json.encode(Refused { error: why.clone() }) }

@@ -1,0 +1,39 @@
+namespace ptvbridge
+
+/// The app's side of the bridge, in `jni.c`. Blood lends it bytes for the length of one call, and
+/// it copies what it needs. It must never keep an address, because Blood frees a value after its
+/// last use here, even while C still has the address.
+extern service Phone {
+    fn load(vm: u64) -> i32 = "ptvbridge_load"
+    /// Waits for the next question and returns its length, or below zero when there won't be one.
+    fn next() -> i64 = "ptvbridge_next"
+    /// Copies in the question that `next` announced.
+    fn take(mut into: [u8]) = "ptvbridge_take"
+    /// Returns below zero when the app has stopped listening.
+    fn answer(text: [u8]) -> i32 = "ptvbridge_answer"
+}
+
+/// Android calls this when it loads the library. It's here and not in `jni.c` because Blood hides
+/// every symbol that it doesn't export itself.
+@export("JNI_OnLoad")
+pub fn load(vm: u64, _reserved: u64) -> i32 { provide { Phone } { Phone.load(vm) } }
+
+/// Answers questions about one timetable until there are no more, and then returns 1. It returns 2
+/// when the file isn't a timetable that this version can read, and 0 after a trap.
+@export("ptvbridge_run")
+pub fn run(pack: [u8]) -> i32 { provide { Phone } { serve(pack) } }
+
+fn serve(pack: [u8]) -> i32 needs { Phone } {
+    let t = ptv.pack.decode(pack) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => return 2 }
+    let zone = ptv.clock.melbourne() catch { time.TzError { .. } => return 2 }
+    let open = std.json.encode(opened(t.net))
+    if Phone.answer(open) < 0 { return 1 }
+    loop {
+        let n = Phone.next()
+        if n < 0 { return 1 }
+        let question: Vec<u8> = Vec.filled(n.to_u64(), 0)
+        Phone.take(mut question)
+        let said = reply(t, zone, question)
+        if Phone.answer(said) < 0 { return 1 }
+    }
+}

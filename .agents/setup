@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Prepares a fresh Amp orb to build the app: a JDK, the Android SDK and NDK, the Blood compiler that
+# blood/workspace.blood pins, and a warm build. Idempotent; a warm run downloads nothing.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() { printf '==> %s (%ss)\n' "$1" "$SECONDS"; }
+sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
+cli="$HOME/.local/bin/android"
+packages=(platform-tools platforms/android-37.2 build-tools/36.0.0 ndk/29.0.14206865)
+
+step "JDK 21"
+if ! command -v javac >/dev/null 2>&1; then
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless >/dev/null
+fi
+
+step "Android SDK and NDK"
+[ -x "$cli" ] || curl -fsSL --compressed https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+missing=()
+for package in "${packages[@]}"; do [ -d "$sdk/$package" ] || missing+=("$package"); done
+if ((${#missing[@]})); then "$cli" --no-metrics --sdk="$sdk" sdk install "${missing[@]}"; fi
+[ -f local.properties ] || printf 'sdk.dir=%s\n' "$sdk" >local.properties
+
+step "Blood"
+tools/install-blood.sh
+(cd blood && "$HOME/.blood/bin/blood" pkg fetch)
+
+step "warm build"
+./gradlew --quiet assembleDebug
+step "done"

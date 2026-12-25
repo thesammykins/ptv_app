@@ -1,0 +1,10 @@
+Package {
+    name: "ptvbridge"
+    deps: [
+        Dep { name: "ptv", source: .Git { url: "https://github.com/thesammykins/ptv_cli", tag: "v1.0.1", path: "core" }, caps: [.Fs] }
+    ]
+    ffi: Ffi {
+        symbols: ["JNI_OnLoad", "ptvbridge_run", "ptvbridge_load", "ptvbridge_next", "ptvbridge_take", "ptvbridge_answer"]
+        common: Link { c_sources: ["jni.c"] }
+    }
+}
