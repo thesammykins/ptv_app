@@ -108,7 +108,7 @@ fun LineScreen(
             }
         }
         when (due.gone) {
-            Gone.No -> late(due.late)?.let { Status(it, MaterialTheme.colorScheme.warning) }
+            Gone.No -> late(due.at, due.late, clock)?.let { Status(it, MaterialTheme.colorScheme.warning) }
             Gone.Cancelled -> Status("Cancelled", MaterialTheme.colorScheme.error)
             Gone.PassesStop -> Status("Won’t stop at ${stopName(way.stop)}", MaterialTheme.colorScheme.error)
         }

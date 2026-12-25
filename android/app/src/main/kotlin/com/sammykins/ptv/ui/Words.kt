@@ -65,6 +65,13 @@ fun walkMinutes(seconds: Long): Long = ((seconds + 30) / 60).coerceAtLeast(1)
 
 fun late(seconds: Long?): String? = seconds?.takeIf { it >= 60 }?.let { "${it / 60} min late" }
 
+/** Such as `The 4:24 is 10 min late`, for beside an [at] of 4:34. A delay alone reads as one still to add. */
+fun late(
+    at: Long,
+    seconds: Long?,
+    clock: Clock,
+): String? = late(seconds)?.let { "The ${clock.time(at - (seconds ?: 0))} is $it" }
+
 fun Kind.word(): String = name.lowercase(Locale.ENGLISH)
 
 private val NUMBER_IN_FRONT = Regex("""^(\d+\w?)-""")

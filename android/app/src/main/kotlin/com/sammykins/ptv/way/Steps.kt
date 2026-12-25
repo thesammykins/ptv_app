@@ -10,6 +10,7 @@ import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.some
 import com.sammykins.ptv.ui.walkMinutes
 import com.sammykins.ptv.ui.word
+import kotlin.math.abs
 
 /** What a rider should do at one moment, and what comes after it. */
 data class Step(
@@ -61,8 +62,9 @@ private fun waiting(
     val leaves =
         when {
             ride.late == null -> "Leaves at ${clock.time(ride.depart)}"
-            minutes <= 0 -> "The ${clock.time(ride.depart)} leaves now"
-            else -> "The ${clock.time(ride.depart)} leaves in $minutes min"
+            minutes <= 0 -> "The ${clock.time(ride.due)} leaves now"
+            abs(ride.late) >= 60 -> "The ${clock.time(ride.due)} leaves at ${clock.time(ride.depart)}"
+            else -> "The ${clock.time(ride.due)} leaves in $minutes min"
         }
     return Step(todo, ride.line, ride.toward, leaves, ride.trouble(clock) ?: late(ride.late), "Then ${some(ride.calls.size - 1, "stop")} to ${shortName(ride.to.name)}, ${clock.time(ride.arrive)}")
 }
@@ -78,7 +80,7 @@ private fun Itinerary.riding(
     val to = shortName(ride.to.name)
     val stay = ride.stays.find { it.at == left.first().name }
     val (then, thenWarning) = after(i, clock)
-    val warning = late(ride.late)
+    val warning = late(ride.depart, ride.late, clock)
     if (stay != null && left.size > 1) {
         val rest = "${some(left.size, "stop")} to $to"
         val detail = stay.becomes?.let { "It becomes the ${it.name} ${it.kind.word()}, $rest" } ?: rest
@@ -105,9 +107,9 @@ private fun Itinerary.after(
 /** Why the rider may not catch a ride, or null. */
 fun Stage.Ride.trouble(clock: Clock): String? =
     when {
-        gone == Gone.Cancelled -> "The ${clock.time(depart)} is cancelled"
-        gone == Gone.PassesStop -> "The ${clock.time(depart)} won’t stop here"
-        missed -> "You’ll miss the ${clock.time(depart)}"
+        gone == Gone.Cancelled -> "The ${clock.time(due)} is cancelled"
+        gone == Gone.PassesStop -> "The ${clock.time(due)} won’t stop here"
+        missed -> "You’ll miss the ${clock.time(due)}"
         spare != null && spare < 60 -> "Under 1 min to spare"
         spare != null && spare < Itinerary.TIGHT -> "1 min to spare"
         else -> null

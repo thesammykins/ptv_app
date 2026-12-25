@@ -215,7 +215,7 @@ private fun TripCard(
                 Text(length(trip.depart, trip.arrive), Modifier.alignByBaseline(), colours.quiet, style = Type.body)
             }
             Bar(trip, scale, Modifier.padding(top = 8.dp))
-            trip.warning?.let { Text(it, color = colours.warning, style = Type.small) }
+            trip.warning(clock)?.let { Text(it, color = colours.warning, style = Type.small) }
         }
         val motion = MaterialTheme.motionScheme
         AnimatedVisibility(

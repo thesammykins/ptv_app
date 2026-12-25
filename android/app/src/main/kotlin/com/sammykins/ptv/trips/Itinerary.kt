@@ -4,6 +4,7 @@ import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Trip
+import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.late
 import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.stopNumber
@@ -22,9 +23,9 @@ class Itinerary(
     val spare: Long? = rides.mapNotNull { it.spare }.minOrNull()
 
     /** What could go wrong, or null. */
-    val warning: String? =
+    fun warning(clock: Clock): String? =
         listOfNotNull(
-            rides.firstNotNullOfOrNull { late(it.late) },
+            rides.firstNotNullOfOrNull { late(it.depart, it.late, clock) },
             spare?.takeIf { it < TIGHT }?.let { if (it < 60) "under 1 min to change" else "1 min to change" },
         ).joinToString().replaceFirstChar { it.uppercase() }.ifEmpty { null }
 
@@ -82,6 +83,9 @@ sealed interface Stage {
     ) : Stage {
         override val depart get() = parts.first().depart
         override val arrive get() = parts.last().arrive
+
+        /** When the timetable has it leaving, which is what riders call it by. */
+        val due get() = depart - (late ?: 0)
         val line get() = parts.first().line
         val toward get() = parts.first().toward
         val from get() = calls.first()

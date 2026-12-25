@@ -92,7 +92,7 @@ private fun RideRow(
         }
         // A walk before the ride has already said so.
         if (!afterWalk) ride.trouble(clock)?.let { Warning(it) }
-        late(ride.late)?.let { Warning(it) }
+        late(ride.depart, ride.late, clock)?.let { Warning(it) }
     }
 }
 
