@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +79,10 @@ import com.sammykins.ptv.ui.stopName
 import com.sammykins.ptv.ui.warning
 import com.sammykins.ptv.ui.word
 import com.sammykins.ptv.way.Following
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long an opening trip takes to settle. */
+private const val FOLLOW_MS = 1000L
 
 /** What the planner said, and when it was asked. */
 private sealed interface Answer {
@@ -188,13 +196,29 @@ private fun TripList(
 ) = BoxWithConstraints(modifier.fillMaxWidth()) {
     val timed = trips.filter { it.bused == null }
     val scale = if (timed.isEmpty()) null else with(LocalDensity.current) { Scale.over(timed, (maxWidth - 56.dp).toPx()) }
+    val list = rememberLazyListState()
+    // The steps and the Go button both take room, so follow the bottom of the open trip while they come in.
+    LaunchedEffect(chosen) {
+        if (chosen != null) {
+            withTimeoutOrNull(FOLLOW_MS) {
+                snapshotFlow { list.hidden(chosen) }.collect { if (it > 0) list.scrollBy(it.toFloat()) }
+            }
+        }
+    }
     Column {
         // Above a trip without times it would have nothing to measure.
         if (scale != null && timed.size == trips.size) Axis(scale, Modifier.padding(start = 28.dp, end = 28.dp, bottom = 4.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
             itemsIndexed(trips) { i, trip -> TripCard(trip, scale, Corners.down(i, trips.size), open = i == chosen) { onChoose(i) } }
         }
     }
+}
+
+/** How much of a trip is below the bottom of the list, as far as its top can move up. */
+private fun LazyListState.hidden(trip: Int): Int {
+    val it = layoutInfo.visibleItemsInfo.find { it.index == trip } ?: return 0
+    val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    return minOf(it.offset + it.size - end, it.offset)
 }
 
 @Composable

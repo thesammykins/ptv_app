@@ -21,7 +21,7 @@ struct Here {
     lon: f64
 }
 
-/// The best trip comes first.
+/// The best trip comes first, then any others worth choosing between, and then what goes there next.
 @derive(std.Json)
 struct Trips {
     trips: Vec<Trip>
@@ -96,7 +96,7 @@ struct LostRow {
     next_at: i64 = 0
 }
 
-fn plan(t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { Phone } {
+fn plan(mut t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { Phone } {
     let when: ptv.plan.When = if p.leave is .Some(n) { .LeaveAt(n) } else if p.arrive is .Some(n) { .ArriveBy(n) } else { return refused("there was no time to plan for") }
     let .Some(to) = place_called(t.net, p.to) else { return refused("the destination isn't in this timetable") }
     let from = if p.here is .Some(h) { ptv.place.around(t.net, ptv.pack.Point { lat: h.lat, lon: h.lon }, WALK) } else {
@@ -110,9 +110,12 @@ fn plan(t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { Phon
     let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: if soon { alerts(t, p.now) } else { [] } }
     let chosen = try {
         let found = ptv.plan.plan(t, zone, q)?
-        ptv.trips.choose(t, zone, q, move found, mut news, { f => hear_if(soon, f) })?
+        ptv.trips.choose(mut t, zone, q, move found, mut news, { f => hear_if(soon, f) })?
     } catch { ptv.plan.NotCovered { .. } => return refused("the timetable doesn't cover that day") }
-    std.json.encode(Trips { trips: [trip(t, zone, news, c) for c in chosen.choices], bused: bused(t, zone, news, chosen.bused), lost: [lost(t, l) for l in chosen.lost] })
+    let all = chosen.choices.clone()
+    // Without set times on the way there, more trips the long way round are no help.
+    if chosen.bused is .None { all.append_move(ptv.trips.others(mut t, zone, q, all, ptv.trips.ENOUGH_TO_LIST, mut news, { f => hear_if(soon, f) })) }
+    std.json.encode(Trips { trips: [trip(t, zone, news, c) for c in all], bused: bused(t, zone, news, chosen.bused), lost: [lost(t, l) for l in chosen.lost] })
 }
 
 fn hear_if(soon: bool, f: ptv.realtime.Feed) -> Option<ptv.realtime.Snapshot> needs { Phone } { if soon { hear(f) } else { .None } }
@@ -219,7 +222,7 @@ struct RescueRow {
     bused: Option<BusedRow>
 }
 
-fn follow(t: ptv.pack.Timetable, zone: time.TimeZone, f: Follow) -> str needs { Phone } {
+fn follow(mut t: ptv.pack.Timetable, zone: time.TimeZone, f: Follow) -> str needs { Phone } {
     try {
         let mine = legs_of(t, zone, f.legs)?
         let others = [legs_of(t, zone, o)? for o in f.others]
@@ -228,11 +231,11 @@ fn follow(t: ptv.pack.Timetable, zone: time.TimeZone, f: Follow) -> str needs { 
         let modes: Vec<u64> = []
         for o in others { modes.append_move(modes_of(t, o)) }
         modes.append_move(modes_of(t, mine))
-        news.heard.listen(modes, { x => hear(x) })
+        news.heard.listen(mut t, zone, modes, { x => hear(x) })
         let now = trip(t, zone, news, news.about(t, zone, journey_of(mine)))
         let then = [trip(t, zone, news, news.about(t, zone, journey_of(o))) for o in others]
         // A timetable that ends tonight has nothing to say about tomorrow.
-        let found = ptv.trips.rescue(t, zone, journey_of(mine), ptv.place.doors(t.net, to), f.now, mut news, { x => hear(x) }) catch { ptv.plan.NotCovered { .. } => Option.None<ptv.trips.Rescue> }
+        let found = ptv.trips.rescue(mut t, zone, journey_of(mine), ptv.place.doors(t.net, to), f.now, mut news, { x => hear(x) }) catch { ptv.plan.NotCovered { .. } => Option.None<ptv.trips.Rescue> }
         std.json.encode(Followed { trip: now, others: then, rescue: if found is .Some(r) { .Some(rescue_row(t, zone, news, r)) } else { .None } })
     } catch { Unknown { why } => refused(why) }
 }

@@ -26,13 +26,13 @@ fn opened(t: ptv.pack.Network) -> Opened {
     Opened { first_day: t.first_day, last_day: t.first_day + t.days.to_i64() - 1, built_at: t.feed.built_at, places: t.places.len() }
 }
 
-fn reply(t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str needs { Phone } {
+fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str needs { Phone } {
     let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return refused("the question can't be read") }
     if q.find is .Some(f) { return std.json.encode(find(t.net, f)) }
-    if q.near is .Some(n) { return near(t, zone, n) }
-    if q.calls is .Some(k) { return calls(t, zone, k) }
-    if q.plan is .Some(p) { return plan(t, zone, p) }
-    if q.follow is .Some(f) { return follow(t, zone, f) }
+    if q.near is .Some(n) { return near(mut t, zone, n) }
+    if q.calls is .Some(k) { return calls(mut t, zone, k) }
+    if q.plan is .Some(p) { return plan(mut t, zone, p) }
+    if q.follow is .Some(f) { return follow(mut t, zone, f) }
     refused("there was no question")
 }
 

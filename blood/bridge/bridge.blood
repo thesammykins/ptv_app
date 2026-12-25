@@ -30,7 +30,7 @@ pub fn serve(pack: [u8]) -> i32 needs { Phone } {
         if n < 0 { return 1 }
         let question: Vec<u8> = Vec.filled(n.to_u64(), 0)
         Phone.take(mut question)
-        let said = reply(t, zone, question)
+        let said = reply(mut t, zone, question)
         if Phone.answer(said) < 0 { return 1 }
     }
 }
