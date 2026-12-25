@@ -7,7 +7,12 @@ import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 
-/** Why a question has no answer. */
+/** The planner has no answer to a question, such as one about a day that the timetable doesn't cover. */
+class RefusedException(
+    message: String,
+) : Exception(message)
+
+/** The planner has stopped, and answers nothing more. */
 class PlannerException(
     message: String,
     cause: Throwable? = null,
@@ -16,9 +21,13 @@ class PlannerException(
 /**
  * Finds places and plans trips in one timetable. The planner has a thread of its own and answers one question at a
  * time. It skips a question that nobody is waiting for any more.
+ *
+ * [hear] gives the latest from a live feed at this address, or null. It's called on the planner's thread, so the
+ * answer waits for it.
  */
 class Planner(
     pack: File,
+    private val hear: (String) -> ByteArray?,
 ) : AutoCloseable {
     private class Asked(
         val question: ByteArray,
@@ -54,9 +63,21 @@ class Planner(
     /** What the timetable covers, once it's open. */
     suspend fun opened(): Opened = read(opening.await())
 
-    suspend fun find(text: String): Matches = ask(Question(find = Find(text)))
+    /** The places [text] could mean. Of those that fit equally well, stations come first and then the nearest to [here]. */
+    suspend fun find(
+        text: String,
+        here: Here? = null,
+    ): Matches = ask(Question(find = Find(text, here)))
+
+    suspend fun near(near: Near): List<NearbyLine> = ask<Nearby>(Question(near = near)).lines
+
+    /** Where a service calls from here on. */
+    suspend fun calls(ride: RideKey): List<Call> = ask<Calls>(Question(calls = ride)).calls
 
     suspend fun plan(plan: Plan): Trips = ask(Question(plan = plan))
+
+    /** How a trip is running now. */
+    suspend fun follow(trip: Trip): Trip = ask(Question(follow = Follow(trip.legs.map { FollowLeg(it.walk, it.ride?.key) })))
 
     /** Finishes the question in hand and gives back the memory. */
     override fun close() = end(PlannerException("the planner is closed"))
@@ -76,7 +97,7 @@ class Planner(
 
     private inline fun <reified T> read(answer: ByteArray): T {
         val text = answer.decodeToString()
-        if (text.startsWith("{\"error\":")) throw PlannerException(json.decodeFromString<Refused>(text).error)
+        if (text.startsWith("{\"error\":")) throw RefusedException(json.decodeFromString<Refused>(text).error)
         return json.decodeFromString(text)
     }
 
@@ -107,6 +128,8 @@ class Planner(
                 }
             }
         }
+
+        override fun hear(url: String): ByteArray? = this@Planner.hear(url)
 
         override fun answer(text: ByteArray) {
             current?.answer?.complete(text) ?: opening.complete(text)

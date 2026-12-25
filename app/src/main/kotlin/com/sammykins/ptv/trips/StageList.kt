@@ -1,0 +1,115 @@
+package com.sammykins.ptv.trips
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.ui.LineAndSign
+import com.sammykins.ptv.ui.LocalClock
+import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.late
+import com.sammykins.ptv.ui.quiet
+import com.sammykins.ptv.ui.shortName
+import com.sammykins.ptv.ui.sign
+import com.sammykins.ptv.ui.some
+import com.sammykins.ptv.ui.street
+import com.sammykins.ptv.ui.walkMinutes
+import com.sammykins.ptv.ui.warning
+import com.sammykins.ptv.ui.word
+import com.sammykins.ptv.way.trouble
+
+/** Every step of a trip. */
+@Composable
+fun StageList(trip: Itinerary) =
+    Column(Modifier.padding(bottom = 8.dp)) {
+        trip.stages.forEachIndexed { i, stage ->
+            when (stage) {
+                is Stage.Walk -> WalkRow(trip, stage, trip.stages.getOrNull(i + 1) as Stage.Ride?)
+                is Stage.Ride -> RideRow(stage, afterWalk = trip.stages.getOrNull(i - 1) is Stage.Walk)
+            }
+        }
+    }
+
+@Composable
+private fun WalkRow(
+    trip: Itinerary,
+    walk: Stage.Walk,
+    next: Stage.Ride?,
+) = StageRow(walk.depart, quiet = true, {
+    val dots = PathEffect.dashPathEffect(floatArrayOf(0f, 5.dp.toPx()))
+    val x = size.width / 2
+    drawLine(it, Offset(x, 2.dp.toPx()), Offset(x, size.height - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round, dots)
+}) {
+    val to = next?.let { " to ${listOfNotNull(trip.elsewhere(it), it.place).joinToString()}" }.orEmpty()
+    Text("Walk ${walkMinutes(walk.arrive - walk.depart)} min$to", color = MaterialTheme.colorScheme.quiet, style = Type.small)
+    next?.trouble(LocalClock.current)?.let { Warning(it) }
+}
+
+@Composable
+private fun RideRow(
+    ride: Stage.Ride,
+    afterWalk: Boolean,
+) {
+    val clock = LocalClock.current
+    val colour = ride.line.fill
+    StageRow(ride.depart, quiet = false, { drawRoundRect(colour, cornerRadius = CornerRadius(3.dp.toPx())) }) {
+        LineAndSign(ride.line, sign(ride.toward), small = true)
+        val start =
+            when {
+                ride.platform.isNotEmpty() -> "${ride.place.replaceFirstChar { it.uppercase() }}, "
+                afterWalk -> ""
+                else -> "${street(ride.from.name)}, "
+            }
+        Text(
+            "$start${some(ride.calls.size - 1, "stop")}, off at ${shortName(ride.to.name)} ${clock.time(ride.arrive)}",
+            Modifier.padding(top = 3.dp),
+            MaterialTheme.colorScheme.quiet,
+            style = Type.small,
+        )
+        for (stay in ride.stays) {
+            val becomes = stay.becomes?.let { ", where it becomes the ${it.name} ${it.kind.word()}" }.orEmpty()
+            Text("Stay on at ${shortName(stay.at)}$becomes", style = Type.small)
+        }
+        // A walk before the ride has already said so.
+        if (!afterWalk) ride.trouble(clock)?.let { Warning(it) }
+        late(ride.late)?.let { Warning(it) }
+    }
+}
+
+@Composable
+private fun Warning(text: String) = Text(text, color = MaterialTheme.colorScheme.warning, style = Type.small)
+
+@Composable
+private fun StageRow(
+    at: Long,
+    quiet: Boolean,
+    rail: DrawScope.(Color) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val grey = MaterialTheme.colorScheme.quiet
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+        Text(LocalClock.current.time(at), Modifier.width(48.dp).padding(top = 3.dp), if (quiet) grey else MaterialTheme.colorScheme.onBackground, style = Type.small)
+        Box(Modifier.width(6.dp).fillMaxHeight().drawBehind { rail(grey) })
+        Column(Modifier.weight(1f).padding(top = 3.dp, bottom = 9.dp)) { content() }
+    }
+}

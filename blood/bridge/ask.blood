@@ -4,7 +4,10 @@ namespace ptvbridge
 @derive(std.Json)
 struct Question {
     find: Option<Find> = .None
+    near: Option<Near> = .None
+    calls: Option<RideKey> = .None
     plan: Option<Plan> = .None
+    follow: Option<Follow> = .None
 }
 
 /// Days are counted from 1 January 1970, as `LocalDate.ofEpochDay` does.
@@ -23,11 +26,24 @@ fn opened(t: ptv.pack.Network) -> Opened {
     Opened { first_day: t.first_day, last_day: t.first_day + t.days.to_i64() - 1, built_at: t.feed.built_at, places: t.places.len() }
 }
 
-fn reply(t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str {
+fn reply(t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str needs { Phone } {
     let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return refused("the question can't be read") }
     if q.find is .Some(f) { return std.json.encode(find(t.net, f)) }
+    if q.near is .Some(n) { return near(t, zone, n) }
+    if q.calls is .Some(k) { return calls(t, zone, k) }
     if q.plan is .Some(p) { return plan(t, zone, p) }
+    if q.follow is .Some(f) { return follow(t, zone, f) }
     refused("there was no question")
 }
 
 fn refused(why: str) -> str { std.json.encode(Refused { error: why.clone() }) }
+
+/// Asks the app for a live feed. It has a few seconds to answer.
+fn hear(f: ptv.realtime.Feed) -> Option<ptv.realtime.Snapshot> needs { Phone } {
+    let n = Phone.hear(std.bytes.of_str(f.url()))
+    if n < 0 { return .None }
+    let said: Vec<u8> = Vec.filled(n.to_u64(), 0)
+    Phone.take(mut said)
+    let now = ptv.realtime.read(said) catch { ptv.realtime.Broken {} => return .None }
+    .Some(now)
+}

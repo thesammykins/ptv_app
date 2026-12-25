@@ -1,0 +1,132 @@
+package com.sammykins.ptv.trips
+
+import com.sammykins.ptv.planner.Call
+import com.sammykins.ptv.planner.Gone
+import com.sammykins.ptv.planner.Line
+import com.sammykins.ptv.planner.Trip
+import com.sammykins.ptv.ui.late
+import com.sammykins.ptv.ui.shortName
+import com.sammykins.ptv.ui.stopNumber
+import com.sammykins.ptv.ui.street
+
+/** A trip as the rider sees it. A train that carries on as another is one ride, with a part for each line. */
+class Itinerary(
+    val trip: Trip,
+) {
+    val stages: List<Stage> = stages(trip)
+    val rides: List<Stage.Ride> = stages.filterIsInstance<Stage.Ride>()
+    val depart: Long = stages.first().depart
+    val arrive: Long = stages.last().arrive
+
+    /** Seconds to spare at the tightest change, or null without a change. */
+    val spare: Long? = rides.mapNotNull { it.spare }.minOrNull()
+
+    /** What could go wrong, or null. */
+    val warning: String? =
+        listOfNotNull(
+            rides.firstNotNullOfOrNull { late(it.late) },
+            spare?.takeIf { it < TIGHT }?.let { if (it < 60) "under 1 min to change" else "1 min to change" },
+        ).joinToString().replaceFirstChar { it.uppercase() }.ifEmpty { null }
+
+    /** The station to walk to when the next ride leaves from another one. */
+    fun elsewhere(ride: Stage.Ride): String? {
+        val last = rides.getOrNull(rides.indexOf(ride) - 1) ?: return null
+        val there = shortName(ride.from.name)
+        return there.takeIf { ride.platform.isNotEmpty() && shortName(last.to.name) != there }
+    }
+
+    companion object {
+        /** A change with less than this to spare could be missed. The planner goes by the same number. */
+        const val TIGHT = 120L
+
+        /** Walks shorter than this only join the street to the platform. */
+        private const val SHORTEST_WALK = 15L
+
+        private fun stages(trip: Trip): List<Stage> {
+            val out = mutableListOf<Stage>()
+            for (leg in trip.legs) {
+                val ride = leg.ride
+                val last = out.lastOrNull()
+                if (ride == null) {
+                    if (leg.arrive - leg.depart >= SHORTEST_WALK) out += Stage.Walk(leg.depart, leg.arrive)
+                } else if (ride.key.stay && last is Stage.Ride) {
+                    out[out.lastIndex] = last.goOn(ride.line, ride.toward, ride.calls)
+                } else {
+                    val part = Part(ride.line, ride.toward, leg.depart, leg.arrive)
+                    out += Stage.Ride(listOf(part), ride.calls, emptyList(), ride.platform, ride.late, ride.spare, ride.gone)
+                }
+            }
+            return out
+        }
+    }
+}
+
+sealed interface Stage {
+    val depart: Long
+    val arrive: Long
+
+    data class Walk(
+        override val depart: Long,
+        override val arrive: Long,
+    ) : Stage
+
+    data class Ride(
+        val parts: List<Part>,
+        val calls: List<Call>,
+        /** Where the rider stays on board as one service becomes another. */
+        val stays: List<Stay>,
+        val platform: String,
+        val late: Long?,
+        val spare: Long?,
+        val gone: Gone,
+    ) : Stage {
+        override val depart get() = parts.first().depart
+        override val arrive get() = parts.last().arrive
+        val line get() = parts.first().line
+        val toward get() = parts.first().toward
+        val from get() = calls.first()
+        val to get() = calls.last()
+        val missed get() = spare != null && spare < 0
+
+        /** Where to wait, such as `platform 2` or `Bourke St, stop 6`. */
+        val place: String
+            get() =
+                if (platform.isNotEmpty()) {
+                    if (platform.first().isDigit()) "platform $platform" else platform
+                } else {
+                    street(from.name) + stopNumber(from.name)?.let { ", stop $it" }.orEmpty()
+                }
+
+        fun partAt(now: Long) = parts.firstOrNull { now < it.arrive } ?: parts.last()
+
+        internal fun goOn(
+            next: Line,
+            toward: String,
+            more: List<Call>,
+        ): Ride {
+            val before = parts.last()
+            val same = before.line.id == next.id
+            val leaves = more.first().at
+            val all =
+                if (same) {
+                    parts.dropLast(1) + before.copy(arrive = more.last().at)
+                } else {
+                    parts.dropLast(1) + before.copy(arrive = leaves) + Part(next, toward, leaves, more.last().at)
+                }
+            return copy(parts = all, calls = calls + more.drop(1), stays = stays + Stay(calls.last().name, next.takeUnless { same }))
+        }
+    }
+}
+
+data class Part(
+    val line: Line,
+    val toward: String,
+    val depart: Long,
+    val arrive: Long,
+)
+
+data class Stay(
+    val at: String,
+    /** Null when it goes on as the same line. */
+    val becomes: Line?,
+)

@@ -7,7 +7,9 @@ extern service Phone {
     fn load(vm: u64) -> i32 = "ptvbridge_load"
     /// Waits for the next question and returns its length, or below zero when there won't be one.
     fn next() -> i64 = "ptvbridge_next"
-    /// Copies in the question that `next` announced.
+    /// Fetches a live feed and returns its length, or below zero when there isn't one to be had.
+    fn hear(url: [u8]) -> i64 = "ptvbridge_hear"
+    /// Copies in what `next` or `hear` announced.
     fn take(mut into: [u8]) = "ptvbridge_take"
     /// Returns below zero when the app has stopped listening.
     fn answer(text: [u8]) -> i32 = "ptvbridge_answer"

@@ -6,8 +6,17 @@ The design is the [Android app prototype](https://ampcode.com/artifacts/visuals/
 
 ## Layout
 
-- `blood/bridge` is the library. It takes `core` from `ptv_cli` at the tag in `blood/bridge/package.blood`. Anything `ptv` could use too, such as how trips are ranked, belongs in that `core` and not here.
+- `blood/bridge` is the library. It takes `core` from `ptv_cli` at the commit in `blood/bridge/package.blood`. Anything `ptv` could use too, such as how trips are ranked, belongs in that `core` and not here.
 - `app/.../planner` is the Kotlin side. `Planner` is the only class the rest of the app uses.
+- The rest of `app/` has one folder per feature: `timetable` (download and daily update), `live` (key and feeds), `nearby`, `search`, `trips` and `way` (the trip under way, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
+
+## How it behaves
+
+- Trip and stop numbers from the bridge belong to one timetable. Never save them, or ask one `Planner` about another's. The app changes to a newer timetable only on the first screen with no trip under way.
+- `RefusedException` means that one question has no answer. `PlannerException` means the planner stopped, and `Timetables.ask` turns that into a screen where the rider opens the timetable again.
+- The planner asks for live feeds as it needs them (`hear`), and `LiveFeeds` answers from a copy up to 25 seconds old, or 85 seconds for buses, whose feed is far larger. The key goes in one header named `KeyID`, and is saved only after Transport Victoria accepts it.
+- Nothing about the rider leaves the phone. Their location goes only to the planner.
+- Start `WayService` with `startService`. `startForegroundService` crashes the app when the trip ends before Android starts the service.
 
 ## The bridge
 
@@ -21,6 +30,6 @@ The design is the [Android app prototype](https://ampcode.com/artifacts/visuals/
 
 - `./gradlew :app:assembleDebug :app:lintDebug` builds the library and the app. Lint warnings are errors.
 - In `blood/`, run `blood check` and `blood lint`. The only advice expected is about the `csv` package.
-- Changing the Blood version means changing `blood/workspace.blood`, `tools/install-blood.sh` and `blood/package.lock` together. Changing the core means changing its tag and running `blood pkg lock`.
-- The app reads timetable format 5. When `ptv_cli` raises `FORMAT`, this app has to take the new core before the old timetable file runs out.
+- Changing the Blood version means changing `blood/workspace.blood`, `tools/install-blood.sh` and `blood/package.lock` together. Changing the core means changing its `rev` and running `blood pkg lock`. Tags in `ptv_cli` publish releases, so don't make one for this.
+- The app reads timetable format 6, from `timetable-6.json` on `ptv_cli`'s `timetable` release (`Timetables.NEWEST`). A daily job there writes the format of the released `ptv`. When `ptv_cli` raises `FORMAT`, this app has to take the new core before the old file runs out.
 - Orbs can't run an Android emulator, so say what still needs a phone.

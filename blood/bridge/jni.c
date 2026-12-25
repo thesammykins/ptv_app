@@ -15,23 +15,39 @@ void blood_thread_leave(void);
 int32_t blood_last_trap_code(void);
 const char *blood_last_trap_msg(void);
 
-static jmethodID next_method, answer_method;
+static jmethodID next_method, hear_method, answer_method;
 
 // The planner's thread, and what it is working on.
 static _Thread_local JNIEnv *env;
 static _Thread_local jobject planner;
-static _Thread_local jbyteArray question;
+static _Thread_local jbyteArray held;
 
 int64_t ptvbridge_next(void) {
-    question = (*env)->CallObjectMethod(env, planner, next_method);
-    if ((*env)->ExceptionCheck(env) || question == NULL) return -1;
-    return (*env)->GetArrayLength(env, question);
+    held = (*env)->CallObjectMethod(env, planner, next_method);
+    if ((*env)->ExceptionCheck(env) || held == NULL) return -1;
+    return (*env)->GetArrayLength(env, held);
+}
+
+int64_t ptvbridge_hear(const uint8_t *url, size_t size) {
+    jbyteArray copy = (*env)->NewByteArray(env, (jsize)size);
+    if (copy != NULL) {
+        (*env)->SetByteArrayRegion(env, copy, 0, (jsize)size, (const jbyte *)url);
+        held = (*env)->CallObjectMethod(env, planner, hear_method, copy);
+        (*env)->DeleteLocalRef(env, copy);
+    }
+    // Without live times the timetable still has an answer.
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        return -1;
+    }
+    return held == NULL ? -1 : (*env)->GetArrayLength(env, held);
 }
 
 void ptvbridge_take(uint8_t *into, size_t size) {
-    (*env)->GetByteArrayRegion(env, question, 0, (jsize)size, (jbyte *)into);
-    (*env)->DeleteLocalRef(env, question);
-    question = NULL;
+    (*env)->GetByteArrayRegion(env, held, 0, (jsize)size, (jbyte *)into);
+    (*env)->DeleteLocalRef(env, held);
+    held = NULL;
 }
 
 int32_t ptvbridge_answer(const uint8_t *text, size_t size) {
@@ -92,8 +108,9 @@ int32_t ptvbridge_load(uint64_t from) {
     jclass type = (*e)->FindClass(e, "com/sammykins/ptv/planner/NativePlanner");
     if (type == NULL) return JNI_ERR;
     next_method = (*e)->GetMethodID(e, type, "next", "()[B");
+    hear_method = (*e)->GetMethodID(e, type, "hear", "([B)[B");
     answer_method = (*e)->GetMethodID(e, type, "answer", "([B)V");
-    if (next_method == NULL || answer_method == NULL) return JNI_ERR;
+    if (next_method == NULL || hear_method == NULL || answer_method == NULL) return JNI_ERR;
     const JNINativeMethod natives[] = {{"run", "(Ljava/lang/String;)I", (void *)run}};
     if ((*e)->RegisterNatives(e, type, natives, 1) != JNI_OK) return JNI_ERR;
     return JNI_VERSION_1_6;

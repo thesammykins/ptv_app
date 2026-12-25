@@ -1,0 +1,61 @@
+namespace ptvbridge
+
+/// A line, as the app draws it.
+@derive(std.Json)
+struct LineRow {
+    id: str
+    name: str
+    /// `train`, `tram`, `bus` or `coach`. The buses that stand in for a train are buses.
+    kind: str
+    /// `0xRRGGBB`
+    colour: Option<u32>
+}
+
+fn line_row(r: ptv.pack.Route) -> LineRow {
+    LineRow { id: r.id.clone(), name: ptv.lookup.line_name(r), kind: if ptv.lookup.is_replacement(r) { "bus" } else { ptv.lookup.vehicle_kind(r.mode) }, colour: r.colour }
+}
+
+/// Which service, and where the rider gets on and off, counted along its own calls. Trips are numbered
+/// differently in every timetable, so the app never keeps one of these.
+@derive(std.Json, Copy)
+struct RideKey {
+    trip: u64
+    day: i64
+    on: u64
+    off: u64
+    stay: bool = false
+}
+
+/// The ride that a key means, or `.None` when this timetable has no such ride.
+fn RideKey.ride(k: RideKey, t: ptv.pack.Timetable, zone: time.TimeZone) -> Option<ptv.plan.Ride> {
+    let day = ptv.clock.Day { n: k.day }
+    if k.trip >= t.trip_start.len() || ptv.lookup.covered(t.net, day) is .None { return .None }
+    let all = ptv.lookup.calls(t, k.trip)
+    if k.on >= k.off || k.off >= all.len() { return .None }
+    let start = ptv.clock.service_start(zone, day)
+    .Some(ptv.plan.Ride { trip: k.trip, day, on: k.on, off: k.off, depart: start + all[k.on].departs.to_i64(), arrive: start + all[k.off].arrives.to_i64(), stay: k.stay })
+}
+
+fn RideKey.of(r: ptv.plan.Ride) -> RideKey { RideKey { trip: r.trip, day: r.day.n, on: r.on, off: r.off, stay: r.stay } }
+
+/// One stop on the way, and when a vehicle is really expected there.
+@derive(std.Json)
+struct CallRow {
+    /// As a list shows it, so a station and not one of its platforms.
+    name: str
+    at: i64
+}
+
+fn stop_name(t: ptv.pack.Network, stop: u64) -> str { t.stops[ptv.lookup.listed(t, stop)].name.clone() }
+
+/// Where a ride calls. Someone who stayed on board is at least `held` seconds late all the way.
+fn call_rows(t: ptv.pack.Timetable, zone: time.TimeZone, heard: ptv.realtime.Heard, r: ptv.plan.Ride, held: i64) -> Vec<CallRow> {
+    let start = ptv.clock.service_start(zone, r.day)
+    let all = ptv.lookup.calls(t, r.trip)
+    let late: Vec<i64> = [0 for _ in all]
+    if heard.trip(t, r.trip, r.day) is .Some(u) {
+        let expected = u.expected(t, r.trip, start)
+        for i in 0..all.len() { late[i] = (if i == r.off { expected[i].arrival_delay } else { expected[i].delay }) ?? 0 }
+    }
+    [CallRow { name: stop_name(t.net, all[i].stop), at: start + (if i == r.off { all[i].arrives } else { all[i].departs }).to_i64() + std.num.max(late[i], held) } for i in r.on..=r.off]
+}

@@ -1,0 +1,222 @@
+package com.sammykins.ptv.trips
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.Parts
+import com.sammykins.ptv.Screen
+import com.sammykins.ptv.Screens
+import com.sammykins.ptv.Time
+import com.sammykins.ptv.planner.Lost
+import com.sammykins.ptv.planner.Opened
+import com.sammykins.ptv.planner.Plan
+import com.sammykins.ptv.planner.Planner
+import com.sammykins.ptv.planner.RefusedException
+import com.sammykins.ptv.planner.Trips
+import com.sammykins.ptv.planner.Why
+import com.sammykins.ptv.ui.Clock
+import com.sammykins.ptv.ui.LocalClock
+import com.sammykins.ptv.ui.MainButton
+import com.sammykins.ptv.ui.Pill
+import com.sammykins.ptv.ui.Title
+import com.sammykins.ptv.ui.TopBar
+import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.dayName
+import com.sammykins.ptv.ui.dayOf
+import com.sammykins.ptv.ui.length
+import com.sammykins.ptv.ui.quiet
+import com.sammykins.ptv.ui.stopName
+import com.sammykins.ptv.ui.warning
+import com.sammykins.ptv.ui.word
+import com.sammykins.ptv.way.Following
+
+/** What the planner said, and when it was asked. */
+private sealed interface Answer {
+    data object NotYet : Answer
+
+    data object NoLocation : Answer
+
+    data class Found(
+        val trips: List<Itinerary>,
+        val lost: List<Lost>,
+    ) : Answer
+}
+
+@Composable
+fun TripsScreen(
+    parts: Parts,
+    planner: Planner,
+    opened: Opened,
+    screens: Screens,
+    screen: Screen.Trips,
+    onGo: () -> Unit,
+) {
+    val clock = LocalClock.current
+    var answer by remember(screen) { mutableStateOf<Answer>(Answer.NotYet) }
+    var chosen by remember(screen) { mutableStateOf<Int?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(screen, planner) { answer = ask(parts, planner, screen) }
+    val found = answer as? Answer.Found
+    Column(Modifier.fillMaxSize()) {
+        TopBar(screens::back) { Title(stopName(screen.to.name)) }
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+            Pill(screen.from?.let { stopName(it.name) } ?: "Your location", Modifier.weight(1f)) { screens.open(Screen.Search(screen)) }
+            Pill(words(screen.time, clock, parts.now())) { asking = true }
+        }
+        when (val said = answer) {
+            Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.quiet, 2.dp) }
+            Answer.NoLocation -> Note("Your phone can’t find where you are")
+            is Answer.Found -> {
+                said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
+                    Text(it.joinToString("\n"), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
+                }
+                if (said.trips.isEmpty()) {
+                    Note(if (screen.time is Time.Arrive) "It’s too late to get there by ${clock.time(screen.time.at)}" else "Nothing goes there then")
+                } else {
+                    TripList(said.trips, chosen, Modifier.weight(1f)) { chosen = if (chosen == it) null else it }
+                }
+            }
+        }
+        val pick = chosen?.let { found?.trips?.getOrNull(it) }
+        AnimatedVisibility(pick != null) {
+            MainButton("Go") {
+                if (pick == null) return@MainButton
+                parts.follower.start(Following(pick, stopName(screen.to.name), planner))
+                screens.open(Screen.OnTheWay)
+                onGo()
+            }
+        }
+    }
+    if (asking) {
+        WhenSheet(screen.time, parts.now(), opened, onDismiss = { asking = false }) {
+            asking = false
+            screens.replace(screen.copy(time = it))
+        }
+    }
+}
+
+private suspend fun ask(
+    parts: Parts,
+    planner: Planner,
+    screen: Screen.Trips,
+): Answer {
+    val here = if (screen.from == null) parts.whereabouts.find() ?: return Answer.NoLocation else null
+    val now = parts.now()
+    val plan =
+        Plan(
+            from = screen.from?.id.orEmpty(),
+            here = here,
+            to = screen.to.id,
+            leave = if (screen.time is Time.Leave) screen.time.at else if (screen.time is Time.Now) now else null,
+            arrive = (screen.time as? Time.Arrive)?.at,
+            now = now,
+        )
+    val said =
+        try {
+            parts.timetables.ask(planner) { plan(plan) } ?: return Answer.NotYet
+        } catch (_: RefusedException) {
+            Trips(emptyList())
+        }
+    return Answer.Found(said.trips.map(::Itinerary), said.lost)
+}
+
+@Composable
+private fun Note(text: String) = Text(text, Modifier.padding(16.dp), MaterialTheme.colorScheme.quiet, style = Type.body)
+
+@Composable
+private fun TripList(
+    trips: List<Itinerary>,
+    chosen: Int?,
+    modifier: Modifier,
+    onChoose: (Int) -> Unit,
+) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val clock = LocalClock.current
+    val scale = with(LocalDensity.current) { Scale.over(trips, (maxWidth - 32.dp).toPx()) }
+    Column {
+        Axis(scale, Modifier.padding(horizontal = 16.dp))
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(trips) { i, trip ->
+                val open = i == chosen
+                Column {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(onClickLabel = if (open) "Hide the steps" else "Show the steps") { onChoose(i) }
+                            .semantics { stateDescription = if (open) "Open" else "Closed" }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Text("${clock.time(trip.depart)} – ${clock.time(trip.arrive)}", Modifier.alignByBaseline(), style = Type.title)
+                            Text(length(trip.depart, trip.arrive), Modifier.alignByBaseline(), MaterialTheme.colorScheme.quiet, style = Type.body)
+                        }
+                        Bar(trip, scale, Modifier.padding(top = 8.dp))
+                        trip.warning?.let { Text(it, color = MaterialTheme.colorScheme.warning, style = Type.small) }
+                    }
+                    AnimatedVisibility(open) { StageList(trip) }
+                }
+            }
+        }
+    }
+}
+
+private fun words(
+    time: Time,
+    clock: Clock,
+    now: Long,
+): String {
+    val (what, at) =
+        when (time) {
+            Time.Now -> return "Leave now"
+            is Time.Leave -> "Leave" to time.at
+            is Time.Arrive -> "By" to time.at
+        }
+    val day = dayOf(at)
+    val today = dayOf(now)
+    return when (day) {
+        today -> "$what ${clock.time(at)}"
+        today.plusDays(1) -> "$what ${clock.full(at)} tomorrow"
+        else -> "$what ${clock.full(at)}, ${dayName(day, today)}"
+    }
+}
+
+/** Says which trip won't work and why. */
+private fun words(
+    lost: Lost,
+    clock: Clock,
+): String {
+    val vehicle = "${clock.time(lost.at)} ${lost.kind.word()}"
+    val next = "${clock.time(lost.nextAt)} ${lost.nextKind}"
+    val why =
+        when (lost.why) {
+            Why.Cancelled -> "Its $vehicle is cancelled."
+            Why.PassesStop -> "Its $vehicle won’t stop where you need it."
+            Why.Missed -> if (lost.late >= 60) "Its ${lost.kind.word()} is ${lost.late / 60} min late, so you’d miss the $next." else "The $next is leaving early, so you’d miss it."
+            Why.TooLate -> "Its ${lost.kind.word()} is running late."
+        }
+    return "The ${clock.time(lost.depart)} trip won’t make it. $why"
+}

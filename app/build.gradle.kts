@@ -3,6 +3,7 @@ import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -81,8 +82,8 @@ android {
         warningsAsErrors = true
         // New releases of tools and libraries mustn't break a build that worked yesterday.
         disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "OldTargetApi")
-        // Blood has no x86-64 build for Android, and nothing opens the app yet, so it needs no icon.
-        disable += setOf("ChromeOsAbiSupport", "MissingApplicationIcon")
+        // Blood has no x86-64 build for Android.
+        disable += "ChromeOsAbiSupport"
     }
 }
 
@@ -100,7 +101,14 @@ androidComponents.onVariants { variant ->
 }
 
 dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.annotation)
+    implementation(libs.androidx.core)
+    implementation(libs.androidx.lifecycle.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 }

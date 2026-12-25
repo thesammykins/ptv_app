@@ -1,7 +1,10 @@
 namespace ptvbridge
 
 @derive(std.Json)
-struct Find { text: str }
+struct Find {
+    text: str
+    here: Option<Here> = .None
+}
 
 @derive(std.Json)
 struct Matches {
@@ -23,9 +26,19 @@ struct PlaceRow {
 fn find(t: ptv.pack.Network, f: Find) -> Matches {
     match ptv.place.find(t, f.text, []) {
         .One(p) => Matches { sure: true, places: [place_row(t, p)] }
-        .Several(all) => Matches { sure: false, places: [place_row(t, p) for p in all] }
+        .Several(all) => {
+            let near: Vec<u64> = if f.here is .Some(h) { nearest(t, all, ptv.pack.Point { lat: h.lat, lon: h.lon }) } else { all }
+            Matches { sure: false, places: [place_row(t, p) for p in near] }
+        }
         .Nothing => Matches { sure: false, places: [] }
     }
+}
+
+/// Railway stations stay first, as they are without a location.
+fn nearest(t: ptv.pack.Network, places: [u64], me: ptv.pack.Point) -> Vec<u64> {
+    let ranked = [(!t.places[p].railway, ptv.pack.distance(me, t.places[p].at).to_u64(), p) for p in places]
+    ranked.sort()
+    [r.2 for r in ranked]
 }
 
 fn place_row(t: ptv.pack.Network, place: u64) -> PlaceRow {

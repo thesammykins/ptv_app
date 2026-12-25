@@ -7,6 +7,9 @@ internal interface Questions {
     /** Waits for the next question. Null means that there won't be another. */
     fun next(): ByteArray?
 
+    /** Fetches a live feed. Null means that there are no live times to be had. */
+    fun hear(url: String): ByteArray?
+
     fun answer(text: ByteArray)
 }
 
@@ -25,6 +28,8 @@ internal class NativePlanner(
     private external fun run(path: String): Int
 
     private fun next(): ByteArray? = questions.next()
+
+    private fun hear(url: ByteArray): ByteArray? = questions.hear(url.decodeToString())
 
     private fun answer(text: ByteArray) = questions.answer(text)
 

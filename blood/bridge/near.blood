@@ -1,0 +1,72 @@
+namespace ptvbridge
+
+/// How far a line can stop from the rider and still count as near, in metres.
+const NEAR: f64 = 600.0
+
+/// How far ahead to look, and how many departures to give each way.
+const AHEAD: i64 = 5_400
+const MOST: u64 = 4
+
+@derive(std.Json, Copy)
+struct Near {
+    lat: f64
+    lon: f64
+    now: i64
+}
+
+@derive(std.Json)
+struct Nearby { lines: Vec<NearbyLine> }
+
+@derive(std.Json)
+struct NearbyLine {
+    line: LineRow
+    ways: Vec<WayRow>
+}
+
+@derive(std.Json)
+struct WayRow {
+    stop: str
+    metres: u64
+    next: Vec<DueRow>
+}
+
+@derive(std.Json)
+struct DueRow {
+    toward: str
+    platform: str
+    /// When it's really expected to leave.
+    at: i64
+    /// Seconds late. `.None` when only the timetable is known.
+    late: Option<i64>
+    /// Why the rider can't catch it: `cancelled` or `passes`.
+    gone: str
+    /// From here to the end of its run.
+    ride: RideKey
+}
+
+fn near(t: ptv.pack.Timetable, zone: time.TimeZone, n: Near) -> str needs { Phone } {
+    let all = ptv.nearby.lines(t, zone, ptv.pack.Point { lat: n.lat, lon: n.lon }, NEAR, n.now, AHEAD, MOST, { f => hear(f) })
+    std.json.encode(Nearby { lines: [NearbyLine { line: line_row(t.net.routes[l.route]), ways: [way_row(t, w) for w in l.ways] } for l in all] })
+}
+
+fn way_row(t: ptv.pack.Timetable, w: ptv.nearby.Way) -> WayRow {
+    WayRow { stop: t.net.stops[w.stop].name.clone(), metres: w.metres.round().to_u64(), next: [due_row(t, d) for d in w.next] }
+}
+
+fn due_row(t: ptv.pack.Timetable, d: ptv.nearby.Due) -> DueRow {
+    DueRow {
+        toward: ptv.lookup.sign_from(t, d.call.trip, d.call.index), platform: t.net.stops[d.call.stop].platform.clone(), at: d.at(), late: d.late
+        gone: match d.gone { .Some(.Cancelled) => "cancelled", .Some(.PassesStop) => "passes", .None => "" }
+        ride: RideKey { trip: d.call.trip, day: d.day.n, on: d.call.index, off: ptv.lookup.calls(t, d.call.trip).len() - 1 }
+    }
+}
+
+@derive(std.Json)
+struct Calls { calls: Vec<CallRow> }
+
+fn calls(t: ptv.pack.Timetable, zone: time.TimeZone, k: RideKey) -> str needs { Phone } {
+    let .Some(r) = k.ride(t, zone) else { return refused("that service isn't in this timetable") }
+    let heard = ptv.realtime.Heard { feeds: [] }
+    heard.listen([ptv.lookup.route_of(t, r.trip).mode], { f => hear(f) })
+    std.json.encode(Calls { calls: call_rows(t, zone, heard, r, std.i64.MIN) })
+}

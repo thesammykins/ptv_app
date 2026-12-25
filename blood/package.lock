@@ -13,9 +13,8 @@ Lock {
       name: "ptv"
       url: "https://github.com/thesammykins/ptv_cli"
       version: "0.1.0"
-      ref: "refs/tags/v1.0.1"
-      commit: "36183d529a59d9cd4cfe5068102c9411ae59e206"
-      hash: "blake3:c4290c17be9ac7138d87dba02b66dc41d4d5d04a9e9ee3ce26c0f337e6591978"
+      commit: "e9024e9b16f701eb66e8dfe8656afc6ad02b35e3"
+      hash: "blake3:1801a6ee5bf41f39bbcb1114df47b5b2008f1f9402a78dcb4ec4584b350e00e4"
       path: "core"
       deps: ["csv", "time"]
       caps: [.Fs]
