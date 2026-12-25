@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +44,7 @@ import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
 import com.sammykins.ptv.Time
+import com.sammykins.ptv.planner.Bused
 import com.sammykins.ptv.planner.Lost
 import com.sammykins.ptv.planner.Opened
 import com.sammykins.ptv.planner.Plan
@@ -52,6 +54,7 @@ import com.sammykins.ptv.planner.Trips
 import com.sammykins.ptv.planner.Why
 import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.Corners
+import com.sammykins.ptv.ui.LineChip
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.MainButton
 import com.sammykins.ptv.ui.Piece
@@ -59,12 +62,14 @@ import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.Title
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.allow
 import com.sammykins.ptv.ui.dayName
 import com.sammykins.ptv.ui.dayOf
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.length
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberPresses
+import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.springy
 import com.sammykins.ptv.ui.stopName
 import com.sammykins.ptv.ui.warning
@@ -126,7 +131,7 @@ fun TripsScreen(
         AnimatedVisibility(pick != null, enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, exit = ExitTransition.None) {
             MainButton("Go") {
                 if (pick == null) return@MainButton
-                parts.follower.start(Following(pick, stopName(screen.to.name), planner))
+                parts.follower.start(Following(pick, screen.to, planner))
                 screens.setOff()
                 onGo()
             }
@@ -162,7 +167,7 @@ private suspend fun ask(
         } catch (_: RefusedException) {
             Trips(emptyList())
         }
-    return Answer.Found(said.trips.map(::Itinerary), said.lost)
+    return Answer.Found(listOfNotNull(said.bused?.let { Itinerary(it, now) }) + said.trips.map { Itinerary(it) }, said.lost)
 }
 
 @Composable
@@ -181,9 +186,11 @@ private fun TripList(
     modifier: Modifier,
     onChoose: (Int) -> Unit,
 ) = BoxWithConstraints(modifier.fillMaxWidth()) {
-    val scale = with(LocalDensity.current) { Scale.over(trips, (maxWidth - 56.dp).toPx()) }
+    val timed = trips.filter { it.bused == null }
+    val scale = if (timed.isEmpty()) null else with(LocalDensity.current) { Scale.over(timed, (maxWidth - 56.dp).toPx()) }
     Column {
-        Axis(scale, Modifier.padding(start = 28.dp, end = 28.dp, bottom = 4.dp))
+        // Above a trip without times it would have nothing to measure.
+        if (scale != null && timed.size == trips.size) Axis(scale, Modifier.padding(start = 28.dp, end = 28.dp, bottom = 4.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
             itemsIndexed(trips) { i, trip -> TripCard(trip, scale, Corners.down(i, trips.size), open = i == chosen) { onChoose(i) } }
         }
@@ -193,12 +200,11 @@ private fun TripList(
 @Composable
 private fun TripCard(
     trip: Itinerary,
-    scale: Scale,
+    scale: Scale?,
     corners: Corners,
     open: Boolean,
     onClick: () -> Unit,
 ) {
-    val clock = LocalClock.current
     val presses = rememberPresses()
     val colours = MaterialTheme.colorScheme
     val colour by animateColorAsState(if (open) colours.secondaryContainer else colours.item, MaterialTheme.motionScheme.fastEffectsSpec(), label = "card")
@@ -210,20 +216,53 @@ private fun TripCard(
                 .semantics { stateDescription = if (open) "Open" else "Closed" }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text("${clock.time(trip.depart)} – ${clock.time(trip.arrive)}", Modifier.alignByBaseline(), style = Type.title)
-                Text(length(trip.depart, trip.arrive), Modifier.alignByBaseline(), colours.quiet, style = Type.body)
-            }
-            Bar(trip, scale, Modifier.padding(top = 8.dp))
-            trip.warning(clock)?.let { Text(it, color = colours.warning, style = Type.small) }
+            if (trip.bused != null) Bused(trip, trip.bused) else if (scale != null) Timed(trip, scale)
         }
         val motion = MaterialTheme.motionScheme
         AnimatedVisibility(
-            open,
+            open && (trip.stages.isNotEmpty() || trip.bused?.after != null),
             enter = expandVertically(motion.defaultSpatialSpec(), Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
             exit = shrinkVertically(motion.fastSpatialSpec(), Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
         ) { StageList(trip) }
     }
+}
+
+@Composable
+private fun Timed(
+    trip: Itinerary,
+    scale: Scale,
+) {
+    val clock = LocalClock.current
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        Text("${clock.time(trip.depart)} – ${clock.time(trip.arrive)}", Modifier.alignByBaseline(), style = Type.title)
+        Text(length(trip.depart, trip.arrive), Modifier.alignByBaseline(), MaterialTheme.colorScheme.quiet, style = Type.body)
+    }
+    Bar(trip, scale, Modifier.padding(top = 8.dp))
+    (listOfNotNull(trip.warning(clock)) + trip.trip.trouble).forEach { Text(it, color = MaterialTheme.colorScheme.warning, style = Type.small) }
+}
+
+/** The way on buses that suddenly replace trains. Only the rides before them have times. */
+@Composable
+private fun Bused(
+    trip: Itinerary,
+    bused: Bused,
+) {
+    val clock = LocalClock.current
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        Text("Replacement bus", Modifier.alignByBaseline(), style = Type.title)
+        Text("No set times", Modifier.alignByBaseline(), MaterialTheme.colorScheme.quiet, style = Type.small)
+    }
+    val parts =
+        trip.rides.map { it.line to "${clock.time(it.depart)} to ${shortName(it.to.name)}" } +
+            (bused.line to "${shortName(bused.from)} to ${shortName(bused.to)}") +
+            bused.after?.let(::Itinerary)?.rides.orEmpty().map { it.line to "${shortName(it.from.name)} to ${shortName(it.to.name)}" }
+    for ((line, where) in parts) {
+        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            LineChip(line, small = true)
+            Text(where, style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Text(listOfNotNull(bused.notice.title, bused.notice.allow()).joinToString(". "), Modifier.padding(top = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
 }
 
 private fun words(
@@ -257,6 +296,7 @@ private fun words(
         when (lost.why) {
             Why.Cancelled -> "Its $vehicle is cancelled."
             Why.PassesStop -> "Its $vehicle won’t stop where you need it."
+            Why.Suspended -> "Buses are replacing its $vehicle."
             Why.Missed -> if (lost.late >= 60) "Its ${lost.kind.word()} is ${lost.late / 60} min late, so you’d miss the $next." else "The $next is leaving early, so you’d miss it."
             Why.TooLate -> "Its ${lost.kind.word()} is running late."
         }

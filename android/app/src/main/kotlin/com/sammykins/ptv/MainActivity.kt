@@ -20,13 +20,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val parts = (application as PtvApp).parts
+        if (savedInstanceState == null && intent.action == WAYS) screens.otherWays = true
         setContent { Theme { AppScreen(parts, screens, ::showOnLockScreen) } }
     }
 
     /** The rider tapped the trip on the lock screen. A new activity shows it by itself. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == WAY && (application as PtvApp).parts.follower.current.value != null) screens.openWay()
+        if (intent.action != WAY && intent.action != WAYS || (application as PtvApp).parts.follower.current.value == null) return
+        screens.otherWays = intent.action == WAYS
+        screens.openWay()
     }
 
     private fun showOnLockScreen() {
@@ -37,5 +40,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val WAY = "com.sammykins.ptv.WAY"
+
+        /** Shows the other ways to go as well. */
+        const val WAYS = "com.sammykins.ptv.WAYS"
     }
 }

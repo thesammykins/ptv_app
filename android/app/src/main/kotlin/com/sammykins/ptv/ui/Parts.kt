@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,10 +25,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.planner.Line
 
@@ -59,29 +60,43 @@ fun LineChip(
     }
 }
 
-/** A line and where it's going. With large text there isn't room for both side by side. */
+/** A line and where it's going, which goes below when the text is large or a word of it wouldn't fit beside the line. */
 @Composable
 fun LineAndSign(
     line: Line,
     toward: String,
     modifier: Modifier = Modifier,
     small: Boolean = false,
-) {
-    val sign = @Composable { Text(toward, style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-    if (LocalDensity.current.fontScale > LARGE) {
-        Column(modifier, Arrangement.spacedBy(4.dp)) {
-            LineChip(line, small = small)
-            sign()
+) = Layout({
+    LineChip(line, small = small)
+    Text(toward, style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}, modifier) { (chip, sign), room ->
+    val loose = room.copy(minWidth = 0, minHeight = 0)
+    val first = chip.measure(loose)
+    val x = first.width + 8.dp.roundToPx()
+    if (fontScale <= LARGE && x + sign.minIntrinsicWidth(room.maxHeight) <= room.maxWidth) {
+        val second = sign.measure(loose.copy(maxWidth = room.maxWidth - x))
+        val height = maxOf(first.height, second.height)
+        layout(x + second.width, height) {
+            first.placeRelative(0, (height - first.height) / 2)
+            second.placeRelative(x, (height - second.height) / 2)
         }
     } else {
-        Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            LineChip(line, small = small)
-            sign()
+        val second = sign.measure(loose)
+        val y = first.height + 4.dp.roundToPx()
+        layout(maxOf(first.width, second.width), y + second.height) {
+            first.placeRelative(0, 0)
+            second.placeRelative(0, y)
         }
     }
 }
 
-private const val LARGE = 1.3f
+/** Text this large leaves no room for two things side by side. */
+const val LARGE = 1.3f
+
+/** Room for a time in a column of them, however large the text is. */
+@Composable
+fun timeWidth(): Dp = maxOf(48.dp, with(LocalDensity.current) { Type.small.fontSize.toDp() } * 2.8f)
 
 /** The bar at the top of every screen but the first. */
 @Composable
@@ -112,15 +127,20 @@ fun MainButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
-) = BigButton(text, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, modifier, enabled, onClick)
+) = BigButton(text, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, modifier.then(BUTTONS).fillMaxWidth(), Corners(28.dp), enabled, onClick)
 
-/** Something to do that isn't the point of the screen. */
+/** Things to do that aren't the point of the screen, side by side. */
 @Composable
-fun SideButton(
-    text: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) = BigButton(text, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, modifier, true, onClick)
+fun SideButtons(buttons: List<Pair<String, () -> Unit>>) =
+    Row(BUTTONS.fillMaxWidth(), Arrangement.spacedBy(SEAM)) {
+        buttons.forEachIndexed { i, (text, onClick) ->
+            val start = if (i == 0) 28.dp else 8.dp
+            val end = if (i == buttons.lastIndex) 28.dp else 8.dp
+            BigButton(text, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f), Corners(start, end, end, start), true, onClick)
+        }
+    }
+
+private val BUTTONS = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 14.dp)
 
 @Composable
 private fun BigButton(
@@ -128,16 +148,15 @@ private fun BigButton(
     colour: Color,
     ink: Color,
     modifier: Modifier,
+    corners: Corners,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val presses = rememberPresses()
     Box(
         modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 14.dp)
             .alpha(if (enabled) 1f else 0.38f)
-            .springy(presses, Corners(28.dp), 16.dp, colour)
+            .springy(presses, corners, 16.dp, colour)
             .clickable(presses, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 56.dp),
         Alignment.Center,

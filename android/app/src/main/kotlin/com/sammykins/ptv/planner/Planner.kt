@@ -76,8 +76,15 @@ class Planner(
 
     suspend fun plan(plan: Plan): Trips = ask(Question(plan = plan))
 
-    /** How a trip is running now. */
-    suspend fun follow(trip: Trip): Trip = ask(Question(follow = Follow(trip.legs.map { FollowLeg(it.walk, it.ride?.key) })))
+    /** How the trip that the rider is on to the place with the ID [to] is running, and [others] that they could change to. */
+    suspend fun follow(
+        trip: Trip,
+        to: String,
+        now: Long,
+        others: List<Trip>,
+    ): Followed = ask(Question(follow = Follow(trip.sent(), to, now, others.map { it.sent() })))
+
+    private fun Trip.sent() = legs.map { FollowLeg(it.walk, it.ride?.key) }
 
     /** Finishes the question in hand and gives back the memory. */
     override fun close() = end(PlannerException("the planner is closed"))

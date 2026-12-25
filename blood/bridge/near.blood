@@ -21,13 +21,21 @@ struct Nearby { lines: Vec<NearbyLine> }
 struct NearbyLine {
     line: LineRow
     ways: Vec<WayRow>
+    notices: Vec<NoticeRow>
 }
 
 @derive(std.Json)
 struct WayRow {
     stop: str
     metres: u64
+    /// Every bus at each of a few times when these are replacement buses, because several leave together.
     next: Vec<DueRow>
+    /// The street that replacement buses leave from, or empty when nobody knows.
+    street: str
+    /// Where replacement buses go, the closest first.
+    ends: Vec<str>
+    /// Where the buses that suddenly replace trains go, or empty. They have no times, so `next` is empty.
+    bus: str
 }
 
 @derive(std.Json)
@@ -38,25 +46,46 @@ struct DueRow {
     at: i64
     /// Seconds late. `.None` when only the timetable is known.
     late: Option<i64>
-    /// Why the rider can't catch it: `cancelled` or `passes`.
+    /// Why the rider can't catch it: `cancelled`, `passes`, or `ends` when it goes no further.
     gone: str
     /// From here to the end of its run.
     ride: RideKey
 }
 
 fn near(t: ptv.pack.Timetable, zone: time.TimeZone, n: Near) -> str needs { Phone } {
-    let all = ptv.nearby.lines(t, zone, ptv.pack.Point { lat: n.lat, lon: n.lon }, NEAR, n.now, AHEAD, MOST, { f => hear(f) })
-    std.json.encode(Nearby { lines: [NearbyLine { line: line_row(t.net.routes[l.route]), ways: [way_row(t, w) for w in l.ways] } for l in all] })
+    let notices = alerts(t, n.now)
+    let all = ptv.nearby.lines(t, zone, ptv.pack.Point { lat: n.lat, lon: n.lon }, NEAR, n.now, AHEAD, MOST, notices, { f => hear(f) })
+    std.json.encode(Nearby { lines: [NearbyLine { line: line_row(t.net, t.net.routes[l.route]), ways: [way_row(t, l.route, w) for w in l.ways], notices: [notice_row(notices[i]) for i in l.notices] } for l in all] })
 }
 
-fn way_row(t: ptv.pack.Timetable, w: ptv.nearby.Way) -> WayRow {
-    WayRow { stop: t.net.stops[w.stop].name.clone(), metres: w.metres.round().to_u64(), next: [due_row(t, d) for d in w.next] }
+fn way_row(t: ptv.pack.Timetable, route: u64, w: ptv.nearby.Way) -> WayRow {
+    let replaces = ptv.lookup.is_replacement(t.net.routes[route])
+    WayRow {
+        stop: t.net.stops[w.stop].name.clone(), metres: w.metres.round().to_u64(), next: [due_row(t, d) for d in w.next]
+        street: if replaces { street(t.net, w.next[0].call.stop) } else { "" }, ends: if replaces { ends(t, w) } else { [] }
+        bus: if w.bus is .Some(b) { stop_name(t.net, b.toward) } else { "" }
+    }
+}
+
+fn street(t: ptv.pack.Network, stop: u64) -> str { ptv.lookup.street_at(t, stop) ?? "" }
+
+fn ends(t: ptv.pack.Timetable, w: ptv.nearby.Way) -> Vec<str> {
+    let found: Vec<(u64, str)> = []
+    for d in w.next {
+        let calls = ptv.lookup.calls(t, d.call.trip)
+        let sign = ptv.lookup.sign_from(t, d.call.trip, d.call.index)
+        let (here, there) = (t.net.stops[d.call.stop].at, t.net.stops[calls[calls.len() - 1].stop].at)
+        let far = if here is .Some(a) && there is .Some(b) { ptv.pack.distance(a, b).to_u64() } else { 0 }
+        if !found.any({ x => x.1 == sign }) { found.push((far, move sign)) }
+    }
+    found.sort()
+    [x.1.clone() for x in found]
 }
 
 fn due_row(t: ptv.pack.Timetable, d: ptv.nearby.Due) -> DueRow {
     DueRow {
         toward: ptv.lookup.sign_from(t, d.call.trip, d.call.index), platform: t.net.stops[d.call.stop].platform.clone(), at: d.at(), late: d.late
-        gone: match d.gone { .Some(.Cancelled) => "cancelled", .Some(.PassesStop) => "passes", .None => "" }
+        gone: match d.gone { .Some(.Cancelled) => "cancelled", .Some(.PassesStop) => "passes", .Some(.EndsHere | .Bused) => "ends", .None => "" }
         ride: RideKey { trip: d.call.trip, day: d.day.n, on: d.call.index, off: ptv.lookup.calls(t, d.call.trip).len() - 1 }
     }
 }

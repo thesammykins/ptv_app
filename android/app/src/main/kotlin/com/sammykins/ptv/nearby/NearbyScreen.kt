@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,8 +49,10 @@ import com.sammykins.ptv.Screens
 import com.sammykins.ptv.planner.Due
 import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Kind
+import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Near
 import com.sammykins.ptv.planner.NearbyLine
+import com.sammykins.ptv.planner.Notice
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.Way
 import com.sammykins.ptv.ui.Corners
@@ -61,9 +65,11 @@ import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.field
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.late
+import com.sammykins.ptv.ui.list
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberNow
 import com.sammykins.ptv.ui.rememberPresses
+import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.sign
 import com.sammykins.ptv.ui.springy
 import com.sammykins.ptv.ui.street
@@ -154,7 +160,8 @@ private fun Lines(
     }
 }
 
-private val NearbyLine.group get() = if (line.kind == Kind.Coach) Kind.Bus else line.kind
+/** The buses that stand in for a train sit under it. */
+private val NearbyLine.group get() = if (line.replaces) Kind.Train else if (line.kind == Kind.Coach) Kind.Bus else line.kind
 
 @Composable
 private fun Dots(
@@ -167,7 +174,7 @@ private fun Dots(
     repeat(count) { Box(Modifier.size(4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (it == on) 0.8f else 0.25f))) }
 }
 
-/** One way of one line. Minutes are live, and a time comes from the timetable. */
+/** One way of one line, and what is wrong on it. */
 @Composable
 private fun LineRow(
     near: NearbyLine,
@@ -175,6 +182,44 @@ private fun LineRow(
     now: Long,
     presses: MutableInteractionSource,
     onClick: () -> Unit,
+) = Column(Modifier.fillMaxWidth().clickable(presses, LocalIndication.current, onClick = onClick).heightIn(min = 76.dp).padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) {
+    val quiet = MaterialTheme.colorScheme.quiet
+    when {
+        way.bus.isNotEmpty() -> Cells(near.line.asBus(), shortName(way.bus), "Replacement bus") { Text("No set times", Modifier.padding(top = 4.dp), style = Type.body, fontWeight = FontWeight.Medium) }
+        near.line.replaces -> {
+            val clock = LocalClock.current
+            val times = way.next.map { it.at }.filter { it > now - 30 }.distinct()
+            Cells(near.line, list(way.ends.map(::sign)), if (way.street.isEmpty()) "Replacement bus" else "Replacement bus on ${way.street}") {
+                times.firstOrNull()?.let { Text(clock.time(it), style = Type.scheduled) }
+                Text(times.drop(1).take(2).joinToString { clock.time(it) }, color = quiet, style = Type.small)
+            }
+        }
+        else -> Departures(near, way, now)
+    }
+    near.trouble?.let { Text(it.title, Modifier.padding(top = 6.dp), MaterialTheme.colorScheme.warning, style = Type.small) }
+}
+
+/** A line and where it goes on the left, and when on the right. */
+@Composable
+private fun Cells(
+    line: Line,
+    toward: String,
+    where: String,
+    times: @Composable ColumnScope.() -> Unit,
+) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.weight(1f)) {
+        LineAndSign(line, toward, Modifier.padding(top = 2.dp))
+        Text(where, Modifier.padding(top = 6.dp), MaterialTheme.colorScheme.quiet, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Column(horizontalAlignment = Alignment.End, content = times)
+}
+
+/** Minutes are live, and a time comes from the timetable. */
+@Composable
+private fun Departures(
+    near: NearbyLine,
+    way: Way,
+    now: Long,
 ) {
     val clock = LocalClock.current
     val running = way.next.filter { it.gone == Gone.No && it.at > now - 30 }
@@ -183,38 +228,36 @@ private fun LineRow(
     val later = running.drop(1).take(2)
     // One kind of number in a list, or "4:42, 31" reads as two times.
     val count = later.all { it.counts(now) }
-    Row(
-        Modifier.fillMaxWidth().clickable(presses, LocalIndication.current, onClick = onClick).heightIn(min = 76.dp).padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
-        Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            LineAndSign(near.line, sign(next.toward), Modifier.padding(top = 2.dp))
-            Text(
-                next.platform.ifEmpty { null }?.let { if (it.first().isDigit()) "Platform $it" else it } ?: listOfNotNull(street(way.stop), walk(way.metres)).joinToString(),
-                Modifier.padding(top = 6.dp),
-                MaterialTheme.colorScheme.quiet,
-                style = Type.small,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            if (!next.counts(now)) {
-                Text(clock.time(next.at), style = Type.scheduled)
-            } else {
-                val minutes = minutesTo(next.at, now)
-                Row {
-                    Text(if (minutes == 0L) "Now" else "$minutes", Modifier.alignByBaseline(), style = Type.minutes)
-                    if (minutes > 0) Text("min", Modifier.alignByBaseline().padding(start = 3.dp), style = Type.small)
-                    Icon(Glyphs.Live, "live", Modifier.padding(start = 3.dp, top = 4.dp).size(11.dp))
-                }
+    val where = next.platform.ifEmpty { null }?.let { if (it.first().isDigit()) "Platform $it" else it } ?: listOfNotNull(street(way.stop), walk(way.metres)).joinToString()
+    Cells(near.line, sign(next.toward), where) {
+        if (!next.counts(now)) {
+            Text(clock.time(next.at), style = Type.scheduled)
+        } else {
+            val minutes = minutesTo(next.at, now)
+            Row {
+                Text(if (minutes == 0L) "Now" else "$minutes", Modifier.alignByBaseline(), style = Type.minutes)
+                if (minutes > 0) Text("min", Modifier.alignByBaseline().padding(start = 3.dp), style = Type.small)
+                Icon(Glyphs.Live, "live", Modifier.padding(start = 3.dp, top = 4.dp).size(11.dp))
             }
-            late(next.late)?.let { Text(it, color = MaterialTheme.colorScheme.warning, style = Type.small) }
-                ?: gone?.let { Text("${clock.time(it.at)} ${if (it.gone == Gone.Cancelled) "cancelled" else "won’t stop"}", color = MaterialTheme.colorScheme.error, style = Type.small) }
-            Text(later.joinToString { if (count) "${minutesTo(it.at, now)}" else clock.time(it.at) }, color = MaterialTheme.colorScheme.quiet, style = Type.small)
         }
+        late(next.late)?.let { Text(it, color = MaterialTheme.colorScheme.warning, style = Type.small) }
+            ?: gone?.let { Text("${clock.time(it.at)} ${it.gone.word()}", color = MaterialTheme.colorScheme.error, style = Type.small) }
+        Text(later.joinToString { if (count) "${minutesTo(it.at, now)}" else clock.time(it.at) }, color = MaterialTheme.colorScheme.quiet, style = Type.small)
     }
 }
+
+/** What is wrong on a line now. The buses that stand in for its trains leave that to the trains' own row. */
+val NearbyLine.trouble: Notice? get() = if (line.replaces) null else notices.firstOrNull { it.trouble }
+
+/** The bus that suddenly stands in for this line's trains. */
+fun Line.asBus() = copy(kind = Kind.Bus, replaces = true)
+
+private fun Gone.word() =
+    when (this) {
+        Gone.Cancelled -> "cancelled"
+        Gone.EndsHere -> "ends here"
+        else -> "won’t stop"
+    }
 
 private fun minutesTo(
     at: Long,

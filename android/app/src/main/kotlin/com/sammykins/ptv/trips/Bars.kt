@@ -29,6 +29,7 @@ import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.fill
 import com.sammykins.ptv.ui.ink
+import com.sammykins.ptv.ui.label
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.word
 
@@ -124,7 +125,7 @@ private fun names(
     ruler: TextMeasurer,
     gap: Float,
 ): List<Pair<String, Float>> {
-    val widths = rides.map { ruler.measure(it.line.name, tiny, softWrap = false).size.width }
+    val widths = rides.map { ruler.measure(it.line.label, tiny, softWrap = false).size.width }
     val at = FloatArray(rides.size)
     for (i in rides.indices) at[i] = maxOf(scale.x(rides[i].depart), if (i == 0) 0f else at[i - 1] + widths[i - 1] + gap)
     var end = scale.width
@@ -132,5 +133,5 @@ private fun names(
         at[i] = minOf(at[i], end - widths[i]).coerceAtLeast(0f)
         end = at[i] - gap
     }
-    return rides.indices.map { rides[it].line.name to at[it] }
+    return rides.indices.map { rides[it].line.label to at[it] }
 }

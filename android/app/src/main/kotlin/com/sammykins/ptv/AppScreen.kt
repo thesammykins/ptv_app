@@ -55,6 +55,7 @@ import com.sammykins.ptv.ui.ground
 import com.sammykins.ptv.ui.rememberNow
 import com.sammykins.ptv.way.Following
 import com.sammykins.ptv.way.OnTheWayScreen
+import com.sammykins.ptv.way.OtherWays
 import com.sammykins.ptv.way.WayBar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -133,7 +134,7 @@ private fun Ready(
                         is Screen.Search -> SearchScreen(parts, planner, screens, screen)
                         is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, onGo)
                         Screen.Key -> KeyScreen(parts, screens)
-                        Screen.OnTheWay -> OnTheWay(parts, lastOf(following), screens::back, onEnd)
+                        Screen.OnTheWay -> OnTheWay(parts, lastOf(following), screens, onEnd)
                     }
                 }
             }
@@ -157,11 +158,18 @@ private fun lastOf(following: Following?): Following? {
 private fun OnTheWay(
     parts: Parts,
     trip: Following?,
-    onBack: () -> Unit,
+    screens: Screens,
     onEnd: (Following) -> Unit,
 ) {
     if (trip == null) return
-    OnTheWayScreen(trip, rememberNow(parts.now), onBack, onDone = parts.follower::stop, onEnd = { onEnd(trip) })
+    val now = rememberNow(parts.now)
+    OnTheWayScreen(trip, now, screens::back, onDone = parts.follower::stop, onEnd = { onEnd(trip) }, onOther = { screens.otherWays = true })
+    if (screens.otherWays && trip.ways(now).size > 1) {
+        OtherWays(trip, now, onDismiss = { screens.otherWays = false }) {
+            screens.otherWays = false
+            parts.follower.take(it)
+        }
+    }
 }
 
 /** A new screen comes in from the right, and the one behind it from the left. The search field makes its own way. */

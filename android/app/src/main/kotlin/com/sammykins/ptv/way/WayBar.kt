@@ -38,7 +38,7 @@ fun WayBar(
     now: Long,
     onClick: () -> Unit,
 ) {
-    val step = following.itinerary.stepAt(now, following.destination, LocalClock.current)
+    val step = following.stepAt(now, LocalClock.current)
     val presses = rememberPresses()
     val ink = MaterialTheme.colorScheme.onPrimaryContainer
     Row(

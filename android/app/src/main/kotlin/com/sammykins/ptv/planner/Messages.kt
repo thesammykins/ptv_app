@@ -59,6 +59,8 @@ data class Line(
     val id: String,
     val name: String,
     val kind: Kind,
+    /** Whether it's the bus that stands in for the trains of this name. */
+    val replaces: Boolean = false,
     /** `0xRRGGBB`, when PTV gives it one. */
     val colour: Int? = null,
 )
@@ -91,7 +93,27 @@ enum class Gone {
     /** It won't stop where the rider needs it to. */
     @SerialName("passes")
     PassesStop,
+
+    /** It stops where the rider is, and nowhere after. */
+    @SerialName("ends")
+    EndsHere,
+
+    /** Buses run instead on part of the way. */
+    @SerialName("suspended")
+    Suspended,
 }
+
+/** One of PTV's notices. */
+@Serializable
+data class Notice(
+    /** What is wrong, in a few words. [text] can start with the same ones. */
+    val title: String,
+    val text: String,
+    /** Whether it could spoil a trip now, and isn't work that PTV planned. */
+    val trouble: Boolean,
+    /** Minutes that it says a trip could take on top. */
+    val extra: Int? = null,
+)
 
 /** One ride on one service. Every timetable numbers its trips differently, so don't save this. */
 @Serializable
@@ -119,6 +141,7 @@ internal data class Nearby(
 data class NearbyLine(
     val line: Line,
     val ways: List<Way>,
+    val notices: List<Notice>,
 )
 
 /** One direction of a line, from the closest stop. */
@@ -126,7 +149,14 @@ data class NearbyLine(
 data class Way(
     val stop: String,
     val metres: Int,
+    /** Every bus at each of a few times when these are replacement buses, because several leave together. */
     val next: List<Due>,
+    /** The street that replacement buses leave from, or empty when nobody knows. */
+    val street: String,
+    /** Where replacement buses go, the closest first. */
+    val ends: List<String>,
+    /** Where the buses that suddenly replace trains go, or empty. They have no times, so [next] is empty. */
+    val bus: String,
 )
 
 @Serializable
@@ -150,6 +180,8 @@ internal data class Calls(
 data class Call(
     val name: String,
     val at: Long,
+    /** The stations just before it where the trains stop and this replacement bus doesn't. */
+    val misses: List<String> = emptyList(),
 )
 
 /** From a place by ID or from [here]. One of [leave] and [arrive] is set. */
@@ -169,10 +201,11 @@ data class Here(
     val lon: Double,
 )
 
-/** The best trip comes first. [lost] has the trips that live news rules out. */
+/** The best trip comes first, after the one on the buses that suddenly replace trains. [lost] has the trips that live news rules out. */
 @Serializable
 data class Trips(
     val trips: List<Trip>,
+    val bused: Bused? = null,
     val lost: List<Lost> = emptyList(),
 )
 
@@ -181,6 +214,21 @@ data class Trip(
     val depart: Long,
     val arrive: Long,
     val legs: List<Leg>,
+    /** What is wrong on its lines right now, in a few words each. */
+    val trouble: List<String> = emptyList(),
+)
+
+/** A trip on the buses that replace trains when something breaks. PTV gives them no times. */
+@Serializable
+data class Bused(
+    /** The way to the bus, unless the rider is there already. */
+    val first: Trip? = null,
+    val line: Line,
+    val from: String,
+    val to: String,
+    val notice: Notice,
+    /** The rest of the way, with times that no longer count. */
+    val after: Trip? = null,
 )
 
 /** A walk or a ride. */
@@ -199,6 +247,8 @@ data class Ride(
     val line: Line,
     val toward: String,
     val platform: String,
+    /** The street that a replacement bus leaves from, or empty. */
+    val street: String,
     /** Seconds late leaving, or null when only the timetable is known. */
     val late: Long? = null,
     /** Seconds to spare after the last ride. Below zero means that this one will have left. */
@@ -229,6 +279,9 @@ enum class Why {
     @SerialName("passes")
     PassesStop,
 
+    @SerialName("suspended")
+    Suspended,
+
     @SerialName("missed")
     Missed,
 
@@ -239,10 +292,35 @@ enum class Why {
 @Serializable
 internal data class Follow(
     val legs: List<FollowLeg>,
+    val to: String,
+    val now: Long,
+    val others: List<List<FollowLeg>>,
 )
 
 @Serializable
 internal data class FollowLeg(
     val walk: Long? = null,
     val ride: RideKey? = null,
+)
+
+/** How a trip and the others that the rider could change to are running now. */
+@Serializable
+data class Followed(
+    val trip: Trip,
+    val others: List<Trip>,
+    /** Set when the trip no longer works. */
+    val rescue: Rescue? = null,
+)
+
+/** Why a trip no longer works, and other ways there, best first. When the rider is on a ride, each starts with it. */
+@Serializable
+data class Rescue(
+    val why: Why,
+    /** The service that they can't take, and when the timetable has it leaving. */
+    val line: Line,
+    val at: Long,
+    /** Whether it's the last one that day. */
+    val last: Boolean,
+    val ways: List<Trip>,
+    val bused: Bused? = null,
 )

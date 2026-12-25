@@ -1,9 +1,12 @@
 package com.sammykins.ptv.way
 
+import com.sammykins.ptv.planner.Followed
+import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.RefusedException
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.trips.Itinerary
+import com.sammykins.ptv.ui.stopName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,10 +18,30 @@ import kotlinx.coroutines.flow.update
 /** The trip that the rider is on. */
 data class Following(
     val itinerary: Itinerary,
-    val destination: String,
+    val to: Place,
     /** The planner that made the trip. No other knows what its rides are. */
     val planner: Planner,
-)
+    /** Set once the trip that they set out on no longer works. */
+    val switch: Switch? = null,
+) {
+    val destination get() = stopName(to.name)
+
+    /** The other ways that they can still take, and this one. */
+    fun ways(now: Long): List<Itinerary> = switch?.open(itinerary, now).orEmpty()
+
+    /** This trip with new times, or another one when it no longer works. */
+    fun after(
+        said: Followed,
+        now: Long,
+    ): Following {
+        val timed = copy(itinerary = Itinerary(said.trip, itinerary.bused))
+        val ways = switch?.ways.orEmpty()
+        val others = said.others.iterator()
+        val same = timed.copy(switch = switch?.copy(ways = ways.map { if (it === itinerary) timed.itinerary else if (it.rides.isEmpty()) it else Itinerary(others.next(), it.bused) }))
+        val (best, next) = said.rescue?.let { Switch.of(same, it, now) } ?: return same
+        return copy(itinerary = best, switch = next)
+    }
+}
 
 /** Keeps the trip that the rider is on up to date, for the screen and for the notification. */
 class Follower(
@@ -37,29 +60,39 @@ class Follower(
         trip.value = null
     }
 
-    /** Asks how the trip is running every half a minute, and stops a while after it ends. */
-    suspend fun run() =
-        trip.distinctUntilChangedBy { it?.planner to it?.destination }.collectLatest {
+    /** The rider would rather go this way. */
+    fun take(way: Itinerary) = trip.update { it?.copy(itinerary = way) }
+
+    /** Asks how the trip is running after each [wait] in milliseconds, and stops a while after it ends. */
+    suspend fun run(wait: () -> Long) =
+        trip.distinctUntilChangedBy { it?.planner to it?.to }.collectLatest {
             while (trip.value != null) {
-                delay(EVERY)
+                delay(wait())
                 refresh()
             }
         }
 
     private suspend fun refresh() {
         val before = trip.value ?: return
-        if (now() > before.itinerary.arrive + LINGER) return stop()
-        val after =
+        val way = before.itinerary
+        if (now() > way.arrive + if (way.bused == null) LINGER else NO_TIMES) return stop()
+        // Someone who only has a replacement bus to take has nothing with a time.
+        if (way.rides.isEmpty()) return
+        val others = before.switch?.ways.orEmpty().filter { it !== way && it.rides.isNotEmpty() }.map { it.trip }
+        val said =
             try {
-                timetables.ask(before.planner) { follow(before.itinerary.trip) } ?: return stop()
+                timetables.ask(before.planner) { follow(way.trip, before.to.id, now(), others) } ?: return stop()
             } catch (_: RefusedException) {
                 return stop()
             }
-        trip.update { if (it === before) before.copy(itinerary = Itinerary(after)) else it }
+        val after = before.after(said, now())
+        trip.update { if (it === before) after else it }
     }
 
     private companion object {
-        const val EVERY = 30_000L
         const val LINGER = 300L
+
+        /** How long someone could be on a replacement bus. */
+        const val NO_TIMES = 3 * 3600L
     }
 }

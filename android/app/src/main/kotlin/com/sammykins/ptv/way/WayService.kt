@@ -10,10 +10,12 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.text.format.DateFormat
 import androidx.core.app.ServiceCompat
 import com.sammykins.ptv.PtvApp
 import com.sammykins.ptv.R
+import com.sammykins.ptv.planner.Rescue
 import com.sammykins.ptv.ui.Clock
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -26,7 +28,15 @@ class WayService : Service() {
     private val scope = MainScope()
     private val parts by lazy { (application as PtvApp).parts }
 
-    /** The phone sleeps between glances, so the notice may be old when the screen turns on. */
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+
+    /** A phone in a pocket goes to sleep, and then nobody would hear that the trip has changed. */
+    private val awake by lazy { power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ptv:trip").apply { setReferenceCounted(false) } }
+
+    /** The last change that the rider has been told about. */
+    private var told: Rescue? = null
+
+    /** The notice isn't kept up to date while nobody can see it, so it's old when the screen turns on. */
     private val wake =
         object : BroadcastReceiver() {
             override fun onReceive(
@@ -39,14 +49,20 @@ class WayService : Service() {
         super.onCreate()
         val channel = NotificationChannel(CHANNEL, getString(R.string.trip_channel), NotificationManager.IMPORTANCE_DEFAULT)
         channel.setSound(null, null)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        channel.enableVibration(true)
+        getSystemService(NotificationManager::class.java).run {
+            createNotificationChannel(channel)
+            // Android never lets an app change whether a channel buzzes, so this one took the place of a silent one.
+            deleteNotificationChannel("trip")
+        }
         registerReceiver(wake, IntentFilter(Intent.ACTION_SCREEN_ON))
-        scope.launch { parts.follower.run() }
+        scope.launch { parts.follower.run { if (power.isInteractive) SEEN else UNSEEN } }
         scope.launch {
             parts.follower.current.collectLatest {
                 if (it == null) return@collectLatest stopSelf()
                 while (true) {
-                    show()
+                    awake.acquire(AWAKE)
+                    if (power.isInteractive || it.switch?.rescue !== told) show()
                     delay(EVERY)
                 }
             }
@@ -64,6 +80,7 @@ class WayService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(wake)
+        awake.release()
         scope.cancel()
         super.onDestroy()
     }
@@ -72,7 +89,9 @@ class WayService : Service() {
 
     private fun show() {
         val following = parts.follower.current.value ?: return
-        val notice = wayNotice(this, following, parts.now(), Clock(DateFormat.is24HourFormat(this)))
+        val change = following.switch?.rescue
+        val notice = wayNotice(this, following, parts.now(), Clock(DateFormat.is24HourFormat(this)), news = change != null && change !== told)
+        told = change
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, NOTICE, notice, type)
     }
@@ -81,5 +100,12 @@ class WayService : Service() {
         const val STOP = "stop"
         private const val NOTICE = 1
         private const val EVERY = 10_000L
+
+        /** How long the phone may stay awake if this stops asking. */
+        private const val AWAKE = 60_000L
+
+        /** How often to ask how the trip is running, with the screen on and off. */
+        private const val SEEN = 30_000L
+        private const val UNSEEN = 60_000L
     }
 }

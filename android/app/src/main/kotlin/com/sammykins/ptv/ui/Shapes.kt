@@ -47,6 +47,16 @@ data class Corners(
             return Corners(top, top, bottom, bottom)
         }
 
+        /** For the parts of one long piece, which meet with no space between them. */
+        fun ends(
+            first: Boolean,
+            last: Boolean,
+        ): Corners {
+            val top = if (first) GROUP else 0.dp
+            val bottom = if (last) GROUP else 0.dp
+            return Corners(top, top, bottom, bottom)
+        }
+
         /** For the piece at [i] of a row of [count]. */
         fun across(
             i: Int,

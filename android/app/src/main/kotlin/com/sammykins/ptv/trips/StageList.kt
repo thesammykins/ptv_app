@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.ui.LineAndSign
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Type
@@ -33,12 +34,13 @@ import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.sign
 import com.sammykins.ptv.ui.some
 import com.sammykins.ptv.ui.street
+import com.sammykins.ptv.ui.timeWidth
 import com.sammykins.ptv.ui.walkMinutes
 import com.sammykins.ptv.ui.warning
 import com.sammykins.ptv.ui.word
 import com.sammykins.ptv.way.trouble
 
-/** Every step of a trip. */
+/** Every step of a trip. Nobody has times for a bus that suddenly replaces a train, or for what comes after it. */
 @Composable
 fun StageList(trip: Itinerary) =
     Column(Modifier.padding(bottom = 8.dp)) {
@@ -48,7 +50,24 @@ fun StageList(trip: Itinerary) =
                 is Stage.Ride -> RideRow(stage, afterWalk = trip.stages.getOrNull(i - 1) is Stage.Walk)
             }
         }
+        trip.bused?.let { bused ->
+            LooseRow(bused.line, shortName(bused.to), "Replacement bus from ${shortName(bused.from)}, no set times")
+            bused.after?.let(::Itinerary)?.rides?.forEach { LooseRow(it.line, sign(it.toward), "From ${shortName(it.from.name)}, off at ${shortName(it.to.name)}") }
+        }
     }
+
+@Composable
+private fun LooseRow(
+    line: Line,
+    toward: String,
+    how: String,
+) {
+    val colour = line.fill
+    StageRow(null, quiet = false, { drawRoundRect(colour, cornerRadius = CornerRadius(4.dp.toPx())) }) {
+        LineAndSign(line, toward, small = true)
+        Text(how, Modifier.padding(top = 3.dp), MaterialTheme.colorScheme.quiet, style = Type.small)
+    }
+}
 
 @Composable
 private fun WalkRow(
@@ -60,7 +79,7 @@ private fun WalkRow(
     val x = size.width / 2
     drawLine(it, Offset(x, 2.dp.toPx()), Offset(x, size.height - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round, dots)
 }) {
-    val to = next?.let { " to ${listOfNotNull(trip.elsewhere(it), it.place).joinToString()}" }.orEmpty()
+    val to = next?.let { " to ${listOfNotNull(trip.elsewhere(it), it.place.replace("the bus on", "the replacement bus on")).joinToString()}" }.orEmpty()
     Text("Walk ${walkMinutes(walk.arrive - walk.depart)} min$to", color = MaterialTheme.colorScheme.quiet, style = Type.small)
     next?.trouble(LocalClock.current)?.let { Warning(it) }
 }
@@ -76,6 +95,7 @@ private fun RideRow(
         LineAndSign(ride.line, sign(ride.toward), small = true)
         val start =
             when {
+                ride.line.replaces -> if (afterWalk) "" else "Replacement bus, "
                 ride.platform.isNotEmpty() -> "${ride.place.replaceFirstChar { it.uppercase() }}, "
                 afterWalk -> ""
                 else -> "${street(ride.from.name)}, "
@@ -101,14 +121,14 @@ private fun Warning(text: String) = Text(text, color = MaterialTheme.colorScheme
 
 @Composable
 private fun StageRow(
-    at: Long,
+    at: Long?,
     quiet: Boolean,
     rail: DrawScope.(Color) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val grey = MaterialTheme.colorScheme.quiet
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-        Text(LocalClock.current.time(at), Modifier.width(48.dp).padding(top = 3.dp), if (quiet) grey else MaterialTheme.colorScheme.onBackground, style = Type.small)
+        Text(at?.let(LocalClock.current::time).orEmpty(), Modifier.width(timeWidth()).padding(top = 3.dp), if (quiet) grey else MaterialTheme.colorScheme.onBackground, style = Type.small)
         Box(Modifier.width(8.dp).fillMaxHeight().drawBehind { rail(grey) })
         Column(Modifier.weight(1f).padding(top = 3.dp, bottom = 9.dp)) { content() }
     }

@@ -1,6 +1,8 @@
 package com.sammykins.ptv.ui
 
 import com.sammykins.ptv.planner.Kind
+import com.sammykins.ptv.planner.Line
+import com.sammykins.ptv.planner.Notice
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -26,6 +28,12 @@ class Clock(
         val half = if (Instant.ofEpochSecond(at).atZone(Melbourne).hour < 12) "am" else "pm"
         return if (hours24) time(at) else "${time(at)} $half"
     }
+
+    /** Such as `5:45`, or `5:45 am` when that isn't today. */
+    fun on(
+        at: Long,
+        now: Long,
+    ): String = if (dayOf(at) == dayOf(now)) time(at) else full(at)
 }
 
 /** Such as `Today`, `Tomorrow` or `Sat 26 Dec`. */
@@ -41,6 +49,15 @@ fun dayName(
             "$week ${day.dayOfMonth} ${day.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}"
         }
     }
+
+/** The day of a service that leaves [at], as riders think of it. */
+fun tonight(at: Long): String = if (Instant.ofEpochSecond(at).atZone(Melbourne).hour in 4..16) "today" else "tonight"
+
+/** Such as `Reservoir, Epping and Mernda`. */
+fun list(
+    items: List<String>,
+    and: String = "and",
+): String = if (items.size < 2) items.joinToString() else "${items.dropLast(1).joinToString()} $and ${items.last()}"
 
 fun some(
     n: Int,
@@ -73,6 +90,20 @@ fun late(
 ): String? = late(seconds)?.let { "The ${clock.time(at - (seconds ?: 0))} is $it" }
 
 fun Kind.word(): String = name.lowercase(Locale.ENGLISH)
+
+fun Kind.words(): String = word() + if (this == Kind.Bus || this == Kind.Coach) "es" else "s"
+
+/** Such as `Mernda bus` for the one that stands in for its trains, where nothing else says that it's a bus. */
+val Line.label get() = if (replaces) "$name bus" else name
+
+/** What a notice says after its title. */
+fun Notice.rest(): String = text.removePrefix(title).trimStart('.', ' ').replaceFirstChar { it.uppercase() }
+
+/** Such as `Allow up to 30 min extra`. */
+fun Notice.allow(): String? = extra?.let { "Allow up to $it min extra" }
+
+/** What a notice asks riders on their way to do. */
+fun Notice.advice(): String? = text.split(". ").firstOrNull { it.startsWith("Check ") }?.removeSuffix(".")
 
 private val NUMBER_IN_FRONT = Regex("""^(\d+\w?)-""")
 private val NUMBER_BEHIND = Regex(""" #(\w+)$""")

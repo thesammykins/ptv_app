@@ -22,21 +22,30 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
+import com.sammykins.ptv.ui.LARGE
 import com.sammykins.ptv.ui.LineAndSign
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.SEAM
-import com.sammykins.ptv.ui.SideButton
+import com.sammykins.ptv.ui.SideButtons
 import com.sammykins.ptv.ui.Title
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.item
+import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.sign
 import com.sammykins.ptv.ui.warning
 
-/** What to do now, and what comes next. The trip carries on when the rider goes [onBack]. */
+/** What to do now, and what comes next. The trip carries on when the rider goes [onBack]. [onOther] shows the other ways to go. */
 @Composable
 fun OnTheWayScreen(
     following: Following,
@@ -44,16 +53,17 @@ fun OnTheWayScreen(
     onBack: () -> Unit,
     onDone: () -> Unit,
     onEnd: () -> Unit,
+    onOther: () -> Unit,
 ) {
     val clock = LocalClock.current
     val colours = MaterialTheme.colorScheme
     val trip = following.itinerary
-    val step = trip.stepAt(now, following.destination, clock)
+    val step = following.stepAt(now, clock)
     val more = step.then != null || step.thenWarning != null
     Column(Modifier.fillMaxSize()) {
         TopBar(onBack) {
             Title(following.destination, Modifier.weight(1f))
-            Text(clock.time(trip.arrive), Modifier.padding(end = 8.dp), style = Type.title)
+            if (trip.bused == null) Arrival(trip.arrive, following.switch?.was, now)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
             Panel(if (more) Corners(32.dp, 32.dp, 8.dp, 8.dp) else Corners(32.dp), colours.primaryContainer, colours.onPrimaryContainer, PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp)) {
@@ -70,9 +80,30 @@ fun OnTheWayScreen(
                 }
             }
         }
-        Wave(trip, now, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp))
-        SideButton(if (step.arrived) "Done" else "End trip", onClick = if (step.arrived) onDone else onEnd)
+        if (trip.stages.isNotEmpty()) Wave(trip, now, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp))
+        val end = if (step.arrived) "Done" to onDone else "End trip" to onEnd
+        SideButtons(if (!step.arrived && following.ways(now).size > 1) listOf("Other ways" to onOther, end) else listOf(end))
     }
+}
+
+/** When the rider gets there, after when they would have before the trip changed. */
+@Composable
+private fun Arrival(
+    at: Long,
+    was: Long?,
+    now: Long,
+) {
+    val clock = LocalClock.current
+    val time = clock.on(at, now)
+    val before = was?.let(clock::time)?.takeIf { it != clock.time(at) } ?: return Text(time, Modifier.padding(end = 8.dp), style = Type.title)
+    val struck = Type.body.toSpanStyle().copy(color = MaterialTheme.colorScheme.quiet, textDecoration = TextDecoration.LineThrough)
+    val gap = if (LocalDensity.current.fontScale > LARGE) "\n" else " "
+    val both =
+        buildAnnotatedString {
+            withStyle(struck) { append(before) }
+            append(gap + time)
+        }
+    Text(both, Modifier.padding(end = 8.dp).semantics { contentDescription = "$time, was $before" }, textAlign = TextAlign.End, style = Type.title)
 }
 
 @Composable

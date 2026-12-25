@@ -7,13 +7,38 @@ struct LineRow {
     name: str
     /// `train`, `tram`, `bus` or `coach`. The buses that stand in for a train are buses.
     kind: str
+    /// Whether it stands in for the trains of this name.
+    replaces: bool
     /// `0xRRGGBB`
     colour: Option<u32>
 }
 
-fn line_row(r: ptv.pack.Route) -> LineRow {
-    LineRow { id: r.id.clone(), name: ptv.lookup.line_name(r), kind: if ptv.lookup.is_replacement(r) { "bus" } else { ptv.lookup.vehicle_kind(r.mode) }, colour: r.colour }
+fn line_row(t: ptv.pack.Network, r: ptv.pack.Route) -> LineRow {
+    let replaces = ptv.lookup.is_replacement(r)
+    // PTV gives every replacement bus the same colour. Riders look for their line's.
+    let trains = if replaces { ptv.lookup.trains_of(t, r) } else { [] }
+    let colour = if trains.is_empty() { r.colour } else { t.routes[trains[0]].colour }
+    LineRow { id: r.id.clone(), name: ptv.lookup.line_name(r), kind: if replaces { "bus" } else { ptv.lookup.vehicle_kind(r.mode) }, replaces, colour }
 }
+
+/// One of PTV's notices.
+@derive(std.Json)
+struct NoticeRow {
+    /// What is wrong, in a few words. `text` can start with the same ones.
+    title: str
+    text: str
+    /// Whether it could spoil a trip now, and isn't work that PTV planned.
+    trouble: bool
+    /// Minutes that it says a trip could take on top.
+    extra: Option<u64>
+}
+
+fn notice_row(n: ptv.trips.Notified) -> NoticeRow { NoticeRow { title: n.title.clone(), text: n.text.clone(), trouble: is_trouble(n), extra: n.extra } }
+
+fn is_trouble(n: ptv.trips.Notified) -> bool { !n.planned && n.service_change }
+
+/// What PTV's live feeds say about lines now. Only Metro's trains and Melbourne's trams have notices there.
+fn alerts(t: ptv.pack.Timetable, now: i64) -> Vec<ptv.trips.Notified> needs { Phone } { ptv.trips.alerts(t, [2, 3], now, { f => hear(f) }) }
 
 /// Which service, and where the rider gets on and off, counted along its own calls. Trips are numbered
 /// differently in every timetable, so the app never keeps one of these.
@@ -44,6 +69,8 @@ struct CallRow {
     /// As a list shows it, so a station and not one of its platforms.
     name: str
     at: i64
+    /// The stations just before it where the trains stop and this replacement bus doesn't.
+    misses: Vec<str>
 }
 
 fn stop_name(t: ptv.pack.Network, stop: u64) -> str { t.stops[ptv.lookup.listed(t, stop)].name.clone() }
@@ -57,5 +84,6 @@ fn call_rows(t: ptv.pack.Timetable, zone: time.TimeZone, heard: ptv.realtime.Hea
         let expected = u.expected(t, r.trip, start)
         for i in 0..all.len() { late[i] = (if i == r.off { expected[i].arrival_delay } else { expected[i].delay }) ?? 0 }
     }
-    [CallRow { name: stop_name(t.net, all[i].stop), at: start + (if i == r.off { all[i].arrives } else { all[i].departs }).to_i64() + std.num.max(late[i], held) } for i in r.on..=r.off]
+    let missed: Vec<Vec<u64>> = if ptv.lookup.is_replacement(ptv.lookup.route_of(t, r.trip)) { ptv.lookup.left_out(t, r.trip) } else { [[] for _ in all] }
+    [CallRow { name: stop_name(t.net, all[i].stop), misses: if i == r.on { [] } else { [stop_name(t.net, s) for s in missed[i]] }, at: start + (if i == r.off { all[i].arrives } else { all[i].departs }).to_i64() + std.num.max(late[i], held) } for i in r.on..=r.off]
 }

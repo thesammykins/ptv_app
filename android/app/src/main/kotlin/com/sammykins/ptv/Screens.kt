@@ -85,6 +85,9 @@ class Screens : ViewModel() {
         if (top != Screen.OnTheWay) open(Screen.OnTheWay)
     }
 
+    /** Whether the rider is looking at the other ways to go on their trip. */
+    var otherWays by mutableStateOf(false)
+
     /** Shows the trip that the rider just chose. They're done with choosing, so only the first screen is behind it. */
     fun setOff() {
         while (canGoBack) back()

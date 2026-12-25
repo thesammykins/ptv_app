@@ -1,5 +1,6 @@
 package com.sammykins.ptv.trips
 
+import com.sammykins.ptv.planner.Bused
 import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Line
@@ -10,24 +11,30 @@ import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.stopNumber
 import com.sammykins.ptv.ui.street
 
-/** A trip as the rider sees it. A train that carries on as another is one ride, with a part for each line. */
+/**
+ * A trip as the rider sees it. A train that carries on as another is one ride, with a part for each line. With [bused],
+ * [trip] only goes to where the replacement bus leaves, and nobody knows the times after that.
+ */
 class Itinerary(
     val trip: Trip,
+    val bused: Bused? = null,
 ) {
+    constructor(bused: Bused, now: Long) : this(bused.first ?: Trip(now, now, emptyList()), bused)
+
     val stages: List<Stage> = stages(trip)
     val rides: List<Stage.Ride> = stages.filterIsInstance<Stage.Ride>()
-    val depart: Long = stages.first().depart
-    val arrive: Long = stages.last().arrive
+    val depart: Long = stages.firstOrNull()?.depart ?: trip.depart
+    val arrive: Long = stages.lastOrNull()?.arrive ?: trip.arrive
 
     /** Seconds to spare at the tightest change, or null without a change. */
     val spare: Long? = rides.mapNotNull { it.spare }.minOrNull()
 
+    /** Set when a change could be missed. */
+    val tight: String? get() = spare?.takeIf { it < TIGHT }?.let { if (it < 60) "under 1 min to change" else "1 min to change" }
+
     /** What could go wrong, or null. */
     fun warning(clock: Clock): String? =
-        listOfNotNull(
-            rides.firstNotNullOfOrNull { late(it.depart, it.late, clock) },
-            spare?.takeIf { it < TIGHT }?.let { if (it < 60) "under 1 min to change" else "1 min to change" },
-        ).joinToString().replaceFirstChar { it.uppercase() }.ifEmpty { null }
+        listOfNotNull(rides.firstNotNullOfOrNull { late(it.depart, it.late, clock) }, tight).joinToString().replaceFirstChar { it.uppercase() }.ifEmpty { null }
 
     /** The station to walk to when the next ride leaves from another one. */
     fun elsewhere(ride: Stage.Ride): String? {
@@ -54,7 +61,7 @@ class Itinerary(
                     out[out.lastIndex] = last.goOn(ride.line, ride.toward, ride.calls)
                 } else {
                     val part = Part(ride.line, ride.toward, leg.depart, leg.arrive)
-                    out += Stage.Ride(listOf(part), ride.calls, emptyList(), ride.platform, ride.late, ride.spare, ride.gone)
+                    out += Stage.Ride(listOf(part), ride.calls, emptyList(), ride.platform, ride.street, ride.late, ride.spare, ride.gone)
                 }
             }
             return out
@@ -77,6 +84,7 @@ sealed interface Stage {
         /** Where the rider stays on board as one service becomes another. */
         val stays: List<Stay>,
         val platform: String,
+        val street: String,
         val late: Long?,
         val spare: Long?,
         val gone: Gone,
@@ -92,13 +100,14 @@ sealed interface Stage {
         val to get() = calls.last()
         val missed get() = spare != null && spare < 0
 
-        /** Where to wait, such as `platform 2` or `Bourke St, stop 6`. */
+        /** Where to wait, such as `platform 2`, `Bourke St, stop 6` or `the bus on Hoddle St`. */
         val place: String
             get() =
-                if (platform.isNotEmpty()) {
-                    if (platform.first().isDigit()) "platform $platform" else platform
-                } else {
-                    street(from.name) + stopNumber(from.name)?.let { ", stop $it" }.orEmpty()
+                when {
+                    line.replaces -> if (street.isEmpty()) "the replacement bus" else "the bus on $street"
+                    platform.isEmpty() -> street(from.name) + stopNumber(from.name)?.let { ", stop $it" }.orEmpty()
+                    platform.first().isDigit() -> "platform $platform"
+                    else -> platform
                 }
 
         fun partAt(now: Long) = parts.firstOrNull { now < it.arrive } ?: parts.last()
