@@ -4,7 +4,6 @@ Package {
         Dep { name: "ptv", source: .Git { url: "https://github.com/thesammykins/ptv_cli", rev: "e9024e9b16f701eb66e8dfe8656afc6ad02b35e3", path: "core" }, caps: [.Fs] }
     ]
     ffi: Ffi {
-        symbols: ["JNI_OnLoad", "ptvbridge_run", "ptvbridge_load", "ptvbridge_next", "ptvbridge_hear", "ptvbridge_take", "ptvbridge_answer"]
-        common: Link { c_sources: ["jni.c"] }
+        symbols: ["ptvbridge_run", "ptvbridge_next", "ptvbridge_hear", "ptvbridge_take", "ptvbridge_answer"]
     }
 }

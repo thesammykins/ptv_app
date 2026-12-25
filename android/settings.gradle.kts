@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ptv-android"
+rootProject.name = "ptv"
 
 include(":app")

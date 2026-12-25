@@ -1,10 +1,9 @@
 namespace ptvbridge
 
-/// The app's side of the bridge, in `jni.c`. Blood lends it bytes for the length of one call, and
+/// The app's side of the bridge, which each platform writes in C. Blood lends it bytes for the length of one call, and
 /// it copies what it needs. It must never keep an address, because Blood frees a value after its
 /// last use here, even while C still has the address.
-extern service Phone {
-    fn load(vm: u64) -> i32 = "ptvbridge_load"
+pub extern service Phone {
     /// Waits for the next question and returns its length, or below zero when there won't be one.
     fn next() -> i64 = "ptvbridge_next"
     /// Fetches a live feed and returns its length, or below zero when there isn't one to be had.
@@ -15,17 +14,13 @@ extern service Phone {
     fn answer(text: [u8]) -> i32 = "ptvbridge_answer"
 }
 
-/// Android calls this when it loads the library. It's here and not in `jni.c` because Blood hides
-/// every symbol that it doesn't export itself.
-@export("JNI_OnLoad")
-pub fn load(vm: u64, _reserved: u64) -> i32 { provide { Phone } { Phone.load(vm) } }
-
-/// Answers questions about one timetable until there are no more, and then returns 1. It returns 2
-/// when the file isn't a timetable that this version can read, and 0 after a trap.
 @export("ptvbridge_run")
 pub fn run(pack: [u8]) -> i32 { provide { Phone } { serve(pack) } }
 
-fn serve(pack: [u8]) -> i32 needs { Phone } {
+/// Answers questions about one timetable until there are no more, and then returns 1. It returns 2
+/// when the file isn't a timetable that this version can read. An export that calls it returns 0
+/// after a trap.
+pub fn serve(pack: [u8]) -> i32 needs { Phone } {
     let t = ptv.pack.decode(pack) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => return 2 }
     let zone = ptv.clock.melbourne() catch { time.TzError { .. } => return 2 }
     let open = std.json.encode(opened(t.net))

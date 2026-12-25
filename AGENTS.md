@@ -1,14 +1,15 @@
 # AGENTS.md
 
-An Android app that plans public transport trips in Victoria on the phone. Kotlin draws the screens, and a Blood library answers questions about the timetable. There is no server, and people supply their own keys for live data.
+Apps that plan public transport trips in Victoria on the phone. Each platform draws its own screens in its own language, and one Blood library answers questions about the timetable for all of them. Android is the only app so far. There is no server, and people supply their own keys for live data.
 
 The design is the [Android app prototype](https://ampcode.com/artifacts/visuals/android-app-prototype-2d93cf3c-6423-43ed-93d7-461bb3e5e84f), which Sammy approved, and the plan is the [Blood rebuild design](https://ampcode.com/artifacts/blood-rebuild-design-9b5f6a59-580e-406d-9a29-14cd71c91b36).
 
 ## Layout
 
-- `blood/bridge` is the library. It takes `core` from `ptv_cli` at the commit in `blood/bridge/package.blood`. Anything `ptv` could use too, such as how trips are ranked, belongs in that `core` and not here.
-- `app/.../planner` is the Kotlin side. `Planner` is the only class the rest of the app uses.
-- The rest of `app/` has one folder per feature: `timetable` (download and daily update), `live` (key and feeds), `nearby`, `search`, `trips` and `way` (the trip under way, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
+- `blood/bridge` is the library that every platform shares: the questions and answers, and the four calls that a platform has to supply (`Phone` in `bridge.blood`). Nothing in it may name a platform. It takes `core` from `ptv_cli` at the commit in `blood/bridge/package.blood`. Anything `ptv` could use too, such as how trips are ranked, belongs in that `core` and not here.
+- `blood/android` is the Android half of the bridge. `jni.c` supplies the four calls through JNI, and `android.blood` exports what Android looks for.
+- `android/` is the Gradle project. `app/.../planner` is the Kotlin side. `Planner` is the only class the rest of the app uses.
+- The rest of `android/app/` has one folder per feature: `timetable` (download and daily update), `live` (key and feeds), `nearby`, `search`, `trips` and `way` (the trip under way, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
 
 ## How it behaves
 
@@ -20,15 +21,22 @@ The design is the [Android app prototype](https://ampcode.com/artifacts/visuals/
 
 ## The bridge
 
-- One export, `ptvbridge_run`, holds the timetable open on a thread of its own and asks Kotlin for each question. Questions and answers are JSON. The types in `blood/bridge/*.blood` and `Messages.kt` have to match.
+- One export, `ptvandroid_run` on Android and `ptvbridge_run` elsewhere, holds the timetable open on a thread of its own and asks Kotlin for each question. Questions and answers are JSON. The types in `blood/bridge/*.blood` and `Messages.kt` have to match.
 - C never keeps an address that Blood gave it. Blood frees a value after its last use, even while C still has the address ([717](https://github.com/anomalyco/blood/issues/717)), so `jni.c` copies everything within the call.
 - A trap ends the planner. Every waiting question fails with `PlannerException`, which names the line in Blood, and the app has to make a new `Planner`. Each trap leaks the open timetable, about 41 MB ([950](https://github.com/anomalyco/blood/issues/950)), so don't restart in a loop.
-- Blood hides every C symbol it doesn't export itself, which is why `JNI_OnLoad` is in `bridge.blood`.
-- The library builds only for `arm64-v8a` ([335](https://github.com/anomalyco/blood/issues/335)).
+- Blood hides every C symbol it doesn't export itself, which is why `JNI_OnLoad` is in `android.blood`. It also leaves out what a dependency exports, so `blood/android` exports the shared `serve` again.
+- On Android the library builds only for `arm64-v8a` ([335](https://github.com/anomalyco/blood/issues/335)).
+
+## Adding a platform
+
+1. Give it a folder beside `android/`, such as `ios/` for an Xcode project that covers iPhone and iPad.
+2. Supply `ptvbridge_next`, `ptvbridge_hear`, `ptvbridge_take` and `ptvbridge_answer` in C or Swift, with the rules in `bridge.blood`. Then call `blood_thread_enter` and `ptvbridge_run` on a thread of its own.
+3. On Apple platforms, link the bridge as a static library, one per slice: `blood build ptvbridge --release --emit staticlib --target ios-arm64 -o libptvbridge.a`, and `ios-sim-arm64` for the simulator. A platform that needs exports of its own gets a package beside `blood/android`.
+4. Read what the messages mean from the Blood types, and share the timetable address and format with Android (`Timetables.NEWEST`).
 
 ## Build and check
 
-- `./gradlew :app:assembleDebug :app:lintDebug` builds the library and the app. Lint warnings are errors.
+- In `android/`, `./gradlew :app:assembleDebug :app:lintDebug` builds the library and the app. Lint warnings are errors.
 - In `blood/`, run `blood check` and `blood lint`. The only advice expected is about the `csv` package.
 - Changing the Blood version means changing `blood/workspace.blood`, `tools/install-blood.sh` and `blood/package.lock` together. Changing the core means changing its `rev` and running `blood pkg lock`. Tags in `ptv_cli` publish releases, so don't make one for this.
 - The app reads timetable format 6, from `timetable-6.json` on `ptv_cli`'s `timetable` release (`Timetables.NEWEST`). A daily job there writes the format of the released `ptv`. When `ptv_cli` raises `FORMAT`, this app has to take the new core before the old file runs out.

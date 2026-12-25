@@ -1,5 +1,5 @@
 Workspace {
-    members: ["bridge"]
+    members: ["bridge", "android"]
     toolchain: "0.0.19"
     grants: [
         // Blood's time package can load zone files from disk. The bridge gives nothing the right to.

@@ -39,7 +39,7 @@ abstract class BuildPlanner
                 commandLine(
                     "${System.getProperty("user.home")}/.blood/bin/blood",
                     "build",
-                    "ptvbridge",
+                    "ptvandroid",
                     "--release",
                     "--emit",
                     "cdylib",
@@ -89,7 +89,7 @@ android {
 
 val buildPlanner =
     tasks.register<BuildPlanner>("buildPlanner") {
-        val blood = rootProject.layout.projectDirectory.dir("blood")
+        val blood = rootProject.layout.projectDirectory.dir("../blood")
         workspace = blood
         sources.from(blood.asFileTree.matching { exclude(".blood", "build") })
         sdk = androidComponents.sdkComponents.sdkDirectory

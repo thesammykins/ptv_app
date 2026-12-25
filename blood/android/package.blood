@@ -1,0 +1,8 @@
+Package {
+    name: "ptvandroid"
+    deps: [Dep { name: "ptvbridge", allow_ffi: true, caps: [.Fs] }]
+    ffi: Ffi {
+        symbols: ["JNI_OnLoad", "ptvandroid_load", "ptvandroid_run"]
+        common: Link { c_sources: ["jni.c"] }
+    }
+}

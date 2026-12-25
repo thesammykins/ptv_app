@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-int32_t ptvbridge_run(const uint8_t *pack, size_t size);
+int32_t ptvandroid_run(const uint8_t *pack, size_t size);
 int32_t blood_thread_enter(void);
 void blood_thread_leave(void);
 int32_t blood_last_trap_code(void);
@@ -86,7 +86,7 @@ static jint run(JNIEnv *e, jobject self, jstring path) {
     planner = self;
     int32_t ended = 0;
     if (blood_thread_enter() == 0) {
-        ended = ptvbridge_run(pack, (size_t)about.st_size);
+        ended = ptvandroid_run(pack, (size_t)about.st_size);
         if (ended == 0) {
             char why[256];
             const char *trap = blood_last_trap_msg();
@@ -101,7 +101,7 @@ static jint run(JNIEnv *e, jobject self, jstring path) {
     return ended;
 }
 
-int32_t ptvbridge_load(uint64_t from) {
+int32_t ptvandroid_load(uint64_t from) {
     JavaVM *vm = (JavaVM *)(uintptr_t)from;
     JNIEnv *e;
     if ((*vm)->GetEnv(vm, (void **)&e, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;

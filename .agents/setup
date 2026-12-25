@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a fresh Amp orb to build the app: a JDK, the Android SDK and NDK, the Blood compiler that
+# Prepares a fresh Amp orb to build the Android app: a JDK, the Android SDK and NDK, the Blood compiler that
 # blood/workspace.blood pins, and a warm build. Idempotent; a warm run downloads nothing.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -20,12 +20,12 @@ step "Android SDK and NDK"
 missing=()
 for package in "${packages[@]}"; do [ -d "$sdk/$package" ] || missing+=("$package"); done
 if ((${#missing[@]})); then "$cli" --no-metrics --sdk="$sdk" sdk install "${missing[@]}"; fi
-[ -f local.properties ] || printf 'sdk.dir=%s\n' "$sdk" >local.properties
+[ -f android/local.properties ] || printf 'sdk.dir=%s\n' "$sdk" >android/local.properties
 
 step "Blood"
 tools/install-blood.sh
 (cd blood && "$HOME/.blood/bin/blood" pkg fetch)
 
 step "warm build"
-./gradlew --quiet assembleDebug
+(cd android && ./gradlew --quiet assembleDebug)
 step "done"
