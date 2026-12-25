@@ -95,9 +95,9 @@ fun Bar(
     val glyphs = Kind.entries.associateWith { rememberVectorPainter(Glyphs.of(it)) }
     val rides = trip.rides.flatMap { it.parts }
     val said = rides.joinToString(", then ") { "${it.line.name} ${it.line.kind.word()}" }
-    val height = with(LocalDensity.current) { 28.dp + tiny.lineHeight.toDp() }
+    val height = with(LocalDensity.current) { 36.dp + tiny.lineHeight.toDp() }
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = said }) {
-        val thick = 26.dp.toPx()
+        val thick = 32.dp.toPx()
         for (walk in trip.stages.filterIsInstance<Stage.Walk>()) {
             val dots = PathEffect.dashPathEffect(floatArrayOf(0f, 5.dp.toPx()))
             drawLine(quiet, Offset(scale.x(walk.depart), thick / 2), Offset(scale.x(walk.arrive), thick / 2), 2.dp.toPx(), StrokeCap.Round, dots)
@@ -105,7 +105,7 @@ fun Bar(
         for (part in rides) {
             val left = scale.x(part.depart)
             val wide = (scale.x(part.arrive) - left - 1.dp.toPx()).coerceAtLeast(3.dp.toPx())
-            drawRoundRect(part.line.fill, Offset(left, 0f), Size(wide, thick), CornerRadius(5.dp.toPx()))
+            drawRoundRect(part.line.fill, Offset(left, 0f), Size(wide, thick), CornerRadius(10.dp.toPx().coerceAtMost(wide / 2)))
             val glyph = 14.dp.toPx()
             if (wide > glyph + 3.dp.toPx()) {
                 translate(left + (wide - glyph) / 2, (thick - glyph) / 2) {
@@ -113,7 +113,7 @@ fun Bar(
                 }
             }
         }
-        for ((name, x) in names(rides, scale, ruler, 8.dp.toPx())) drawText(ruler, name, Offset(x, 28.dp.toPx()), tiny.copy(color = colour), softWrap = false)
+        for ((name, x) in names(rides, scale, ruler, 8.dp.toPx())) drawText(ruler, name, Offset(x, 35.dp.toPx()), tiny.copy(color = colour), softWrap = false)
     }
 }
 

@@ -20,11 +20,11 @@ fun TimetableScreen(
     timetable: Timetable,
     onRetry: () -> Unit,
 ) = Column(Modifier.fillMaxSize(), Arrangement.Center) {
-    val sides = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    val sides = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
     when (timetable) {
         is Timetable.Downloading -> {
             Text("Getting the timetable", sides, style = Type.title)
-            LinearProgressIndicator({ timetable.part }, sides.padding(top = 20.dp), MaterialTheme.colorScheme.onBackground, MaterialTheme.colorScheme.surfaceContainer)
+            LinearProgressIndicator({ timetable.part }, sides.padding(top = 20.dp), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondaryContainer)
         }
         is Timetable.Missing -> {
             Text(if (timetable.why == Timetable.Why.Offline) "Connect to the internet to get the timetable" else "The timetable didn’t open", sides, style = Type.title)

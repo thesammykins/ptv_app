@@ -2,50 +2,41 @@ package com.sammykins.ptv.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val Light =
-    lightColorScheme(
-        background = Color.White,
-        surface = Color.White,
-        surfaceContainerLow = Color.White,
-        onBackground = Color(0xFF16181D),
-        onSurface = Color(0xFF16181D),
-        surfaceContainer = Color(0xFFF1F2F4),
-        onSurfaceVariant = Color(0xFF5F6570),
-        primary = Color(0xFF0B5BD3),
-        error = Color(0xFFC0261C),
-        tertiary = Color(0xFF9A5B00),
-    )
-
-private val Dark =
-    darkColorScheme(
-        background = Color(0xFF0F1114),
-        surface = Color(0xFF0F1114),
-        surfaceContainerLow = Color(0xFF16191D),
-        onBackground = Color(0xFFECEEF1),
-        onSurface = Color(0xFFECEEF1),
-        surfaceContainer = Color(0xFF22262C),
-        onSurfaceVariant = Color(0xFFA0A7B2),
-        primary = Color(0xFF7FB2FF),
-        error = Color(0xFFFF8A80),
-        tertiary = Color(0xFFFFB95C),
-    )
+/** Android has no colour for a warning. These are as light or dark as Material's red, so they read as well on every wallpaper's colours. */
+private val AMBER = Color(0xFF914B1A)
+private val AMBER_AT_NIGHT = Color(0xFFFFB780)
 
 /** Late, tight, or otherwise worth a second look. */
 val ColorScheme.warning get() = tertiary
+
+/** Behind everything. */
+val ColorScheme.ground get() = surfaceContainer
+
+/** Something in a group, such as a line or a trip. */
+val ColorScheme.item get() = if (isDark) surfaceContainerHigh else surfaceBright
+
+/** Something to type in or choose from. */
+val ColorScheme.field get() = if (isDark) surfaceContainerHighest else surfaceBright
+
+private val ColorScheme.isDark get() = surface.luminance() < 0.5f
 
 /** Less important than what it sits beside. */
 val ColorScheme.quiet get() = onSurfaceVariant
@@ -57,20 +48,27 @@ object Type {
     val body = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR)
     val small = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TABULAR)
     val field = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
-    val title = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR)
-    val minutes = TextStyle(fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR)
-    val scheduled = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontFeatureSettings = TABULAR)
-    val todo = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium)
+    val button = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+    val title = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
+    val minutes = TextStyle(fontSize = 30.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
+    val scheduled = TextStyle(fontSize = 22.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR)
+    val todo = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold)
     val detail = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontFeatureSettings = TABULAR)
 }
 
 val LocalClock = staticCompositionLocalOf { Clock(hours24 = false) }
 
+/** Material Expressive in the colours of the phone's wallpaper, and light or dark as the phone is. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Theme(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val colours = if (isSystemInDarkTheme()) Dark else Light
-    MaterialTheme(colours, typography = Typography(bodyLarge = Type.body)) {
+    val dark = isSystemInDarkTheme()
+    val colours =
+        remember(context, dark) {
+            if (dark) dynamicDarkColorScheme(context).copy(tertiary = AMBER_AT_NIGHT) else dynamicLightColorScheme(context).copy(tertiary = AMBER)
+        }
+    MaterialExpressiveTheme(colours, MotionScheme.expressive(), typography = Typography(bodyLarge = Type.body)) {
         CompositionLocalProvider(
             LocalContentColor provides colours.onBackground,
             LocalClock provides Clock(android.text.format.DateFormat.is24HourFormat(context)),

@@ -33,6 +33,9 @@ object Glyphs {
 
     val Live = stroked("M1.5 9.5h.01M1.5 5.5a4 4 0 0 1 4 4M1.5 1.5a8 8 0 0 1 8 8", size = 11f, width = 1.6f)
     val Back = stroked("M19 12H5M11 18l-6-6 6-6", size = 24f, width = 2f)
+    val Search = stroked("M17 10.500a6.500 6.500 0 1 1-13 0a6.500 6.500 0 1 1 13 0zM15.500 15.500l5 5", size = 24f, width = 2.2f)
+    val Recent = stroked("M20.500 12a8.500 8.500 0 1 1-17 0a8.500 8.500 0 1 1 17 0zM12 7.500V12l3 2", size = 24f, width = 2f)
+    val Done = stroked("M32 49l11 11 22-23", size = 96f, width = 7f)
     val Turn = stroked("M7 7h12M15 3l4 4-4 4M17 17H5M9 13l-4 4 4 4", size = 24f, width = 2f)
 
     fun of(kind: Kind) =

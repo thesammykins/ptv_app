@@ -1,9 +1,11 @@
 package com.sammykins.ptv.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -45,7 +48,7 @@ fun LineChip(
     val ink = line.fill.ink
     Row(
         modifier
-            .clip(RoundedCornerShape(if (small) 5.dp else 6.dp))
+            .clip(RoundedCornerShape(if (small) 6.dp else 8.dp))
             .background(line.fill)
             .padding(start = if (small) 5.dp else 6.dp, end = if (small) 7.dp else 8.dp, top = if (small) 2.dp else 3.dp, bottom = if (small) 2.dp else 3.dp),
         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 5.dp),
@@ -86,7 +89,7 @@ fun TopBar(
     onBack: () -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+    Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -100,7 +103,7 @@ fun TopBar(
 fun Title(
     text: String,
     modifier: Modifier = Modifier,
-) = Text(text, modifier, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+) = Text(text, modifier, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
 /** The one main thing to do on a screen. */
 @Composable
@@ -109,40 +112,65 @@ fun MainButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
-) = Box(
-    modifier
-        .fillMaxWidth()
-        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp)
-        .alpha(if (enabled) 1f else 0.35f)
-        .clip(CircleShape)
-        .background(MaterialTheme.colorScheme.onBackground)
-        .clickable(enabled, role = Role.Button, onClick = onClick)
-        .heightIn(min = 52.dp),
-    Alignment.Center,
-) { Text(text, color = MaterialTheme.colorScheme.background, style = Type.field, fontWeight = FontWeight.Medium) }
+) = BigButton(text, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, modifier, enabled, onClick)
+
+/** Something to do that isn't the point of the screen. */
+@Composable
+fun SideButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) = BigButton(text, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, modifier, true, onClick)
+
+@Composable
+private fun BigButton(
+    text: String,
+    colour: Color,
+    ink: Color,
+    modifier: Modifier,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val presses = rememberPresses()
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 14.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .springy(presses, Corners(28.dp), 16.dp, colour)
+            .clickable(presses, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp),
+        Alignment.Center,
+    ) { Text(text, color = ink, style = Type.button) }
+}
 
 @Composable
 fun TextLink(
     text: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-) = Box(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp), Alignment.CenterStart) {
-    Text(text, color = MaterialTheme.colorScheme.primary, style = Type.body)
+) = Box(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp), Alignment.CenterStart) {
+    Text(text, color = MaterialTheme.colorScheme.primary, style = Type.body, fontWeight = FontWeight.Medium)
 }
 
-/** A rounded grey button that says what is chosen now. */
+/** One of a row of buttons that belong together. When they're a choice, the one that is [on] is round and coloured. */
 @Composable
-fun Pill(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.onBackground,
+fun Piece(
+    corners: Corners,
     onClick: () -> Unit,
-) = Box(
-    modifier
-        .clip(CircleShape)
-        .background(MaterialTheme.colorScheme.surfaceContainer)
-        .clickable(role = Role.Button, onClick = onClick)
-        .heightIn(min = 48.dp)
-        .padding(horizontal = 16.dp),
-    Alignment.CenterStart,
-) { Text(text, color = color, style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    modifier: Modifier = Modifier,
+    on: Boolean? = null,
+    role: Role = Role.Button,
+    colour: Color = MaterialTheme.colorScheme.secondaryContainer,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val presses = rememberPresses()
+    val surface = modifier.springy(presses, corners, Corners.ROW, if (on == true) colour else MaterialTheme.colorScheme.field, on == true)
+    val press =
+        if (on == null) {
+            surface.clickable(presses, LocalIndication.current, role = role, onClick = onClick)
+        } else {
+            surface.selectable(on, presses, LocalIndication.current, role = role, onClick = onClick)
+        }
+    Box(press.heightIn(min = 48.dp).padding(horizontal = 14.dp), Alignment.Center, content = content)
+}

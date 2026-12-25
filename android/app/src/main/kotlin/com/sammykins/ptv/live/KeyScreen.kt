@@ -44,8 +44,8 @@ fun KeyScreen(
     var problem by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         TopBar(screens::back) { Title("Live times") }
-        Field(typed, "Your Open Data key", Modifier.fillMaxWidth().padding(16.dp), secret = true)
-        problem?.let { Text(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), MaterialTheme.colorScheme.error, style = Type.body) }
+        Field(typed, "Your Open Data key", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), secret = true)
+        problem?.let { Text(it, Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp), MaterialTheme.colorScheme.error, style = Type.body) }
         TextLink("Get a free key") { links.openUri(PORTAL) }
         Spacer(Modifier.weight(1f))
         MainButton(if (checking) "Checking" else "Save", enabled = !checking && typed.text.isNotBlank()) {

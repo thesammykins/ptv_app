@@ -51,7 +51,7 @@ sealed interface Time {
 /** The screens the rider came through, and what each should remember when they go back to it. */
 class Screens : ViewModel() {
     /** A screen that was opened, numbered so that what it remembers can't turn up on another one. */
-    private class Opened(
+    data class Opened(
         val number: Int,
         val screen: Screen,
     )
@@ -59,6 +59,7 @@ class Screens : ViewModel() {
     private var count = 0
     private val behind = mutableStateListOf(Opened(count, Screen.Nearby))
 
+    val shown: Opened get() = behind.last()
     val top: Screen get() = behind.last().screen
     val number: Int get() = behind.last().number
     val canGoBack: Boolean get() = behind.size > 1
@@ -76,6 +77,20 @@ class Screens : ViewModel() {
         behind += Opened(++count, screen)
     }
 
+    /** Whether the trip under way has a bar on this screen. */
+    fun showBarOn(screen: Screen) = screen == Screen.Nearby || screen is Screen.Line || (screen is Screen.Trips && !choosing)
+
+    /** Shows the trip under way, on top of whatever is open. */
+    fun openWay() {
+        if (top != Screen.OnTheWay) open(Screen.OnTheWay)
+    }
+
+    /** Shows the trip that the rider just chose. They're done with choosing, so only the first screen is behind it. */
+    fun setOff() {
+        while (canGoBack) back()
+        openWay()
+    }
+
     fun isOpen(number: Int) = behind.any { it.number == number }
 
     fun back() {
@@ -89,12 +104,22 @@ class Screens : ViewModel() {
 
     private var planner: Planner? = null
 
-    /** Starts again when the timetable changes, because what the screens hold belongs to the old one. */
-    fun use(planner: Planner) {
+    /** Whether a trip is open to look at. Its button then takes the place of the bar for the trip under way. */
+    var choosing by mutableStateOf(false)
+
+    /**
+     * Starts again when the timetable changes, because what the screens hold belongs to the old one. The trip can
+     * outlive the screens, so it comes first when it's still [underWay].
+     */
+    fun use(
+        planner: Planner,
+        underWay: Boolean,
+    ) {
         if (this.planner === planner) return
         this.planner = planner
         behind.clear()
         open(Screen.Nearby)
         nearby = null
+        if (underWay) openWay()
     }
 }

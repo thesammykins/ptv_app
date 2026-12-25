@@ -1,11 +1,20 @@
 package com.sammykins.ptv.trips
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
@@ -40,16 +51,21 @@ import com.sammykins.ptv.planner.RefusedException
 import com.sammykins.ptv.planner.Trips
 import com.sammykins.ptv.planner.Why
 import com.sammykins.ptv.ui.Clock
+import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.MainButton
-import com.sammykins.ptv.ui.Pill
+import com.sammykins.ptv.ui.Piece
+import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.Title
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.dayName
 import com.sammykins.ptv.ui.dayOf
+import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.length
 import com.sammykins.ptv.ui.quiet
+import com.sammykins.ptv.ui.rememberPresses
+import com.sammykins.ptv.ui.springy
 import com.sammykins.ptv.ui.stopName
 import com.sammykins.ptv.ui.warning
 import com.sammykins.ptv.ui.word
@@ -81,19 +97,23 @@ fun TripsScreen(
     var chosen by remember(screen) { mutableStateOf<Int?>(null) }
     var asking by remember { mutableStateOf(false) }
     LaunchedEffect(screen, planner) { answer = ask(parts, planner, screen) }
+    DisposableEffect(chosen != null) {
+        screens.choosing = chosen != null
+        onDispose { screens.choosing = false }
+    }
     val found = answer as? Answer.Found
     Column(Modifier.fillMaxSize()) {
         TopBar(screens::back) { Title(stopName(screen.to.name)) }
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-            Pill(screen.from?.let { stopName(it.name) } ?: "Your location", Modifier.weight(1f)) { screens.open(Screen.Search(screen)) }
-            Pill(words(screen.time, clock, parts.now())) { asking = true }
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), Arrangement.spacedBy(SEAM)) {
+            Piece(Corners.across(0, 2), { screens.open(Screen.Search(screen)) }, Modifier.weight(1f)) { Choice(screen.from?.let { stopName(it.name) } ?: "Your location", Modifier.align(Alignment.CenterStart)) }
+            Piece(Corners.across(1, 2), { asking = true }) { Choice(words(screen.time, clock, parts.now())) }
         }
         when (val said = answer) {
-            Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.quiet, 2.dp) }
+            Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.primary, 2.dp) }
             Answer.NoLocation -> Note("Your phone can’t find where you are")
             is Answer.Found -> {
                 said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
-                    Text(it.joinToString("\n"), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
+                    Text(it.joinToString("\n"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
                 }
                 if (said.trips.isEmpty()) {
                     Note(if (screen.time is Time.Arrive) "It’s too late to get there by ${clock.time(screen.time.at)}" else "Nothing goes there then")
@@ -103,11 +123,11 @@ fun TripsScreen(
             }
         }
         val pick = chosen?.let { found?.trips?.getOrNull(it) }
-        AnimatedVisibility(pick != null) {
+        AnimatedVisibility(pick != null, enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, exit = ExitTransition.None) {
             MainButton("Go") {
                 if (pick == null) return@MainButton
                 parts.follower.start(Following(pick, stopName(screen.to.name), planner))
-                screens.open(Screen.OnTheWay)
+                screens.setOff()
                 onGo()
             }
         }
@@ -146,7 +166,13 @@ private suspend fun ask(
 }
 
 @Composable
-private fun Note(text: String) = Text(text, Modifier.padding(16.dp), MaterialTheme.colorScheme.quiet, style = Type.body)
+private fun Choice(
+    text: String,
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+@Composable
+private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), MaterialTheme.colorScheme.quiet, style = Type.body)
 
 @Composable
 private fun TripList(
@@ -155,32 +181,48 @@ private fun TripList(
     modifier: Modifier,
     onChoose: (Int) -> Unit,
 ) = BoxWithConstraints(modifier.fillMaxWidth()) {
-    val clock = LocalClock.current
-    val scale = with(LocalDensity.current) { Scale.over(trips, (maxWidth - 32.dp).toPx()) }
+    val scale = with(LocalDensity.current) { Scale.over(trips, (maxWidth - 56.dp).toPx()) }
     Column {
-        Axis(scale, Modifier.padding(horizontal = 16.dp))
-        LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(trips) { i, trip ->
-                val open = i == chosen
-                Column {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(onClickLabel = if (open) "Hide the steps" else "Show the steps") { onChoose(i) }
-                            .semantics { stateDescription = if (open) "Open" else "Closed" }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                            Text("${clock.time(trip.depart)} – ${clock.time(trip.arrive)}", Modifier.alignByBaseline(), style = Type.title)
-                            Text(length(trip.depart, trip.arrive), Modifier.alignByBaseline(), MaterialTheme.colorScheme.quiet, style = Type.body)
-                        }
-                        Bar(trip, scale, Modifier.padding(top = 8.dp))
-                        trip.warning?.let { Text(it, color = MaterialTheme.colorScheme.warning, style = Type.small) }
-                    }
-                    AnimatedVisibility(open) { StageList(trip) }
-                }
-            }
+        Axis(scale, Modifier.padding(start = 28.dp, end = 28.dp, bottom = 4.dp))
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
+            itemsIndexed(trips) { i, trip -> TripCard(trip, scale, Corners.down(i, trips.size), open = i == chosen) { onChoose(i) } }
         }
+    }
+}
+
+@Composable
+private fun TripCard(
+    trip: Itinerary,
+    scale: Scale,
+    corners: Corners,
+    open: Boolean,
+    onClick: () -> Unit,
+) {
+    val clock = LocalClock.current
+    val presses = rememberPresses()
+    val colours = MaterialTheme.colorScheme
+    val colour by animateColorAsState(if (open) colours.secondaryContainer else colours.item, MaterialTheme.motionScheme.fastEffectsSpec(), label = "card")
+    Column(Modifier.springy(presses, corners, Corners.GROUP, colour, on = open)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(presses, LocalIndication.current, onClickLabel = if (open) "Hide the steps" else "Show the steps", onClick = onClick)
+                .semantics { stateDescription = if (open) "Open" else "Closed" }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Text("${clock.time(trip.depart)} – ${clock.time(trip.arrive)}", Modifier.alignByBaseline(), style = Type.title)
+                Text(length(trip.depart, trip.arrive), Modifier.alignByBaseline(), colours.quiet, style = Type.body)
+            }
+            Bar(trip, scale, Modifier.padding(top = 8.dp))
+            trip.warning?.let { Text(it, color = colours.warning, style = Type.small) }
+        }
+        val motion = MaterialTheme.motionScheme
+        AnimatedVisibility(
+            open,
+            enter = expandVertically(motion.defaultSpatialSpec(), Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
+            exit = shrinkVertically(motion.fastSpatialSpec(), Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
+        ) { StageList(trip) }
     }
 }
 

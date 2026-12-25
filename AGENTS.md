@@ -2,7 +2,7 @@
 
 Apps that plan public transport trips in Victoria on the phone. Each platform draws its own screens in its own language, and one Blood library answers questions about the timetable for all of them. Android is the only app so far. There is no server, and people supply their own keys for live data.
 
-The design is the [Android app prototype](https://ampcode.com/artifacts/visuals/android-app-prototype-2d93cf3c-6423-43ed-93d7-461bb3e5e84f), which Sammy approved, and the plan is the [Blood rebuild design](https://ampcode.com/artifacts/blood-rebuild-design-9b5f6a59-580e-406d-9a29-14cd71c91b36).
+Sammy approved two designs: the [Android app prototype](https://ampcode.com/artifacts/visuals/android-app-prototype-2d93cf3c-6423-43ed-93d7-461bb3e5e84f) for what the screens do, and "Grouped" in the [Material Expressive pass](https://ampcode.com/artifacts/visuals/material-expressive-pass-c1b10eae-6b42-4112-b062-668ef2f3dcc7) for how they look and move. The plan is the [Blood rebuild design](https://ampcode.com/artifacts/blood-rebuild-design-9b5f6a59-580e-406d-9a29-14cd71c91b36).
 
 ## Layout
 
@@ -16,8 +16,15 @@ The design is the [Android app prototype](https://ampcode.com/artifacts/visuals/
 - Trip and stop numbers from the bridge belong to one timetable. Never save them, or ask one `Planner` about another's. The app changes to a newer timetable only on the first screen with no trip under way.
 - `RefusedException` means that one question has no answer. `PlannerException` means the planner stopped, and `Timetables.ask` turns that into a screen where the rider opens the timetable again.
 - The planner asks for live feeds as it needs them (`hear`), and `LiveFeeds` answers from a copy up to 25 seconds old, or 85 seconds for buses, whose feed is far larger. The key goes in one header named `KeyID`, and is saved only after Transport Victoria accepts it.
-- Nothing about the rider leaves the phone. Their location goes only to the planner.
+- Nothing about the rider leaves the phone. Their location goes only to the planner, and the last five places they chose stay in the app (`Recents`). A place's `id` is PTV's own stop number, so it can be saved, unlike a trip or stop number.
+- A trip carries on when the rider leaves its screen. `WayBar` shows it under the first screen, a line and a list of trips, until they tap "End trip", it ends by itself 5 minutes after arriving, or they end it from the lock screen. Only "End trip" in the app can be undone, and opening another screen gives up the undo.
 - Start `WayService` with `startService`. `startForegroundService` crashes the app when the trip ends before Android starts the service.
+
+## How it looks
+
+- Colours come from the phone's wallpaper through Material's roles, light or dark as the phone is. Name a role, or one of `ground`, `item` and `field` in `Theme.kt`, and never write a colour. The two exceptions are a line's own colour, which is PTV's, and the amber for warnings, which has at least 5 to 1 contrast on every surface it's used on.
+- Trains, trams and buses are each a group. `Corners` rounds a group at its ends, and `springy` rounds a piece while it's held. Springs come from `MaterialTheme.motionScheme`. Read them only while drawing, or in a layer, so that nothing is laid out again on each frame.
+- A screen on its way out ignores taps (`untouchable`). Without that, three quick taps open two screens.
 
 ## The bridge
 

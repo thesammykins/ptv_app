@@ -72,7 +72,7 @@ private fun RideRow(
 ) {
     val clock = LocalClock.current
     val colour = ride.line.fill
-    StageRow(ride.depart, quiet = false, { drawRoundRect(colour, cornerRadius = CornerRadius(3.dp.toPx())) }) {
+    StageRow(ride.depart, quiet = false, { drawRoundRect(colour, cornerRadius = CornerRadius(4.dp.toPx())) }) {
         LineAndSign(ride.line, sign(ride.toward), small = true)
         val start =
             when {
@@ -109,7 +109,7 @@ private fun StageRow(
     val grey = MaterialTheme.colorScheme.quiet
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         Text(LocalClock.current.time(at), Modifier.width(48.dp).padding(top = 3.dp), if (quiet) grey else MaterialTheme.colorScheme.onBackground, style = Type.small)
-        Box(Modifier.width(6.dp).fillMaxHeight().drawBehind { rail(grey) })
+        Box(Modifier.width(8.dp).fillMaxHeight().drawBehind { rail(grey) })
         Column(Modifier.weight(1f).padding(top = 3.dp, bottom = 9.dp)) { content() }
     }
 }

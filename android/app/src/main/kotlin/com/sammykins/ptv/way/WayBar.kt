@@ -1,0 +1,62 @@
+package com.sammykins.ptv.way
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.ui.Corners
+import com.sammykins.ptv.ui.Glyphs
+import com.sammykins.ptv.ui.LocalClock
+import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.ink
+import com.sammykins.ptv.ui.rememberPresses
+import com.sammykins.ptv.ui.springy
+
+/** The trip under way, below the screens that the rider looks at in the meantime. */
+@Composable
+fun WayBar(
+    following: Following,
+    now: Long,
+    onClick: () -> Unit,
+) {
+    val step = following.itinerary.stepAt(now, following.destination, LocalClock.current)
+    val presses = rememberPresses()
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    Row(
+        Modifier
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
+            .fillMaxWidth()
+            .springy(presses, Corners(28.dp), 16.dp, MaterialTheme.colorScheme.primaryContainer)
+            .clickable(presses, LocalIndication.current, onClickLabel = "Go back to your trip", role = Role.Button, onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(step.todo, color = ink, style = Type.field, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val more = listOfNotNull(step.detail.ifEmpty { null }, step.warning).joinToString()
+            if (more.isNotEmpty()) Text(more, color = ink, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        step.line?.let { Icon(Glyphs.of(it.kind), it.name, Modifier.clip(RoundedCornerShape(8.dp)).background(it.fill).padding(6.dp).size(14.dp), it.fill.ink) }
+    }
+}

@@ -31,7 +31,7 @@ fun wayNotice(
             step.then?.takeIf { step.soon },
             step.thenWarning?.takeIf { step.soon },
         )
-    val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    val open = Intent(context, MainActivity::class.java).setAction(MainActivity.WAY).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     val stop = Intent(context, WayService::class.java).setAction(WayService.STOP)
     val notice =
         NotificationCompat
@@ -41,7 +41,7 @@ fun wayNotice(
             .setContentText(lines.joinToString("\n"))
             .setSubText("${following.destination} ${clock.time(trip.arrive)}")
             .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, "Stop", PendingIntent.getService(context, 0, stop, PendingIntent.FLAG_IMMUTABLE))
+            .addAction(0, "End trip", PendingIntent.getService(context, 0, stop, PendingIntent.FLAG_IMMUTABLE))
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)

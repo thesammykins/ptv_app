@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,12 +47,16 @@ import com.sammykins.ptv.Screens
 import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Planner
+import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LineChip
 import com.sammykins.ptv.ui.LocalClock
+import com.sammykins.ptv.ui.Piece
+import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.late
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.sign
@@ -88,24 +92,16 @@ fun LineScreen(
                 if (near.ways.size > 1) Icon(Glyphs.Turn, null, Modifier.size(18.dp), MaterialTheme.colorScheme.quiet)
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), Arrangement.spacedBy(SEAM)) {
             way.next.forEachIndexed { i, x ->
                 val on = i == chosen
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(if (on) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
-                        .selectable(on, role = Role.Tab) { chosen = i }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 12.dp),
-                    Alignment.Center,
-                ) {
-                    val off = x.gone != Gone.No
+                val off = x.gone != Gone.No
+                Piece(Corners.across(i, way.next.size), { chosen = i }, on = on, role = Role.Tab) {
                     Text(
                         clock.time(x.at),
-                        color = if (off) MaterialTheme.colorScheme.quiet else MaterialTheme.colorScheme.onBackground,
+                        color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else if (off) MaterialTheme.colorScheme.quiet else MaterialTheme.colorScheme.onBackground,
                         style = Type.body,
-                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                         textDecoration = if (off) TextDecoration.LineThrough else null,
                     )
                 }
@@ -124,7 +120,7 @@ fun LineScreen(
 private fun Status(
     text: String,
     colour: Color,
-) = Text(text, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), colour, style = Type.body)
+) = Text(text, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp), colour, style = Type.body)
 
 @Composable
 private fun Stops(
@@ -132,8 +128,9 @@ private fun Stops(
     colour: Color,
 ) {
     val clock = LocalClock.current
-    val background = MaterialTheme.colorScheme.background
-    LazyColumn(Modifier.fillMaxSize().padding(bottom = 16.dp)) {
+    val background = MaterialTheme.colorScheme.item
+    if (calls.isEmpty()) return
+    LazyColumn(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clip(Corners(Corners.GROUP).shape()).background(background), contentPadding = PaddingValues(vertical = 10.dp)) {
         itemsIndexed(calls) { i, call ->
             val end = i == 0 || i == calls.lastIndex
             Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
