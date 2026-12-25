@@ -37,6 +37,8 @@ The design is the [Android app prototype](https://ampcode.com/artifacts/visuals/
 ## Build and check
 
 - In `android/`, `./gradlew :app:assembleDebug :app:lintDebug` builds the library and the app. Lint warnings are errors.
+- `tools/sign-android.sh OUT.apk` signs the release build. The key is in the Amp project's secrets, and an app signed with another key can't be updated from it. Raise `versionCode` for every build that someone installs.
+- `app/src/main/baseline-prof.txt` lists what Android compiles ahead of time. It covers all of the app's own code, so new screens need no entry.
 - In `blood/`, run `blood check` and `blood lint`. The only advice expected is about the `csv` package.
 - Changing the Blood version means changing `blood/workspace.blood`, `tools/install-blood.sh` and `blood/package.lock` together. Changing the core means changing its `rev` and running `blood pkg lock`. Tags in `ptv_cli` publish releases, so don't make one for this.
 - The app reads timetable format 6, from `timetable-6.json` on `ptv_cli`'s `timetable` release (`Timetables.NEWEST`). A daily job there writes the format of the released `ptv`. When `ptv_cli` raises `FORMAT`, this app has to take the new core before the old file runs out.

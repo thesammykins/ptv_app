@@ -7,11 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -65,7 +66,10 @@ private fun Ready(
     }
     BackHandler(screens.canGoBack) { if (screens.top == Screen.OnTheWay) parts.follower.stop() else screens.back() }
     val top = screens.top
-    key(top) {
+    val number = screens.number
+    val kept = rememberSaveableStateHolder()
+    kept.SaveableStateProvider(number) {
+        DisposableEffect(Unit) { onDispose { if (!screens.isOpen(number)) kept.removeState(number) } }
         when (top) {
             Screen.Nearby -> NearbyScreen(parts, planner, screens)
             is Screen.Line -> LineScreen(parts, planner, screens, top)

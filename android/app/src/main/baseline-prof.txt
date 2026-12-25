@@ -1,0 +1,8 @@
+# Android compiles these ahead of time, so the first screens don't wait for it. That is all of the app's own code,
+# which is small, and the parts of the libraries that every question to the planner goes through.
+HSPLcom/sammykins/ptv/**;->**(**)**
+Lcom/sammykins/ptv/**;
+HSPLkotlinx/serialization/json/**;->**(**)**
+Lkotlinx/serialization/json/**;
+HSPLkotlinx/coroutines/**;->**(**)**
+Lkotlinx/coroutines/**;

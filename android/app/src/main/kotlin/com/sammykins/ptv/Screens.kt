@@ -50,9 +50,17 @@ sealed interface Time {
 
 /** The screens the rider came through, and what each should remember when they go back to it. */
 class Screens : ViewModel() {
-    private val behind = mutableStateListOf<Screen>(Screen.Nearby)
+    /** A screen that was opened, numbered so that what it remembers can't turn up on another one. */
+    private class Opened(
+        val number: Int,
+        val screen: Screen,
+    )
 
-    val top: Screen get() = behind.last()
+    private var count = 0
+    private val behind = mutableStateListOf(Opened(count, Screen.Nearby))
+
+    val top: Screen get() = behind.last().screen
+    val number: Int get() = behind.last().number
     val canGoBack: Boolean get() = behind.size > 1
 
     /** Where the rider was when the first screen last looked. */
@@ -65,8 +73,10 @@ class Screens : ViewModel() {
     val ways = mutableStateMapOf<String, Int>()
 
     fun open(screen: Screen) {
-        behind += screen
+        behind += Opened(++count, screen)
     }
+
+    fun isOpen(number: Int) = behind.any { it.number == number }
 
     fun back() {
         if (canGoBack) behind.removeAt(behind.lastIndex)
@@ -74,7 +84,7 @@ class Screens : ViewModel() {
 
     /** Opens a screen in place of the one on top. */
     fun replace(screen: Screen) {
-        behind[behind.lastIndex] = screen
+        behind[behind.lastIndex] = Opened(++count, screen)
     }
 
     private var planner: Planner? = null
@@ -84,7 +94,7 @@ class Screens : ViewModel() {
         if (this.planner === planner) return
         this.planner = planner
         behind.clear()
-        behind += Screen.Nearby
+        open(Screen.Nearby)
         nearby = null
     }
 }
