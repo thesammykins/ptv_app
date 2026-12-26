@@ -6,6 +6,7 @@ struct Question {
     find: Option<Find> = .None
     near: Option<Near> = .None
     calls: Option<RideKey> = .None
+    board: Option<Board> = .None
     plan: Option<Plan> = .None
     follow: Option<Follow> = .None
 }
@@ -31,6 +32,7 @@ fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str 
     if q.find is .Some(f) { return std.json.encode(find(t.net, f)) }
     if q.near is .Some(n) { return near(mut t, zone, n) }
     if q.calls is .Some(k) { return calls(mut t, zone, k) }
+    if q.board is .Some(b) { return board(mut t, zone, b) }
     if q.plan is .Some(p) { return plan(mut t, zone, p) }
     if q.follow is .Some(f) { return follow(mut t, zone, f) }
     refused("there was no question")
@@ -40,10 +42,15 @@ fn refused(why: str) -> str { std.json.encode(Refused { error: why.clone() }) }
 
 /// Asks the app for a live feed. It has a few seconds to answer.
 fn hear(f: ptv.realtime.Feed) -> Option<ptv.realtime.Snapshot> needs { Phone } {
-    let n = Phone.hear(std.bytes.of_str(f.url()))
+    let .Some(said) = fetched(f.url()) else { return .None }
+    let now = ptv.realtime.read(said) catch { ptv.realtime.Broken {} => return .None }
+    .Some(now)
+}
+
+fn fetched(url: str) -> Option<Vec<u8>> needs { Phone } {
+    let n = Phone.hear(std.bytes.of_str(url))
     if n < 0 { return .None }
     let said: Vec<u8> = Vec.filled(n.to_u64(), 0)
     Phone.take(mut said)
-    let now = ptv.realtime.read(said) catch { ptv.realtime.Broken {} => return .None }
-    .Some(now)
+    .Some(said)
 }

@@ -19,10 +19,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
@@ -30,6 +36,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.trips.Itinerary
+import com.sammykins.ptv.trips.Stage
+import com.sammykins.ptv.trips.StageList
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LARGE
@@ -45,7 +54,7 @@ import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.sign
 import com.sammykins.ptv.ui.warning
 
-/** What to do now, and what comes next. The trip carries on when the rider goes [onBack]. [onOther] shows the other ways to go. */
+/** What to do now, and every stop still to come. The trip carries on when the rider goes [onBack]. [onOther] shows the other ways to go. */
 @Composable
 fun OnTheWayScreen(
     following: Following,
@@ -59,30 +68,86 @@ fun OnTheWayScreen(
     val colours = MaterialTheme.colorScheme
     val trip = following.itinerary
     val step = following.stepAt(now, clock)
-    val more = step.then != null || step.thenWarning != null
+    val ride = trip.rides.firstOrNull { now < it.arrive }
     Column(Modifier.fillMaxSize()) {
         TopBar(onBack) {
             Title(following.destination, Modifier.weight(1f))
             if (trip.bused == null) Arrival(trip.arrive, following.switch?.was, now)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-            Panel(if (more) Corners(32.dp, 32.dp, 8.dp, 8.dp) else Corners(32.dp), colours.primaryContainer, colours.onPrimaryContainer, PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp)) {
-                if (step.arrived) Arrived()
-                step.line?.let { LineAndSign(it, sign(step.toward), Modifier.padding(bottom = 16.dp)) }
-                Text(step.todo, style = Type.todo)
-                if (step.detail.isNotEmpty()) Text(step.detail, Modifier.padding(top = 12.dp), style = Type.detail)
-                step.warning?.let { Text(it, color = colours.warning, style = Type.detail) }
-            }
-            if (more) {
-                Panel(Corners(8.dp, 8.dp, 28.dp, 28.dp), colours.item, colours.onBackground, PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
-                    step.then?.let { Text(it, style = Type.body) }
-                    step.thenWarning?.let { Text(it, color = colours.warning, style = Type.body) }
-                }
-            }
-        }
-        if (trip.stages.isNotEmpty()) Wave(trip, now, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp))
+        if (ride == null) Steps(step, trip, now, Modifier.weight(1f)) else Riding(step, trip, ride, now, Modifier.weight(1f))
         val end = if (step.arrived) "Done" to onDone else "End trip" to onEnd
         SideButtons(if (!step.arrived && following.ways(now).size > 1) listOf("Other ways" to onOther, end) else listOf(end))
+    }
+}
+
+/** What to do when there's no ride left with a time. */
+@Composable
+private fun Steps(
+    step: Step,
+    trip: Itinerary,
+    now: Long,
+    modifier: Modifier,
+) = Column(modifier) {
+    val colours = MaterialTheme.colorScheme
+    val more = step.then != null || step.thenWarning != null
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+        Panel(if (more) Corners(32.dp, 32.dp, 8.dp, 8.dp) else Corners(32.dp), colours.primaryContainer, colours.onPrimaryContainer, PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp)) {
+            if (step.arrived) Arrived()
+            step.line?.let { LineAndSign(it, sign(step.toward), Modifier.padding(bottom = 16.dp)) }
+            Text(step.todo, style = Type.todo)
+            if (step.detail.isNotEmpty()) Text(step.detail, Modifier.padding(top = 12.dp), style = Type.detail)
+            step.warning?.let { Text(it, color = colours.warning, style = Type.detail) }
+        }
+        if (more) {
+            Panel(Corners(8.dp, 8.dp, 28.dp, 28.dp), colours.item, colours.onBackground, PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
+                step.then?.let { Text(it, style = Type.body) }
+                step.thenWarning?.let { Text(it, color = colours.warning, style = Type.body) }
+            }
+        }
+    }
+    if (trip.stages.isNotEmpty()) Wave(trip, now, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp))
+}
+
+/** The ride that the rider is on or waiting for, stop by stop, and then the rest of the trip. */
+@Composable
+private fun Riding(
+    step: Step,
+    trip: Itinerary,
+    ride: Stage.Ride,
+    now: Long,
+    modifier: Modifier,
+) = Column(modifier) {
+    val scroll = rememberScrollState()
+    // How far down the vehicle is, and how high a stop is.
+    var spot by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // Without room for both, the step moves up with the stops.
+    val tall = LocalDensity.current.fontScale <= LARGE && LocalWindowInfo.current.containerDpSize.height > SHORT
+    val here = ride.along(now)
+    LaunchedEffect(tall, ride.from.name, here?.toInt()) {
+        if (tall && here != null) spot?.let { (y, stop) -> scroll.animateScrollTo((y - stop * 3 / 2).coerceAtLeast(0)) } else if (tall) scroll.animateScrollTo(0)
+    }
+    if (tall) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 5.dp)) { Now(step) }
+    Column(Modifier.weight(1f).verticalScroll(scroll).padding(start = 12.dp, end = 12.dp, top = if (tall) 0.dp else 8.dp)) {
+        if (!tall) Now(step)
+        LiveStops(ride, now) { y, stop -> spot = y to stop }
+        val next = trip.stages.indexOf(ride) + 1
+        if (next < trip.stages.size || trip.bused != null) {
+            Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(Corners(Corners.GROUP).shape()).background(MaterialTheme.colorScheme.item).padding(top = 12.dp)) { StageList(trip, next) }
+        }
+    }
+}
+
+private val SHORT = 560.dp
+
+/** What to do now, small enough to leave room for the stops. */
+@Composable
+private fun Now(step: Step) {
+    val colours = MaterialTheme.colorScheme
+    Panel(Corners(Corners.GROUP), colours.primaryContainer, colours.onPrimaryContainer, PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp)) {
+        step.line?.let { LineAndSign(it, sign(step.toward), Modifier.padding(bottom = 8.dp), small = true) }
+        Text(step.todo, style = Type.now)
+        if (step.detail.isNotEmpty()) Text(step.detail, Modifier.padding(top = 4.dp), style = Type.field)
+        listOfNotNull(step.warning, step.thenWarning).forEach { Text(it, color = colours.warning, style = Type.field) }
     }
 }
 

@@ -53,7 +53,7 @@ struct DueRow {
 }
 
 fn near(mut t: ptv.pack.Timetable, zone: time.TimeZone, n: Near) -> str needs { Phone } {
-    let notices = alerts(t, n.now)
+    let notices = alerts(t, zone, n.now)
     let all = ptv.nearby.lines(mut t, zone, ptv.pack.Point { lat: n.lat, lon: n.lon }, NEAR, n.now, AHEAD, MOST, notices, { f => hear(f) })
     std.json.encode(Nearby { lines: [NearbyLine { line: line_row(t.net, t.net.routes[l.route]), ways: [way_row(t, l.route, w) for w in l.ways], notices: [notice_row(notices[i]) for i in l.notices] } for l in all] })
 }

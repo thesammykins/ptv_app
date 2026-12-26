@@ -1,0 +1,31 @@
+namespace ptvbridge
+
+/// A service that the rider picked from a line, with where they get on and off.
+@derive(std.Json)
+struct Board {
+    ride: RideKey
+    here: Option<Here> = .None
+    now: i64
+}
+
+@derive(std.Json)
+struct Boarded {
+    trip: Trip
+    /// Where they get off.
+    to: PlaceRow
+}
+
+fn board(mut t: ptv.pack.Timetable, zone: time.TimeZone, b: Board) -> str needs { Phone } {
+    let .Some(r) = b.ride.ride(t, zone) else { return refused("that service isn't in this timetable") }
+    let calls = ptv.lookup.calls(t, r.trip)
+    let .Some(to) = t.net.places.find_index({ p => p.stops.contains(calls[r.off].stop) }) else { return refused("that stop has no name") }
+    let legs: Vec<ptv.plan.Leg> = []
+    if b.here is .Some(h) && t.net.stops[ptv.lookup.listed(t.net, calls[r.on].stop)].at is .Some(stop) {
+        let walk = ptv.place.walk_seconds(ptv.pack.distance(ptv.pack.Point { lat: h.lat, lon: h.lon }, stop)).to_i64()
+        legs.push(.Walk(ptv.plan.Walk { from: .None, to: .None, depart: r.depart - walk, arrive: r.depart }))
+    }
+    legs.push(.Ride(r))
+    let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: alerts(t, zone, b.now) }
+    news.heard.listen(mut t, zone, [ptv.lookup.route_of(t, r.trip).mode], { x => hear(x) })
+    std.json.encode(Boarded { trip: trip(t, zone, news, news.about(t, zone, journey_of(legs))), to: place_row(t.net, to) })
+}

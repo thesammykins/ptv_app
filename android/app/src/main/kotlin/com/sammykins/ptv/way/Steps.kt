@@ -109,7 +109,7 @@ private fun Itinerary.riding(
     val to = shortName(ride.to.name)
     val stay = ride.stays.find { it.at == left.first().name }
     val (then, thenWarning) = after(i, clock)
-    val warning = late(ride.depart, ride.late, clock)
+    val warning = late(ride.late)?.let { "The ${clock.time(ride.due)} left $it" }
     if (stay != null && left.size > 1) {
         val rest = "${some(left.size, "stop")} to $to"
         val detail = stay.becomes?.let { "It becomes the ${it.name} ${it.kind.word()}, $rest" } ?: rest

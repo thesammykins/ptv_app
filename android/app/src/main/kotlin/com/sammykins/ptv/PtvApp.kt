@@ -5,9 +5,13 @@ import android.os.SystemClock
 import com.sammykins.ptv.live.LiveFeeds
 import com.sammykins.ptv.live.LiveKey
 import com.sammykins.ptv.live.SealedLiveKey
+import com.sammykins.ptv.live.TimetableKey
 import com.sammykins.ptv.nearby.PhoneWhereabouts
 import com.sammykins.ptv.nearby.Whereabouts
 import com.sammykins.ptv.planner.Planner
+import com.sammykins.ptv.saved.Saved
+import com.sammykins.ptv.search.Addresses
+import com.sammykins.ptv.search.PhoneAddresses
 import com.sammykins.ptv.search.Recents
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.ui.Melbourne
@@ -22,23 +26,29 @@ class PtvApp : Application() {
 
 /** Everything that outlives a screen. */
 class Parts(
+    /** For live times, and notices about trains and trams. */
     val key: LiveKey,
+    /** For notices about buses and V/Line. */
+    val timetableKey: LiveKey,
     val feeds: LiveFeeds,
     val timetables: Timetables,
     val whereabouts: Whereabouts,
     val follower: Follower,
     val recents: Recents,
+    val saved: Saved,
+    val addresses: Addresses,
     /** Unix time. */
     val now: () -> Long,
 ) {
     companion object {
         fun of(app: Application): Parts {
-            val key = SealedLiveKey(app)
-            val feeds = LiveFeeds(key.current::value, SystemClock::elapsedRealtime)
+            val key = SealedLiveKey(app, "key")
+            val timetableKey = SealedLiveKey(app, "timetable")
+            val feeds = LiveFeeds(key.current::value, { timetableKey.current.value?.let(TimetableKey::of) }, SystemClock::elapsedRealtime)
             val now = { System.currentTimeMillis() / 1000 }
             val timetables =
                 Timetables(File(app.filesDir, "timetable"), Timetables.NEWEST, { LocalDate.now(Melbourne) }) { Planner(it, feeds::latest) }
-            return Parts(key, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), now)
+            return Parts(key, timetableKey, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), PhoneAddresses(app), now)
         }
     }
 }

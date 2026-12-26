@@ -6,7 +6,8 @@ namespace ptvbridge
 pub extern service Phone {
     /// Waits for the next question and returns its length, or below zero when there won't be one.
     fn next() -> i64 = "ptvbridge_next"
-    /// Fetches a live feed and returns its length, or below zero when there isn't one to be had.
+    /// Fetches a live feed, or an answer from the Timetable API, and returns its length, or below zero when there isn't one
+    /// to be had. The platform adds the rider's key, and signs an address of the Timetable API.
     fn hear(url: [u8]) -> i64 = "ptvbridge_hear"
     /// Copies in what `next` or `hear` announced.
     fn take(mut into: [u8]) = "ptvbridge_take"

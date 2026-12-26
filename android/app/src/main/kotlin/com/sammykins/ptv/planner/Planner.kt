@@ -74,15 +74,22 @@ class Planner(
     /** Where a service calls from here on. */
     suspend fun calls(ride: RideKey): List<Call> = ask<Calls>(Question(calls = ride)).calls
 
+    /** The trip for someone at [here] who picked this service and where to get off it. */
+    suspend fun board(
+        ride: RideKey,
+        here: Here?,
+        now: Long,
+    ): Boarded = ask(Question(board = Board(ride, here, now)))
+
     suspend fun plan(plan: Plan): Trips = ask(Question(plan = plan))
 
-    /** How the trip that the rider is on to the place with the ID [to] is running, and [others] that they could change to. */
+    /** How the trip that the rider is on to [to] is running, and [others] that they could change to. */
     suspend fun follow(
         trip: Trip,
-        to: String,
+        to: Place,
         now: Long,
         others: List<Trip>,
-    ): Followed = ask(Question(follow = Follow(trip.sent(), to, now, others.map { it.sent() })))
+    ): Followed = ask(Question(follow = Follow(trip.sent(), to.id, to.spot, now, others.map { it.sent() })))
 
     private fun Trip.sent() = legs.map { FollowLeg(it.walk, it.ride?.key) }
 

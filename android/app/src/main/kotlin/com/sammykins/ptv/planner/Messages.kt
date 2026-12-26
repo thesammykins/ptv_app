@@ -11,6 +11,7 @@ internal data class Question(
     val find: Find? = null,
     val near: Near? = null,
     val calls: RideKey? = null,
+    val board: Board? = null,
     val plan: Plan? = null,
     val follow: Follow? = null,
 )
@@ -44,7 +45,7 @@ data class Matches(
 
 @Serializable
 data class Place(
-    /** PTV's own stop number, which stays the same from one timetable to the next. */
+    /** PTV's own stop number, which stays the same from one timetable to the next, or empty for an address. */
     val id: String,
     val name: String,
     /** Empty outside Victoria. */
@@ -52,7 +53,15 @@ data class Place(
     val railway: Boolean,
     val lat: Double,
     val lon: Double,
-)
+) {
+    /** Where it is, for an address. The planner knows where its own places are. */
+    val spot get() = if (id.isEmpty()) Here(lat, lon) else null
+
+    /** Tells it apart from other places in a list. */
+    val key get() = id.ifEmpty { "$lat,$lon $name" }
+
+    fun isSame(other: Place?) = other != null && id == other.id && (id.isNotEmpty() || (lat == other.lat && lon == other.lon))
+}
 
 @Serializable
 data class Line(
@@ -180,16 +189,33 @@ internal data class Calls(
 data class Call(
     val name: String,
     val at: Long,
+    /** Whether it won't stop here today. */
+    val passes: Boolean = false,
     /** The stations just before it where the trains stop and this replacement bus doesn't. */
     val misses: List<String> = emptyList(),
 )
 
-/** From a place by ID or from [here]. One of [leave] and [arrive] is set. */
+@Serializable
+internal data class Board(
+    val ride: RideKey,
+    val here: Here?,
+    val now: Long,
+)
+
+/** The trip on a service that the rider picked from a line, and [to] is where they get off. */
+@Serializable
+data class Boarded(
+    val trip: Trip,
+    val to: Place,
+)
+
+/** From a place by ID or from [here], and to one by ID or to [there]. One of [leave] and [arrive] is set. */
 @Serializable
 data class Plan(
     val from: String = "",
     val here: Here? = null,
-    val to: String,
+    val to: String = "",
+    val there: Here? = null,
     val leave: Long? = null,
     val arrive: Long? = null,
     val now: Long,
@@ -207,6 +233,8 @@ data class Trips(
     val trips: List<Trip>,
     val bused: Bused? = null,
     val lost: List<Lost> = emptyList(),
+    /** "from" or "to" for an end that's more than a kilometre from any stop. */
+    val far: String = "",
 )
 
 @Serializable
@@ -293,6 +321,7 @@ enum class Why {
 internal data class Follow(
     val legs: List<FollowLeg>,
     val to: String,
+    val there: Here?,
     val now: Long,
     val others: List<List<FollowLeg>>,
 )

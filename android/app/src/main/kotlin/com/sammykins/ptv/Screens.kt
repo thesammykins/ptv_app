@@ -31,7 +31,14 @@ sealed interface Screen {
         val time: Time = Time.Now,
     ) : Screen
 
-    data object Key : Screen
+    data object Settings : Screen
+
+    /** Takes one of the rider's own keys. */
+    data class Key(
+        val key: For,
+    ) : Screen {
+        enum class For { LiveTimes, Notices }
+    }
 
     data object OnTheWay : Screen
 }
@@ -78,7 +85,7 @@ class Screens : ViewModel() {
     }
 
     /** Whether the trip under way has a bar on this screen. */
-    fun showBarOn(screen: Screen) = screen == Screen.Nearby || screen is Screen.Line || (screen is Screen.Trips && !choosing)
+    fun showBarOn(screen: Screen) = screen == Screen.Nearby || ((screen is Screen.Line || screen is Screen.Trips) && !choosing)
 
     /** Shows the trip under way, on top of whatever is open. */
     fun openWay() {
@@ -107,7 +114,7 @@ class Screens : ViewModel() {
 
     private var planner: Planner? = null
 
-    /** Whether a trip is open to look at. Its button then takes the place of the bar for the trip under way. */
+    /** Whether a trip is open to look at, or a stop to get off at is chosen. Its button then takes the place of the bar for the trip under way. */
     var choosing by mutableStateOf(false)
 
     /**

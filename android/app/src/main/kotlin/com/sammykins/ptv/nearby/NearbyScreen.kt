@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestMultiple
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +18,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,12 +56,16 @@ import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Near
 import com.sammykins.ptv.planner.NearbyLine
 import com.sammykins.ptv.planner.Notice
+import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.Way
+import com.sammykins.ptv.saved.SavedPlace
+import com.sammykins.ptv.saved.icon
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LineAndSign
 import com.sammykins.ptv.ui.LocalClock
+import com.sammykins.ptv.ui.Piece
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.TextLink
 import com.sammykins.ptv.ui.Type
@@ -103,8 +110,12 @@ fun NearbyScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SearchButton { screens.open(Screen.Search(null)) }
-        if (key == null) TextLink("Add live times") { screens.open(Screen.Key) }
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp), Arrangement.spacedBy(SEAM)) {
+            SearchButton(Modifier.weight(1f)) { screens.open(Screen.Search(null)) }
+            SettingsButton { screens.open(Screen.Settings) }
+        }
+        if (parts.saved.places.isNotEmpty()) SavedRow(parts.saved.places) { screens.open(Screen.Trips(from = null, to = it)) }
+        if (key == null) TextLink("Add live times") { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
         val lines = screens.nearby
         when {
             !allowed -> TextLink("Show lines near me") { ask.launch(PhoneWhereabouts.PERMISSIONS) }
@@ -115,14 +126,31 @@ fun NearbyScreen(
     }
 }
 
+/** One tap on a saved place shows the trips there. */
 @Composable
-private fun SearchButton(onClick: () -> Unit) {
+private fun SavedRow(
+    saved: List<SavedPlace>,
+    onChoose: (Place) -> Unit,
+) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(SEAM)) {
+    saved.forEachIndexed { i, it ->
+        Piece(Corners.across(i, saved.size), { onChoose(it.place) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(it.label.icon, null, Modifier.size(18.dp), MaterialTheme.colorScheme.quiet)
+                Text(it.name, Modifier.widthIn(max = 200.dp), style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchButton(
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val presses = rememberPresses()
     val quiet = MaterialTheme.colorScheme.quiet
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)
+        modifier
             .springy(presses, Corners(28.dp), 16.dp, MaterialTheme.colorScheme.field)
             .clickable(presses, LocalIndication.current, role = Role.Button, onClick = onClick)
             .heightIn(min = 56.dp)
@@ -133,6 +161,18 @@ private fun SearchButton(onClick: () -> Unit) {
         Icon(Glyphs.Search, null, Modifier.size(22.dp), quiet)
         Text("Where to?", color = quiet, style = Type.field)
     }
+}
+
+@Composable
+private fun SettingsButton(onClick: () -> Unit) {
+    val presses = rememberPresses()
+    Box(
+        Modifier
+            .springy(presses, Corners(28.dp), 16.dp, MaterialTheme.colorScheme.field)
+            .clickable(presses, LocalIndication.current, role = Role.Button, onClick = onClick)
+            .size(56.dp),
+        Alignment.Center,
+    ) { Icon(Glyphs.Settings, "Settings", tint = MaterialTheme.colorScheme.quiet) }
 }
 
 @Composable

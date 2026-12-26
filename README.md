@@ -1,8 +1,8 @@
 # PTV app
 
-Apps for Victorian public transport that plan trips on the phone. They open on the lines leaving near you, find trips to any stop or station, and show the next step on the lock screen while you travel.
+Apps for Victorian public transport that plan trips on the phone. They open on the lines leaving near you, find trips to any stop, station or address, and follow the trip stop by stop while you travel, on the lock screen too.
 
-There is no server. An app downloads PTV's timetable as one 5 MB file and works offline after that. For live delays and cancellations, people add their own free Transport Victoria Open Data key.
+There is no server. An app downloads PTV's timetable as one 5 MB file and works offline after that. For live delays and cancellations, people add their own free Transport Victoria Open Data key. A second free key, for PTV's Timetable API, adds notices about buses and V/Line.
 
 | Folder | What it is |
 | --- | --- |

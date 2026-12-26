@@ -4,6 +4,7 @@ import com.sammykins.ptv.planner.Followed
 import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.RefusedException
+import com.sammykins.ptv.planner.Trip
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.stopName
@@ -34,7 +35,7 @@ data class Following(
         said: Followed,
         now: Long,
     ): Following {
-        val timed = copy(itinerary = Itinerary(said.trip, itinerary.bused))
+        val timed = copy(itinerary = Itinerary(said.trip.after(itinerary.trip, now), itinerary.bused))
         val ways = switch?.ways.orEmpty()
         val others = said.others.iterator()
         val same = timed.copy(switch = switch?.copy(ways = ways.map { if (it === itinerary) timed.itinerary else if (it.rides.isEmpty()) it else Itinerary(others.next(), it.bused) }))
@@ -42,6 +43,27 @@ data class Following(
         return copy(itinerary = best, switch = next)
     }
 }
+
+/**
+ * This trip with what [before] had for the part that's behind the rider. A feed forgets a stop once the vehicle has passed
+ * it, and what it said last is better than what can be worked out later.
+ */
+private fun Trip.after(
+    before: Trip,
+    now: Long,
+): Trip =
+    copy(
+        legs =
+            legs.zip(before.legs) { leg, old ->
+                val ride = leg.ride
+                val was = old.ride
+                when {
+                    leg.arrive <= now && old.arrive <= now -> old
+                    ride == null || was == null || leg.depart > now || old.depart > now -> leg
+                    else -> leg.copy(depart = old.depart, ride = ride.copy(late = was.late, calls = ride.calls.zip(was.calls) { call, then -> if (call.at <= now && then.at <= now) then else call }))
+                }
+            },
+    )
 
 /** Keeps the trip that the rider is on up to date, for the screen and for the notification. */
 class Follower(
@@ -81,7 +103,7 @@ class Follower(
         val others = before.switch?.ways.orEmpty().filter { it !== way && it.rides.isNotEmpty() }.map { it.trip }
         val said =
             try {
-                timetables.ask(before.planner) { follow(way.trip, before.to.id, now(), others) } ?: return stop()
+                timetables.ask(before.planner) { follow(way.trip, before.to, now(), others) } ?: return stop()
             } catch (_: RefusedException) {
                 return stop()
             }

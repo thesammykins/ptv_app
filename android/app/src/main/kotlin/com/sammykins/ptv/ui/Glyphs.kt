@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.planner.Kind
 
+private const val STAR = "M12 4l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"
+
 object Glyphs {
     private val Train = solid(
         "M5 .8h6A3 3 0 0 1 14 3.800v6.400a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V3.800A3 3 0 0 1 5 .8zM4.200 3.600v3.800h7.600V3" +
@@ -31,10 +33,28 @@ object Glyphs {
         "50 11.300a1.800 1.800 0 1 0 0 3.600a1.800 1.800 0 0 0 0-3.600z",
     )
 
+    val Settings = solid(
+        "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59" +
+        "-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.2" +
+        "4-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.6" +
+        "4.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.2" +
+        "4.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22" +
+        ".07-.47-.12-.61l-2.01-1.58zM12 15.600c-1.980 0-3.600-1.620-3.600-3.600s1.620-3.600 3.600-3.600 3.600 1.620 3.600 3.600-1.620 3.600-3.600 3.600z",
+        size = 24f,
+    )
+
     val Live = stroked("M1.5 9.5h.01M1.5 5.5a4 4 0 0 1 4 4M1.5 1.5a8 8 0 0 1 8 8", size = 11f, width = 1.6f)
     val Back = stroked("M19 12H5M11 18l-6-6 6-6", size = 24f, width = 2f)
     val Search = stroked("M17 10.500a6.500 6.500 0 1 1-13 0a6.500 6.500 0 1 1 13 0zM15.500 15.500l5 5", size = 24f, width = 2.2f)
     val Recent = stroked("M20.500 12a8.500 8.500 0 1 1-17 0a8.500 8.500 0 1 1 17 0zM12 7.500V12l3 2", size = 24f, width = 2f)
+    val Home = stroked("M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z", size = 24f, width = 2f)
+    val Work = stroked("M4 8h16v11H4zM9 8V5h6v3M4 13h16", size = 24f, width = 2f)
+    val Address = stroked("M12 21s6.500-6.200 6.500-11a6.500 6.500 0 0 0-13 0c0 4.800 6.500 11 6.500 11zM12 12.300a2.300 2.300 0 1 0 0-4.600 2.300 2.300 0 0 0 0 4.600z", size = 24f, width = 2f)
+    val Here = stroked("M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM12 2v3M12 19v3M2 12h3M19 12h3", size = 24f, width = 2f)
+    val Stop = stroked("M7 4h10v9H7zM12 13v7", size = 24f, width = 2f)
+    val Remove = stroked("M6 6l12 12M18 6L6 18", size = 24f, width = 2f)
+    val Star = stroked(STAR, size = 24f, width = 2f)
+    val Starred = stroked(STAR, size = 24f, width = 2f, filled = true)
     val Done = stroked("M32 49l11 11 22-23", size = 96f, width = 7f)
     val Turn = stroked("M7 7h12M15 3l4 4-4 4M17 17H5M9 13l-4 4 4 4", size = 24f, width = 2f)
 
@@ -45,20 +65,24 @@ object Glyphs {
             Kind.Bus, Kind.Coach -> Bus
         }
 
-    private fun solid(path: String) =
-        ImageVector
-            .Builder(defaultWidth = 14.dp, defaultHeight = 14.dp, viewportWidth = 16f, viewportHeight = 16f)
-            .addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
-            .build()
+    private fun solid(
+        path: String,
+        size: Float = 16f,
+    ) = ImageVector
+        .Builder(defaultWidth = size.dp, defaultHeight = size.dp, viewportWidth = size, viewportHeight = size)
+        .addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
+        .build()
 
     private fun stroked(
         path: String,
         size: Float,
         width: Float,
+        filled: Boolean = false,
     ) = ImageVector
         .Builder(defaultWidth = size.dp, defaultHeight = size.dp, viewportWidth = size, viewportHeight = size)
         .addPath(
             addPathNodes(path),
+            fill = if (filled) SolidColor(Color.Black) else null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = width,
             strokeLineCap = StrokeCap.Round,

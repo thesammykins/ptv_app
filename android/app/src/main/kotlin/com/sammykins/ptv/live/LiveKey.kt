@@ -15,32 +15,37 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Where the rider's own Open Data key is kept. */
+/** Where one of the rider's own keys is kept. */
 interface LiveKey {
     val current: StateFlow<String?>
 
-    fun save(key: String)
+    /** Forgets the key when it's null. */
+    fun save(key: String?)
 }
 
 /** Keeps the key encrypted. Only this app on this phone can read it, because Android holds the other half. */
 class SealedLiveKey(
     context: Context,
+    private val name: String,
 ) : LiveKey {
     private val saved = context.getSharedPreferences("live", Context.MODE_PRIVATE)
     private val shown = MutableStateFlow(read())
 
     override val current: StateFlow<String?> = shown.asStateFlow()
 
-    override fun save(key: String) {
-        val cipher = Cipher.getInstance(CIPHER)
-        cipher.init(Cipher.ENCRYPT_MODE, secret())
-        val sealed = cipher.iv + cipher.doFinal(key.encodeToByteArray())
-        saved.edit { putString("key", Base64.encodeToString(sealed, Base64.NO_WRAP)) }
+    override fun save(key: String?) {
+        saved.edit { if (key == null) remove(name) else putString(name, seal(key)) }
         shown.value = key
     }
 
+    private fun seal(key: String): String {
+        val cipher = Cipher.getInstance(CIPHER)
+        cipher.init(Cipher.ENCRYPT_MODE, secret())
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(key.encodeToByteArray()), Base64.NO_WRAP)
+    }
+
     private fun read(): String? {
-        val sealed = Base64.decode(saved.getString("key", null) ?: return null, Base64.NO_WRAP)
+        val sealed = Base64.decode(saved.getString(name, null) ?: return null, Base64.NO_WRAP)
         return try {
             val cipher = Cipher.getInstance(CIPHER)
             cipher.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))

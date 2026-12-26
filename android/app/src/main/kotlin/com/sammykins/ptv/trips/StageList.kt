@@ -40,21 +40,24 @@ import com.sammykins.ptv.ui.warning
 import com.sammykins.ptv.ui.word
 import com.sammykins.ptv.way.trouble
 
-/** Every step of a trip. Nobody has times for a bus that suddenly replaces a train, or for what comes after it. */
+/** Every step of a trip [from] one of its stages on. Nobody has times for a bus that suddenly replaces a train, or for what comes after it. */
 @Composable
-fun StageList(trip: Itinerary) =
-    Column(Modifier.padding(bottom = 8.dp)) {
-        trip.stages.forEachIndexed { i, stage ->
-            when (stage) {
-                is Stage.Walk -> WalkRow(trip, stage, trip.stages.getOrNull(i + 1) as Stage.Ride?)
-                is Stage.Ride -> RideRow(stage, afterWalk = trip.stages.getOrNull(i - 1) is Stage.Walk)
-            }
-        }
-        trip.bused?.let { bused ->
-            LooseRow(bused.line, shortName(bused.to), "Replacement bus from ${shortName(bused.from)}, no set times")
-            bused.after?.let(::Itinerary)?.rides?.forEach { LooseRow(it.line, sign(it.toward), "From ${shortName(it.from.name)}, off at ${shortName(it.to.name)}") }
+fun StageList(
+    trip: Itinerary,
+    from: Int = 0,
+) = Column(Modifier.padding(bottom = 8.dp)) {
+    trip.stages.forEachIndexed { i, stage ->
+        if (i < from) return@forEachIndexed
+        when (stage) {
+            is Stage.Walk -> WalkRow(trip, stage, trip.stages.getOrNull(i + 1) as Stage.Ride?)
+            is Stage.Ride -> RideRow(stage, afterWalk = trip.stages.getOrNull(i - 1) is Stage.Walk)
         }
     }
+    trip.bused?.let { bused ->
+        LooseRow(bused.line, shortName(bused.to), "Replacement bus from ${shortName(bused.from)}, no set times")
+        bused.after?.let(::Itinerary)?.rides?.forEach { LooseRow(it.line, sign(it.toward), "From ${shortName(it.from.name)}, off at ${shortName(it.to.name)}") }
+    }
+}
 
 @Composable
 private fun LooseRow(

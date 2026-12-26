@@ -10,7 +10,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,10 +22,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,10 +36,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,13 +52,17 @@ import com.sammykins.ptv.Time
 import com.sammykins.ptv.planner.Bused
 import com.sammykins.ptv.planner.Lost
 import com.sammykins.ptv.planner.Opened
+import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Plan
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.RefusedException
 import com.sammykins.ptv.planner.Trips
 import com.sammykins.ptv.planner.Why
+import com.sammykins.ptv.saved.SaveSheet
+import com.sammykins.ptv.saved.SavedPlace
 import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.Corners
+import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LineChip
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.MainButton
@@ -69,26 +74,27 @@ import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.allow
 import com.sammykins.ptv.ui.dayName
 import com.sammykins.ptv.ui.dayOf
+import com.sammykins.ptv.ui.follow
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.length
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberPresses
 import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.springy
-import com.sammykins.ptv.ui.stopName
 import com.sammykins.ptv.ui.warning
 import com.sammykins.ptv.ui.word
 import com.sammykins.ptv.way.Following
-import kotlinx.coroutines.withTimeoutOrNull
-
-/** How long an opening trip takes to settle. */
-private const val FOLLOW_MS = 1000L
 
 /** What the planner said, and when it was asked. */
 private sealed interface Answer {
     data object NotYet : Answer
 
     data object NoLocation : Answer
+
+    /** Null is where the rider is. */
+    data class TooFar(
+        val from: Place?,
+    ) : Answer
 
     data class Found(
         val trips: List<Itinerary>,
@@ -109,6 +115,7 @@ fun TripsScreen(
     var answer by remember(screen) { mutableStateOf<Answer>(Answer.NotYet) }
     var chosen by remember(screen) { mutableStateOf<Int?>(null) }
     var asking by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(screen, planner) { answer = ask(parts, planner, screen) }
     DisposableEffect(chosen != null) {
         screens.choosing = chosen != null
@@ -116,14 +123,18 @@ fun TripsScreen(
     }
     val found = answer as? Answer.Found
     Column(Modifier.fillMaxSize()) {
-        TopBar(screens::back) { Title(stopName(screen.to.name)) }
+        TopBar(screens::back) {
+            Title(parts.saved.nameOf(screen.to), Modifier.weight(1f))
+            SaveButton(parts.saved.find(screen.to)) { saving = true }
+        }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), Arrangement.spacedBy(SEAM)) {
-            Piece(Corners.across(0, 2), { screens.open(Screen.Search(screen)) }, Modifier.weight(1f)) { Choice(screen.from?.let { stopName(it.name) } ?: "Your location", Modifier.align(Alignment.CenterStart)) }
+            Piece(Corners.across(0, 2), { screens.open(Screen.Search(screen)) }, Modifier.weight(1f)) { Choice(screen.from?.let(parts.saved::nameOf) ?: "Your location", Modifier.align(Alignment.CenterStart)) }
             Piece(Corners.across(1, 2), { asking = true }) { Choice(words(screen.time, clock, parts.now())) }
         }
         when (val said = answer) {
             Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.primary, 2.dp) }
             Answer.NoLocation -> Note("Your phone can’t find where you are")
+            is Answer.TooFar -> Note("No stop is within 1 km of ${said.from?.let(parts.saved::nameOf) ?: "you"}")
             is Answer.Found -> {
                 said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
                     Text(it.joinToString("\n"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
@@ -145,6 +156,7 @@ fun TripsScreen(
             }
         }
     }
+    if (saving) SaveSheet(parts.saved, screen.to) { saving = false }
     if (asking) {
         WhenSheet(screen.time, parts.now(), opened, onDismiss = { asking = false }) {
             asking = false
@@ -163,8 +175,9 @@ private suspend fun ask(
     val plan =
         Plan(
             from = screen.from?.id.orEmpty(),
-            here = here,
+            here = here ?: screen.from?.spot,
             to = screen.to.id,
+            there = screen.to.spot,
             leave = if (screen.time is Time.Leave) screen.time.at else if (screen.time is Time.Now) now else null,
             arrive = (screen.time as? Time.Arrive)?.at,
             now = now,
@@ -175,7 +188,16 @@ private suspend fun ask(
         } catch (_: RefusedException) {
             Trips(emptyList())
         }
+    if (said.far.isNotEmpty()) return Answer.TooFar(if (said.far == "to") screen.to else screen.from)
     return Answer.Found(listOfNotNull(said.bused?.let { Itinerary(it, now) }) + said.trips.map { Itinerary(it) }, said.lost)
+}
+
+@Composable
+private fun SaveButton(
+    saved: SavedPlace?,
+    onClick: () -> Unit,
+) = Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
+    Icon(if (saved == null) Glyphs.Star else Glyphs.Starred, if (saved == null) "Save this place" else "Saved as ${saved.name}", tint = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
@@ -199,11 +221,7 @@ private fun TripList(
     val list = rememberLazyListState()
     // The steps and the Go button both take room, so follow the bottom of the open trip while they come in.
     LaunchedEffect(chosen) {
-        if (chosen != null) {
-            withTimeoutOrNull(FOLLOW_MS) {
-                snapshotFlow { list.hidden(chosen) }.collect { if (it > 0) list.scrollBy(it.toFloat()) }
-            }
-        }
+        if (chosen != null) list.follow(chosen)
     }
     Column {
         // Above a trip without times it would have nothing to measure.
@@ -212,13 +230,6 @@ private fun TripList(
             itemsIndexed(trips) { i, trip -> TripCard(trip, scale, Corners.down(i, trips.size), open = i == chosen) { onChoose(i) } }
         }
     }
-}
-
-/** How much of a trip is below the bottom of the list, as far as its top can move up. */
-private fun LazyListState.hidden(trip: Int): Int {
-    val it = layoutInfo.visibleItemsInfo.find { it.index == trip } ?: return 0
-    val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
-    return minOf(it.offset + it.size - end, it.offset)
 }
 
 @Composable

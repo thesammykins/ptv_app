@@ -27,18 +27,37 @@ struct NoticeRow {
     /// What is wrong, in a few words. `text` can start with the same ones.
     title: str
     text: str
-    /// Whether it could spoil a trip now, and isn't work that PTV planned.
+    /// Whether it could spoil any trip on the line now, and isn't work that PTV planned.
     trouble: bool
     /// Minutes that it says a trip could take on top.
     extra: Option<u64>
 }
 
-fn notice_row(n: ptv.trips.Notified) -> NoticeRow { NoticeRow { title: n.title.clone(), text: n.text.clone(), trouble: is_trouble(n), extra: n.extra } }
+fn notice_row(n: ptv.trips.Notified) -> NoticeRow { NoticeRow { title: n.title.clone(), text: n.text.clone(), trouble: is_trouble(n) && n.service is .None, extra: n.extra } }
 
-fn is_trouble(n: ptv.trips.Notified) -> bool { !n.planned && n.service_change }
+/// The Timetable API also tells riders about holiday timetables and longer trains.
+fn is_trouble(n: ptv.trips.Notified) -> bool { !n.planned && n.service_change && !ROUTINE.any({ k => std.text.eq_fold(k, n.kind) }) }
 
-/// What PTV's live feeds say about lines now. Only Metro's trains and Melbourne's trams have notices there.
-fn alerts(t: ptv.pack.Timetable, now: i64) -> Vec<ptv.trips.Notified> needs { Phone } { ptv.trips.alerts(t, [2, 3], now, { f => hear(f) }) }
+const ROUTINE: [str; 2] = ["Service Information", "Timetable/Route Changes"]
+
+/// What PTV says about lines now. Only Metro's trains and Melbourne's trams have notices in the live feeds. The ones about
+/// buses and V/Line come from the Timetable API, which needs a second key.
+fn alerts(t: ptv.pack.Timetable, zone: time.TimeZone, now: i64) -> Vec<ptv.trips.Notified> needs { Phone } {
+    let out = ptv.trips.alerts(t, [2, 3], now, { f => hear(f) })
+    let .Some(said) = fetched("${ptv.api.SITE}/v3/disruptions?route_types=2&route_types=3") else { return out }
+    let more = ptv.api.read<ptv.api.Disruptions>(said) catch { std.json.Bad { .. } => return out }
+    let read: Vec<i64> = []
+    for list in more.disruptions.values_view() {
+        for x in list {
+            // One about buses and coaches is in both lists.
+            if read.contains(x.disruption_id) { continue }
+            read.push(x.disruption_id)
+            let n = ptv.trips.Notified.of(t, zone, x)
+            if n.until > now { out.push(move n) }
+        }
+    }
+    out
+}
 
 /// Which service, and where the rider gets on and off, counted along its own calls. Trips are numbered
 /// differently in every timetable, so the app never keeps one of these.
@@ -69,21 +88,36 @@ struct CallRow {
     /// As a list shows it, so a station and not one of its platforms.
     name: str
     at: i64
+    /// Whether it won't stop here today.
+    passes: bool
     /// The stations just before it where the trains stop and this replacement bus doesn't.
     misses: Vec<str>
 }
 
 fn stop_name(t: ptv.pack.Network, stop: u64) -> str { t.stops[ptv.lookup.listed(t, stop)].name.clone() }
 
+/// Seconds late leaving each of a trip's calls and getting there, or `.None` when only the timetable is known. A feed drops
+/// the stops that a vehicle has passed, and how late it is at the next one says more about those than the timetable does.
+fn lateness(t: ptv.pack.Timetable, zone: time.TimeZone, heard: ptv.realtime.Heard, r: ptv.plan.Ride) -> Vec<(Option<i64>, Option<i64>)> {
+    let .Some(u) = heard.trip(t, r.trip, r.day) else { return [(.None, .None) for _ in ptv.lookup.calls(t, r.trip)] }
+    let expected = u.expected(t, r.trip, ptv.clock.service_start(zone, r.day))
+    let out: Vec<(Option<i64>, Option<i64>)> = [(e.delay, e.arrival_delay) for e in expected]
+    for i in 1..out.len() {
+        let here = out.len() - 1 - i
+        if out[here].0 is .None { out[here] = (out[here + 1].1, out[here + 1].1) }
+    }
+    out
+}
+
 /// Where a ride calls. Someone who stayed on board is at least `held` seconds late all the way.
 fn call_rows(t: ptv.pack.Timetable, zone: time.TimeZone, heard: ptv.realtime.Heard, r: ptv.plan.Ride, held: i64) -> Vec<CallRow> {
     let start = ptv.clock.service_start(zone, r.day)
     let all = ptv.lookup.calls(t, r.trip)
-    let late: Vec<i64> = [0 for _ in all]
-    if heard.trip(t, r.trip, r.day) is .Some(u) {
-        let expected = u.expected(t, r.trip, start)
-        for i in 0..all.len() { late[i] = (if i == r.off { expected[i].arrival_delay } else { expected[i].delay }) ?? 0 }
-    }
+    let late = lateness(t, zone, heard, r)
+    let passes = if heard.trip(t, r.trip, r.day) is .Some(u) { [e.state is .Skipped for e in u.expected(t, r.trip, start)] } else { [false for _ in all] }
     let missed: Vec<Vec<u64>> = if ptv.lookup.is_replacement(ptv.lookup.route_of(t, r.trip)) { ptv.lookup.left_out(t, r.trip) } else { [[] for _ in all] }
-    [CallRow { name: stop_name(t.net, all[i].stop), misses: if i == r.on { [] } else { [stop_name(t.net, s) for s in missed[i]] }, at: start + (if i == r.off { all[i].arrives } else { all[i].departs }).to_i64() + std.num.max(late[i], held) } for i in r.on..=r.off]
+    [CallRow {
+        name: stop_name(t.net, all[i].stop), passes: passes[i], misses: if i == r.on { [] } else { [stop_name(t.net, s) for s in missed[i]] }
+        at: start + (if i == r.off { all[i].arrives } else { all[i].departs }).to_i64() + std.num.max((if i == r.off { late[i].1 } else { late[i].0 }) ?? 0, held)
+    } for i in r.on..=r.off]
 }

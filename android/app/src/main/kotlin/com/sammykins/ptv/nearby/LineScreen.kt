@@ -1,54 +1,51 @@
 package com.sammykins.ptv.nearby
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -65,18 +62,23 @@ import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Notice
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.Way
+import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LineChip
 import com.sammykins.ptv.ui.LocalClock
+import com.sammykins.ptv.ui.MainButton
+import com.sammykins.ptv.ui.MissedStops
 import com.sammykins.ptv.ui.Piece
 import com.sammykins.ptv.ui.SEAM
+import com.sammykins.ptv.ui.StopIs
+import com.sammykins.ptv.ui.StopRow
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.follow
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.late
-import com.sammykins.ptv.ui.list
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberPresses
 import com.sammykins.ptv.ui.rest
@@ -84,9 +86,10 @@ import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.sign
 import com.sammykins.ptv.ui.springy
 import com.sammykins.ptv.ui.stopName
-import com.sammykins.ptv.ui.timeWidth
 import com.sammykins.ptv.ui.tonight
 import com.sammykins.ptv.ui.warning
+import com.sammykins.ptv.way.Following
+import kotlinx.coroutines.launch
 
 /** The next few departures of one line, where the chosen one stops, and what PTV says about it. */
 @Composable
@@ -95,6 +98,7 @@ fun LineScreen(
     planner: Planner,
     screens: Screens,
     screen: Screen.Line,
+    onGo: () -> Unit,
 ) {
     val near = screen.line
     val way = near.ways[screen.way]
@@ -104,6 +108,15 @@ fun LineScreen(
     val due = way.next.getOrNull(chosen)
     var calls by remember(screen) { mutableStateOf(emptyList<Call>()) }
     LaunchedEffect(due) { if (due != null && due.gone != Gone.Cancelled) parts.timetables.ask(planner) { calls(due.ride) }?.let { calls = it } }
+    // Another departure can stop at different places, so this is a name.
+    var offAt by remember(screen) { mutableStateOf<String?>(null) }
+    val off = calls.indices.firstOrNull { it > 0 && calls[it].name == offAt && !calls[it].passes }.takeIf { due?.gone == Gone.No }
+    val scope = rememberCoroutineScope()
+    var going by remember { mutableStateOf(false) }
+    DisposableEffect(off != null) {
+        screens.choosing = off != null
+        onDispose { screens.choosing = false }
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar(screens::back) {
             LineChip(line)
@@ -124,12 +137,34 @@ fun LineScreen(
             near.line.replaces -> Buses(way, due) { chosen = way.next.indexOf(it) }
             else -> Times(way, chosen) { chosen = it }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-            // The buses' own words above say why they run.
-            if (!near.line.replaces) items(near.notices.filter { it.trouble }) { Trouble(it) }
-            if (due != null && due.gone != Gone.Cancelled) stops(calls, line.fill)
+        // The buses' own words above say why they run.
+        val troubles = if (near.line.replaces) emptyList() else near.notices.filter { it.trouble }
+        val list = rememberLazyListState()
+        // "Get off at" comes before the stops.
+        LaunchedEffect(off) { if (off != null) list.follow(troubles.size + 1 + off) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+            items(troubles) { Trouble(it) }
+            if (due != null && due.gone != Gone.Cancelled) stops(calls, line.fill, off, if (due.gone == Gone.No) { i -> offAt = calls[i].name } else null)
             val more = near.notices.filter { !it.trouble }
             itemsIndexed(more) { i, notice -> Planned(notice, Corners.down(i, more.size)) }
+        }
+        AnimatedVisibility(off != null, enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, exit = ExitTransition.None) {
+            MainButton("Go", enabled = !going) {
+                if (due == null || off == null) return@MainButton
+                going = true
+                scope.launch {
+                    try {
+                        val ride = due.ride.copy(off = due.ride.on + off)
+                        parts.timetables.ask(planner) { board(ride, screens.here, parts.now()) }?.let {
+                            parts.follower.start(Following(Itinerary(it.trip), it.to, planner))
+                            screens.setOff()
+                            onGo()
+                        }
+                    } finally {
+                        going = false
+                    }
+                }
+            }
         }
     }
 }
@@ -230,56 +265,21 @@ private fun Planned(
     }
 }
 
+/** Where a service stops from here on. The rider can tap where they get [off], when it's one that they can catch. */
 private fun LazyListScope.stops(
     calls: List<Call>,
     colour: Color,
+    off: Int?,
+    onChoose: ((Int) -> Unit)?,
 ) {
+    if (onChoose != null && calls.isNotEmpty()) item { Text("Get off at", Modifier.padding(start = 16.dp, bottom = 6.dp), MaterialTheme.colorScheme.quiet, style = Type.small) }
     itemsIndexed(calls) { i, call ->
         val (first, last) = (i == 0) to (i == calls.lastIndex)
-        Column(Modifier.padding(bottom = if (last) 12.dp else 0.dp).clip(Corners.ends(first, last).shape()).background(MaterialTheme.colorScheme.item).padding(top = if (first) 10.dp else 0.dp, bottom = if (last) 10.dp else 0.dp)) {
-            if (call.misses.isNotEmpty()) Missed(call.misses, colour)
-            Stop(call, first, last, colour)
+        Column(Modifier.padding(bottom = if (last) 12.dp else 0.dp).clip(Corners.ends(first, last).shape()).background(MaterialTheme.colorScheme.item).padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)) {
+            if (call.misses.isNotEmpty()) MissedStops(call.misses, colour)
+            val tap = if (first || call.passes || onChoose == null) Modifier else Modifier.selectable(i == off, role = Role.RadioButton) { onChoose(i) }
+            val what = if (off == null || i < off) StopIs.Ahead else if (i == off) StopIs.WhereTheyGetOff else StopIs.Beyond
+            StopRow(call, first, last, colour, maxOf(48.dp, with(LocalDensity.current) { Type.body.lineHeight.toDp() } + 12.dp), tap, what)
         }
     }
-}
-
-@Composable
-private fun Stop(
-    call: Call,
-    first: Boolean,
-    last: Boolean,
-    colour: Color,
-) {
-    val clock = LocalClock.current
-    val background = MaterialTheme.colorScheme.item
-    val end = first || last
-    Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(clock.time(call.at), Modifier.width(timeWidth()), if (first) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.quiet, style = Type.small)
-        Box(
-            Modifier.width(20.dp).heightIn(min = 34.dp).drawBehind {
-                val middle = Offset(10.dp.toPx(), size.height / 2)
-                val top = if (first) middle.y else 0f
-                val bottom = if (last) middle.y else size.height
-                drawRect(colour, Offset(middle.x - 3.dp.toPx(), top), Size(6.dp.toPx(), bottom - top))
-                if (end) {
-                    drawCircle(background, 6.dp.toPx(), middle)
-                    drawCircle(colour, 4.5.dp.toPx(), middle, style = Stroke(3.dp.toPx()))
-                } else {
-                    drawCircle(background, 2.dp.toPx(), middle)
-                }
-            },
-        )
-        Text(stopName(call.name), style = if (end) Type.body else Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** The line is thin where the bus runs past stations that the trains stop at. */
-@Composable
-private fun Missed(
-    names: List<String>,
-    colour: Color,
-) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-    Spacer(Modifier.width(timeWidth()))
-    Box(Modifier.width(20.dp).fillMaxHeight().drawBehind { drawRect(colour, Offset(9.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) })
-    Text("Doesn’t stop at ${list(names.map(::shortName), "or")}", Modifier.padding(vertical = 8.dp), MaterialTheme.colorScheme.quiet, style = Type.small)
 }
