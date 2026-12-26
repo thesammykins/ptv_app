@@ -25,7 +25,12 @@ internal class NativePlanner(
      */
     fun open(path: String): Boolean = run(path) == FINISHED
 
+    /** Takes the steps of making a timetable, as [open] answers questions about one. */
+    fun make() = prepare()
+
     private external fun run(path: String): Int
+
+    private external fun prepare(): Int
 
     private fun next(): ByteArray? = questions.next()
 

@@ -1,11 +1,11 @@
 package com.sammykins.ptv.timetable
 
+import com.sammykins.ptv.planner.Maker
 import com.sammykins.ptv.planner.Opened
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.PlannerException
+import com.sammykins.ptv.planner.RefusedException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,25 +17,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import java.time.LocalDate
-import java.util.zip.GZIPInputStream
-
-/** What `timetable-FORMAT.json` says about the newest timetable. */
-@Serializable
-data class About(
-    val url: String,
-    val bytes: Long,
-    val sha256: String,
-    @SerialName("unpacked_bytes") val unpackedBytes: Long,
-    @SerialName("last_day") val lastDay: String,
-    @SerialName("built_at") val builtAt: String,
-)
 
 sealed interface Timetable {
     data object Opening : Timetable
@@ -59,44 +43,76 @@ sealed interface Timetable {
     enum class Why { Offline, Unusable }
 }
 
+/** What `about.json` says of the timetable beside it. `blood/pack` writes the one that comes with the app. */
+@Serializable
+data class Origin(
+    /** Which of PTV's files it came from. */
+    val etag: String = "",
+    /** Unix time. */
+    @SerialName("made_at") val madeAt: Long = 0,
+    /** Counted from 1 January 1970. */
+    @SerialName("last_day") val lastDay: Long = 0,
+    val places: Int = 0,
+    /** A newer file that no timetable could be made from, so that it's fetched only once. */
+    val refused: String = "",
+)
+
 /**
- * The timetable on this phone. `ptv_cli` publishes a new one whenever PTV does, and [refresh] looks for it once a
- * day. [address] says where the newest is, [today] is the date in Melbourne, and [open] makes a planner.
+ * The timetable on this phone. One comes with the app, in the files that [inside] opens, and [update] makes a newer
+ * one from what PTV publishes. [today] is the date in Melbourne, and [open] makes a planner.
  */
 class Timetables(
     private val folder: File,
-    private val address: String,
+    private val published: Published,
+    private val inside: (String) -> InputStream,
     private val today: () -> LocalDate,
     private val open: (File) -> Planner,
 ) {
     private val turn = Mutex()
+    private val making = Mutex()
     private val shown = MutableStateFlow<Timetable>(Timetable.Opening)
-    private val pack = File(folder, "victoria.pack")
-    private val about = File(folder, "about.json")
-    private val checked = File(folder, "checked")
+    private val pack = File(folder, PACK)
+    private val about = File(folder, ABOUT)
 
-    /** Of the open timetable. */
-    private var builtAt: String? = null
+    /** Of the file that's open. */
+    private var changed = 0L
 
     val state: StateFlow<Timetable> = shown.asStateFlow()
 
     /**
-     * Opens the saved timetable, or downloads the first one. Then it looks for a newer one, and changes to it unless
-     * [busy] says that someone is using this one.
+     * Opens the timetable, and changes to a newer one that [update] has made unless [busy] says that someone is using
+     * this one. When the one on this phone has run out, it fetches another.
      */
-    suspend fun refresh(busy: () -> Boolean = { false }) =
+    suspend fun refresh(busy: () -> Boolean = { false }) {
         turn.withLock {
             withContext(Dispatchers.IO) {
-                if (shown.value !is Timetable.Ready) openSaved()
-                if (shown.value !is Timetable.Ready) {
-                    download(first = true)
+                if (shown.value is Timetable.Ready) {
+                    if (!busy() && pack.lastModified() != changed) openSaved()
                 } else {
-                    // When this fails, the open timetable is still right.
-                    if (checked.readDay() != today()) download(first = false)
-                    if (!busy() && saved()?.builtAt != builtAt) openSaved()
+                    unpack()
+                    openSaved()
+                    // One from another version of the app doesn't open, and is gone now.
+                    if (!pack.exists()) {
+                        unpack()
+                        openSaved()
+                    }
                 }
             }
         }
+        if (shown.value is Timetable.Ready) return
+        shown.value = Timetable.Downloading(0f)
+        val why =
+            try {
+                update { shown.value = Timetable.Downloading(it.coerceAtMost(1f)) }
+                turn.withLock { withContext(Dispatchers.IO) { openSaved() } }
+                Timetable.Why.Unusable
+            } catch (_: IOException) {
+                Timetable.Why.Offline
+            } catch (_: PlannerException) {
+                Timetable.Why.Unusable
+            }
+        if (shown.value !is Timetable.Ready) shown.value = Timetable.Missing(why)
+    }
 
     /** Asks a question, or gives null when the planner stops on it. Then the rider has to open the timetable again. */
     suspend fun <T> ask(
@@ -109,6 +125,57 @@ class Timetables(
             shown.update { if ((it as? Timetable.Ready)?.planner === planner) Timetable.Missing(Timetable.Why.Unusable) else it }
             null
         }
+
+    /**
+     * Makes a timetable from PTV's newest file, unless this one came from that. It fetches about 100 MB, and works for
+     * a minute or so. [refresh] opens it the next time that nobody is using the old one.
+     */
+    suspend fun update(progress: (Float) -> Unit = {}) =
+        making.withLock {
+            withContext(Dispatchers.IO) {
+                // The app may have been updated and not opened since, and then the newest could be inside it.
+                turn.withLock { unpack() }
+                val newest = published.newest()
+                val before = origin()
+                if (newest.etag == before.etag || newest.etag == before.refused) return@withContext
+                val made = File(folder, "made")
+                val lent = File(folder, "lent")
+                try {
+                    val have = published.fetch(newest, progress)
+                    // The one inside the app has the lines of works that have since ended.
+                    if (within().etag != before.etag) inside(PACK).use { from -> lent.outputStream().use(from::copyTo) }
+                    val now = System.currentTimeMillis() / 1000
+                    val opened = Maker.make(published.file, have, made, listOf(pack, lent).filter { it.exists() }, now)
+                    if (!opened.isBetter(before)) throw RefusedException("it covers the wrong days, or too few places")
+                    turn.withLock {
+                        if (!made.renameTo(pack)) throw IOException("there's nowhere to keep the timetable")
+                        about.writeText(Json.encodeToString(Origin(newest.etag, now, opened.lastDay, opened.places)))
+                    }
+                } catch (_: RefusedException) {
+                    about.writeText(Json.encodeToString(before.copy(refused = newest.etag)))
+                } finally {
+                    made.delete()
+                    lent.delete()
+                }
+                published.clear()
+            }
+        }
+
+    /** PTV has published timetables that start next month, or leave out most of the state. */
+    private fun Opened.isBetter(old: Origin): Boolean {
+        val day = today().toEpochDay()
+        // Anything that covers today beats having none.
+        return day in firstDay..lastDay && (old.lastDay < day || (lastDay >= minOf(day + 7, old.lastDay) && places >= old.places / 2))
+    }
+
+    /** Puts the timetable inside the app in place of an older one. */
+    private fun unpack() {
+        if (pack.exists() && origin().madeAt >= within().madeAt) return
+        folder.mkdirs()
+        val part = File(folder, "part")
+        inside(PACK).use { from -> part.outputStream().use(from::copyTo) }
+        if (part.renameTo(pack)) inside(ABOUT).use { from -> about.outputStream().use(from::copyTo) }
+    }
 
     private suspend fun openSaved() {
         if (!pack.exists()) return
@@ -126,126 +193,22 @@ class Timetables(
             planner.close()
             return
         }
-        builtAt = saved()?.builtAt
+        changed = pack.lastModified()
         val before = shown.value
         shown.value = Timetable.Ready(planner, opened)
         if (before is Timetable.Ready) before.planner.close()
     }
 
-    /** Null as well when the phone died while writing it, and then the timetable is downloaded again. */
-    private fun saved(): About? = if (about.exists()) runCatching { json.decodeFromString<About>(about.readText()) }.getOrNull() else null
+    /** Unknown when the phone died while writing it. */
+    private fun origin(): Origin = if (about.exists()) read(about.readText()) else Origin()
 
-    /** Saves the newest timetable, unless it's here already. The [first] one shows its progress. */
-    private suspend fun download(first: Boolean) {
-        if (first) shown.value = Timetable.Downloading(0f)
-        val why =
-            try {
-                val newest = json.decodeFromString<About>(connect(address).use { it.readBytes().decodeToString() })
-                if (!pack.exists() || saved()?.builtAt != newest.builtAt) save(newest) { if (first) shown.value = Timetable.Downloading(it) }
-                checked.writeText(today().toString())
-                if (first) openSaved()
-                Timetable.Why.Unusable
-            } catch (_: Damaged) {
-                Timetable.Why.Unusable
-            } catch (_: IllegalArgumentException) {
-                Timetable.Why.Unusable
-            } catch (_: IOException) {
-                Timetable.Why.Offline
-            }
-        if (first && shown.value !is Timetable.Ready) shown.value = Timetable.Missing(why)
-    }
+    private fun within(): Origin = read(inside(ABOUT).use { it.readBytes().decodeToString() })
 
-    /** Unpacks the download beside the old timetable, and swaps them only when every byte is right. */
-    private suspend fun save(
-        newest: About,
-        progress: (Float) -> Unit,
-    ) {
-        folder.mkdirs()
-        val part = File(folder, "part")
-        try {
-            val read = Counted(connect(newest.url), MessageDigest.getInstance("SHA-256"))
-            var unpacked = 0L
-            read.use {
-                part.outputStream().use { out ->
-                    val gzip = GZIPInputStream(it, CHUNK)
-                    val chunk = ByteArray(CHUNK)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = gzip.read(chunk)
-                        if (n < 0) break
-                        unpacked += n
-                        if (unpacked > newest.unpackedBytes) throw Damaged()
-                        out.write(chunk, 0, n)
-                        progress((read.count.toFloat() / newest.bytes).coerceAtMost(1f))
-                    }
-                }
-                // The checksum covers the whole file, and gzip can stop short of its end.
-                val rest = ByteArray(CHUNK)
-                do {
-                    val n = it.read(rest)
-                } while (n >= 0)
-            }
-            val right = unpacked == newest.unpackedBytes && read.count == newest.bytes && read.sum() == newest.sha256
-            if (!right || !part.renameTo(pack)) throw Damaged()
-            about.writeText(json.encodeToString(newest))
-        } finally {
-            part.delete()
-        }
-    }
+    private fun read(text: String) = runCatching { json.decodeFromString<Origin>(text) }.getOrDefault(Origin())
 
-    private fun connect(url: String): InputStream {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = TIMEOUT
-        connection.readTimeout = TIMEOUT
-        if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-            connection.disconnect()
-            throw IOException("the timetable's address answered ${connection.responseCode}")
-        }
-        return connection.inputStream
-    }
-
-    private fun File.readDay() = if (exists()) runCatching { LocalDate.parse(readText()) }.getOrNull() else null
-
-    private class Damaged : IOException("the download is damaged")
-
-    private class Counted(
-        from: InputStream,
-        private val digest: MessageDigest,
-    ) : FilterInputStream(from) {
-        var count = 0L
-            private set
-
-        fun sum() = digest.digest().joinToString("") { "%02x".format(it) }
-
-        override fun read(): Int {
-            val one = super.read()
-            if (one >= 0) {
-                digest.update(one.toByte())
-                count++
-            }
-            return one
-        }
-
-        override fun read(
-            into: ByteArray,
-            offset: Int,
-            length: Int,
-        ): Int {
-            val n = super.read(into, offset, length)
-            if (n > 0) {
-                digest.update(into, offset, n)
-                count += n
-            }
-            return n
-        }
-    }
-
-    companion object {
-        /** The app reads this pack format and no other. It has to match `FORMAT` in the core it was built with. */
-        const val NEWEST = "https://github.com/thesammykins/ptv_cli/releases/download/timetable/timetable-7.json"
-
-        private const val CHUNK = 65_536
-        private const val TIMEOUT = 15_000
-        private val json = Json { ignoreUnknownKeys = true }
+    private companion object {
+        const val PACK = "victoria.pack"
+        const val ABOUT = "about.json"
+        val json = Json { ignoreUnknownKeys = true }
     }
 }

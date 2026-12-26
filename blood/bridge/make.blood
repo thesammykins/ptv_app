@@ -1,0 +1,89 @@
+namespace ptvbridge
+
+/// One step of making a timetable from what PTV publishes. Exactly one field is set.
+@derive(std.Json)
+struct Step {
+    wanted: Option<Wanted> = .None
+    make: Option<Make> = .None
+}
+
+/// Asks what to fetch next of PTV's file. It answers with `Pieces`, which is empty once there's enough.
+@derive(std.Json)
+struct Wanted {
+    /// Where the file is on this phone, with each piece at its own place in it.
+    file: str
+    /// How long PTV's whole file is.
+    bytes: u64
+    have: Vec<Piece>
+}
+
+@derive(std.Json)
+struct Pieces { pieces: Vec<Piece> }
+
+/// Some of a file's bytes, up to but not including `to`.
+@derive(std.Json, Copy)
+struct Piece {
+    from: u64
+    to: u64
+}
+
+/// Makes a timetable from those pieces, and answers with `Opened`.
+@derive(std.Json)
+struct Make {
+    file: str
+    have: Vec<Piece>
+    /// Where to save the timetable.
+    to: str
+    /// Timetables that may have the lines on a map, which stayed behind. The first ones count most.
+    lines: Vec<str>
+    now: i64
+}
+
+/// Says that this phone couldn't read or write a file, which is no fault of PTV's.
+@derive(std.Json)
+struct Stuck { stuck: str }
+
+/// Takes steps until there are no more, and then returns 1. The steps wait for the disk and the processor.
+pub fn prepare() -> i32 needs { Phone, std.sys.Fs } {
+    loop {
+        let n = Phone.next()
+        if n < 0 { return 1 }
+        let text: Vec<u8> = Vec.filled(n.to_u64(), 0)
+        Phone.take(mut text)
+        let said = step(text)
+        if Phone.answer(said) < 0 { return 1 }
+    }
+}
+
+fn step(text: [u8]) -> str needs { std.sys.Fs } {
+    let s: Step = std.json.decode_bytes(text) catch { std.json.Bad { .. } => return refused("the step can't be read") }
+    try {
+        if s.wanted is .Some(w) { return std.json.encode(wanted(w)?) }
+        if s.make is .Some(m) { return std.json.encode(make(m)?) }
+        refused("there was no step")
+    } catch {
+        ptv.feed.Refused { mode, table, line, why } => refused("$mode/$table line $line $why")
+        std.sys.IoError { .. } => std.json.encode(Stuck { stuck: "a file couldn't be read or written" })
+    }
+}
+
+fn wanted(w: Wanted) -> Pieces needs { std.sys.Fs } fails { ptv.feed.Refused, std.sys.IoError } {
+    let file = std.sys.Fs.open(w.file, .Read)?
+    defer { std.sys.Fs.close_quiet(move file) }
+    Pieces { pieces: [Piece { from: s.from, to: s.to } for s in ptv.feed.wanted(file, w.bytes, spans(w.have))?] }
+}
+
+fn make(m: Make) -> Opened needs { std.sys.Fs } fails { ptv.feed.Refused, std.sys.IoError } {
+    let file = std.sys.Fs.open(m.file, .Read)?
+    defer { std.sys.Fs.close_quiet(move file) }
+    let t = ptv.pack.build(file, spans(m.have), ptv.pack.Feed { built_at: m.now })?.timetable
+    for path in m.lines {
+        let old = std.sys.Fs.read(path)?
+        // One from another version of the app has nothing to lend.
+        ptv.lookup.trace(mut t, ptv.pack.decode(old.view_of()) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => continue })
+    }
+    std.sys.Fs.write_atomic(m.to, t.encode())?
+    opened(t.net)
+}
+
+fn spans(have: [Piece]) -> Vec<ptv.feed.Span> { [ptv.feed.Span { from: p.from, to: p.to } for p in have] }

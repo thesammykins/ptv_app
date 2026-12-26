@@ -18,6 +18,11 @@ pub extern service Phone {
 @export("ptvbridge_run")
 pub fn run(pack: [u8]) -> i32 { provide { Phone } { serve(pack) } }
 
+/// Makes a timetable from what PTV publishes, with the steps in `make.blood`. It returns 1 when there are no
+/// more, and an export that calls it returns 0 after a trap.
+@export("ptvbridge_prepare")
+pub fn prepared() -> i32 { provide { Phone, std.sys.Host } { prepare() } }
+
 /// Answers questions about one timetable until there are no more, and then returns 1. It returns 2
 /// when the file isn't a timetable that this version can read. An export that calls it returns 0
 /// after a trap.

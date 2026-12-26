@@ -18,9 +18,49 @@ internal data class Question(
     val seen: Rides? = null,
 )
 
+/** One step of making a timetable. Exactly one field is set. */
+@Serializable
+internal data class Step(
+    val wanted: Wanted? = null,
+    val make: Make? = null,
+)
+
+@Serializable
+internal data class Wanted(
+    val file: String,
+    val bytes: Long,
+    val have: List<Piece>,
+)
+
+@Serializable
+internal data class Pieces(
+    val pieces: List<Piece>,
+)
+
+/** Some of a file's bytes, up to but not including [to]. */
+@Serializable
+data class Piece(
+    val from: Long,
+    val to: Long,
+)
+
+@Serializable
+internal data class Make(
+    val file: String,
+    val have: List<Piece>,
+    val to: String,
+    val lines: List<String>,
+    val now: Long,
+)
+
 @Serializable
 internal data class Refused(
     val error: String,
+)
+
+@Serializable
+internal data class Stuck(
+    val stuck: String,
 )
 
 /** The timetable's days are counted from 1 January 1970. */

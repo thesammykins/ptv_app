@@ -8,11 +8,16 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 
 - `blood/bridge` is the library that every platform shares: the questions and answers, and the four calls that a platform has to supply (`Phone` in `bridge.blood`). Nothing in it may name a platform. It takes `core` from `ptv_cli` at the commit in `blood/bridge/package.blood`. Anything `ptv` could use too, such as how trips are ranked, belongs in that `core` and not here.
 - `blood/android` is the Android half of the bridge. `jni.c` supplies the four calls through JNI, and `android.blood` exports what Android looks for.
-- `android/` is the Gradle project. `app/.../planner` is the Kotlin side. `Planner` is the only class the rest of the app uses.
-- The rest of `android/app/` has one folder per feature: `timetable` (download and daily update), `live` (keys and feeds), `nearby`, `search`, `saved`, `settings`, `trips`, `map` (streets, and drawing them) and `way` (the trip under way, its map, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
+- `blood/pack` makes the timetable that comes inside an app, through `tools/timetable.sh`. It takes the same `core` commit as the bridge.
+- `android/` is the Gradle project. `app/.../planner` is the Kotlin side. `Planner` answers questions, and `Maker` makes timetables.
+- The rest of `android/app/` has one folder per feature: `timetable` (the one inside the app, and the daily job that makes a newer one), `live` (keys and feeds), `nearby`, `search`, `saved`, `settings`, `trips`, `map` (streets, and drawing them) and `way` (the trip under way, its map, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
 
 ## How it behaves
 
+- Each phone makes its own timetable from PTV's file (`Timetables.update`). Two thirds of that file is the lines on a map, so the app asks for the other third in pieces, as `ptv.feed.wanted` in the core tells it to, and borrows the lines from the timetable it already has or the one inside the app (`ptv.lookup.trace`). A replacement bus is new each week, so on the map it goes straight from stop to stop.
+- `Published` keeps what has come so far, so a download that stops carries on another day, and it starts again when PTV's `ETag` changes. A file that no timetable can be made from is remembered by its `ETag` and not fetched again. No room on the phone is not the file's fault, and the bridge says so with `Stuck`.
+- Making a timetable needs about 210 MB of memory for a few seconds. `UpdateJob` does it with nothing on the screen.
+- `about.json` says where the timetable beside it came from. `blood/pack` and `Timetables` both write it, so its fields have to match.
 - Trip and stop numbers from the bridge belong to one timetable. Never save them, or ask one `Planner` about another's. The app changes to a newer timetable only on the first screen with no trip under way.
 - `RefusedException` means that one question has no answer. `PlannerException` means the planner stopped, and `Timetables.ask` turns that into a screen where the rider opens the timetable again.
 - The planner asks for live feeds as it needs them (`hear`), and `LiveFeeds` answers from a copy up to 25 seconds old, or 85 seconds for bus times, whose feed is far larger. The key goes in one header named `KeyID`, and is saved only after Transport Victoria accepts it.
@@ -52,7 +57,7 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 1. Give it a folder beside `android/`, such as `ios/` for an Xcode project that covers iPhone and iPad.
 2. Supply `ptvbridge_next`, `ptvbridge_hear`, `ptvbridge_take` and `ptvbridge_answer` in C or Swift, with the rules in `bridge.blood`. Then call `blood_thread_enter` and `ptvbridge_run` on a thread of its own.
 3. On Apple platforms, link the bridge as a static library, one per slice: `blood build ptvbridge --release --emit staticlib --target ios-arm64 -o libptvbridge.a`, and `ios-sim-arm64` for the simulator. A platform that needs exports of its own gets a package beside `blood/android`.
-4. Read what the messages mean from the Blood types, and share the timetable address and format with Android (`Timetables.NEWEST`).
+4. Read what the messages mean from the Blood types, and get the timetable the way Android does, with `ptvbridge_prepare`.
 
 ## Build and check
 
@@ -60,6 +65,8 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 - `tools/sign-android.sh OUT.apk` signs the release build. The key is in the Amp project's secrets, and an app signed with another key can't be updated from it. Raise `versionCode` for every build that someone installs.
 - `app/src/main/baseline-prof.txt` lists what Android compiles ahead of time. It covers all of the app's own code, so new screens need no entry.
 - In `blood/`, run `blood check` and `blood lint`. The only advice expected is about the `csv` package.
-- Changing the Blood version means changing `blood/workspace.blood`, `tools/install-blood.sh` and `blood/package.lock` together. Changing the core means changing its `rev` and running `blood pkg lock`. Tags in `ptv_cli` publish releases, so don't make one for this.
-- The app reads timetable format 7, from `timetable-7.json` on `ptv_cli`'s `timetable` release (`Timetables.NEWEST`). A daily job there writes the format of the released `ptv`. When `ptv_cli` raises `FORMAT`, this app has to take the new core before the old file runs out.
+- Changing the Blood version means changing `blood/workspace.blood`, `tools/install-blood.sh` and `blood/package.lock` together. After changing the core's `rev`, run `blood pkg lock`. Tags in `ptv_cli` publish releases, so don't make one for this.
+- Run `./gradlew :app:buildTimetable --rerun` before a build that people install, so the timetable inside it is PTV's newest. Without `--rerun` it stays as it was until the core changes.
+- Changing the core means changing `rev` in both `blood/bridge/package.blood` and `blood/pack/package.blood`. A timetable in another format is replaced by the one inside the app.
+- Versions up to 0.7 read `timetable-7.json` on `ptv_cli`'s `timetable` release instead, which a daily job there writes.
 - Orbs can't run an Android emulator, so say what still needs a phone.

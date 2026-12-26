@@ -52,6 +52,28 @@ abstract class BuildPlanner
         }
     }
 
+/** Makes the timetable that comes inside the app. `--rerun` gets PTV's newest one, which every release needs. */
+abstract class BuildTimetable
+    @Inject
+    constructor(
+        private val exec: ExecOperations,
+    ) : DefaultTask() {
+        @get:InputFiles
+        @get:PathSensitive(PathSensitivity.RELATIVE)
+        abstract val sources: ConfigurableFileCollection
+
+        @get:Internal
+        abstract val script: RegularFileProperty
+
+        @get:OutputDirectory
+        abstract val files: DirectoryProperty
+
+        @TaskAction
+        fun build() {
+            exec.exec { commandLine(script.get().asFile.path, files.get().asFile.path) }
+        }
+    }
+
 val bloodNdk = "29.0.14206865"
 
 android {
@@ -62,8 +84,8 @@ android {
         applicationId = "com.sammykins.ptv"
         minSdk = 31
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
         // Blood can't build for x86-64 emulators yet: https://github.com/anomalyco/blood/issues/335
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -96,7 +118,15 @@ val buildPlanner =
         ndkVersion = bloodNdk
     }
 
+val buildTimetable =
+    tasks.register<BuildTimetable>("buildTimetable") {
+        // What this names is the pack format.
+        sources.from(rootProject.layout.projectDirectory.dir("../blood/pack"))
+        script = rootProject.layout.projectDirectory.file("../tools/timetable.sh")
+    }
+
 androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(buildTimetable, BuildTimetable::files)
     variant.sources.jniLibs?.addGeneratedSourceDirectory(buildPlanner, BuildPlanner::libraries)
 }
 

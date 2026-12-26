@@ -1,0 +1,36 @@
+namespace ptvpack
+
+/// What `about.json` says of the timetable beside it. The app writes the same about the ones that it makes.
+@derive(std.Json)
+struct Origin {
+    /// Which of PTV's files it came from.
+    etag: str
+    /// Unix time.
+    made_at: i64
+    /// Counted from 1 January 1970.
+    last_day: i64
+    places: u64
+}
+
+/// Makes the timetable that comes inside an app, in the format that the bridge beside it reads.
+/// usage: ptvpack GTFS.zip OUT ETAG UNIX_TIME
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let args = std.os.args()
+            let file = std.sys.Fs.open(args[0], .Read)?
+            defer { std.sys.Fs.close_quiet(move file) }
+            let bytes = std.sys.Fs.size(file)?
+            let made_at = std.num.parse_i64(args[3])?
+            let t = ptv.pack.build(file, [ptv.feed.Span { from: 0, to: bytes }], ptv.pack.Feed { bytes, built_at: made_at })?.timetable
+            std.sys.Fs.write_atomic("${args[1]}/victoria.pack", t.encode())?
+            let about = Origin { etag: args[2].clone(), made_at, last_day: t.net.first_day + t.net.days.to_i64() - 1, places: t.net.places.len() }
+            std.sys.Fs.write_atomic("${args[1]}/about.json", std.json.encode(about))?
+            0
+        } catch {
+            ptv.feed.Refused { mode, table, line, why } => { std.sys.Stdio.eprintln("PTV's timetable is broken: $mode/$table line $line $why"); 1 }
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("couldn't read the zip or write the timetable"); 1 }
+            std.Malformed { .. } | std.Overflow { .. } => { std.sys.Stdio.eprintln("the time has to be Unix time"); 1 }
+        }
+    }
+}

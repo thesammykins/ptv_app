@@ -14,7 +14,9 @@ import com.sammykins.ptv.saved.Saved
 import com.sammykins.ptv.search.Addresses
 import com.sammykins.ptv.search.PhoneAddresses
 import com.sammykins.ptv.search.Recents
+import com.sammykins.ptv.timetable.Published
 import com.sammykins.ptv.timetable.Timetables
+import com.sammykins.ptv.timetable.UpdateJob
 import com.sammykins.ptv.ui.Melbourne
 import com.sammykins.ptv.way.Follower
 import java.io.File
@@ -23,6 +25,11 @@ import java.time.LocalDate
 class PtvApp : Application() {
     /** Made when first needed, which is always on the main thread. */
     val parts by lazy(LazyThreadSafetyMode.NONE) { Parts.of(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        UpdateJob.schedule(this)
+    }
 }
 
 /** Everything that outlives a screen. */
@@ -48,8 +55,9 @@ class Parts(
             val timetableKey = SealedLiveKey(app, "timetable")
             val feeds = LiveFeeds(key.current::value, { timetableKey.current.value?.let(TimetableKey::of) }, SystemClock::elapsedRealtime)
             val now = { System.currentTimeMillis() / 1000 }
+            val folder = File(app.filesDir, "timetable")
             val timetables =
-                Timetables(File(app.filesDir, "timetable"), Timetables.NEWEST, { LocalDate.now(Melbourne) }) { Planner(it, feeds::latest) }
+                Timetables(folder, Published(folder, Published.PTV), app.assets::open, { LocalDate.now(Melbourne) }) { Planner(it, feeds::latest) }
             return Parts(key, timetableKey, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
         }
     }
