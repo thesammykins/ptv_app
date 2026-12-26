@@ -5,10 +5,13 @@ import android.provider.Settings
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,8 +26,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,8 +39,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
+import com.sammykins.ptv.alerts.Bell
+import com.sammykins.ptv.alerts.TravelSheet
+import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Opened
 import com.sammykins.ptv.ui.Corners
+import com.sammykins.ptv.ui.LARGE
+import com.sammykins.ptv.ui.LineChip
+import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.Title
 import com.sammykins.ptv.ui.TopBar
@@ -53,19 +65,42 @@ fun SettingsScreen(
     parts: Parts,
     opened: Opened,
     screens: Screens,
+    onFollow: () -> Unit,
 ) {
     val key by parts.key.current.collectAsStateWithLifecycle()
     val timetableKey by parts.timetableKey.current.collectAsStateWithLifecycle()
     var allowed by remember { mutableStateOf(parts.whereabouts.allowed) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
-    // The rider may come back from changing it in Android's settings.
-    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { allowed = parts.whereabouts.allowed } }
+    val notices = remember { NotificationManagerCompat.from(context) }
+    var mayAlert by remember { mutableStateOf(notices.areNotificationsEnabled()) }
+    // The rider may come back from changing them in Android's settings.
+    LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            allowed = parts.whereabouts.allowed
+            mayAlert = notices.areNotificationsEnabled()
+        }
+    }
+    // A line stays here after a tap on its bell, for whoever didn't mean it.
+    val followed = remember { parts.follows.lines }
+    var travelling by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TopBar(screens::back) { Title("Settings") }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
             Setting("Live times", if (key == null) "Add key" else "On", 0, 2) { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
             Setting("Bus and V/Line notices", if (timetableKey == null) "Add key" else "On", 1, 2) { screens.open(Screen.Key(Screen.Key.For.Notices)) }
+            if (followed.isNotEmpty()) {
+                val travel = parts.follows.travel
+                val before = if (mayAlert) 1 else 2
+                if (!mayAlert) Setting("Alerts", "Not allowed", 0, before + followed.size) { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
+                Setting("Travel times", "${travel.days()}\n${travel.times(LocalClock.current)}", before - 1, before + followed.size) { travelling = true }
+                followed.forEachIndexed { i, it ->
+                    Followed(it.line, parts.follows.has(it.line), Corners.down(before + i, before + followed.size), { screens.openLine(it) }) { on ->
+                        if (on) parts.follows.follow(it.line, it.spot, emptyList()) else parts.follows.unfollow(it.line)
+                        if (on) onFollow()
+                    }
+                }
+            }
             Setting("Timetable", "Until ${dayAndMonth(LocalDate.ofEpochDay(opened.lastDay))}", 0, 2, "Last updated ${dayAndMonth(dayOf(opened.builtAt))}")
             Setting("Location", if (allowed) "Allowed" else "Not allowed", 1, 2) {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
@@ -73,6 +108,31 @@ fun SettingsScreen(
             val saved = parts.saved.places
             saved.forEachIndexed { i, it -> Setting(it.name, it.where, i, saved.size) { screens.open(Screen.Trips(from = null, to = it.place)) } }
         }
+    }
+    if (travelling) TravelSheet(parts.follows) { travelling = false }
+}
+
+/** A line that the rider follows. A tap shows it. */
+@Composable
+private fun Followed(
+    line: Line,
+    on: Boolean,
+    corners: Corners,
+    onClick: () -> Unit,
+    onChange: (Boolean) -> Unit,
+) {
+    val presses = rememberPresses()
+    Row(
+        Modifier
+            .padding(bottom = if (corners.bottomStart == Corners.GROUP) 14.dp else SEAM)
+            .springy(presses, corners, Corners.GROUP, MaterialTheme.colorScheme.item)
+            .clickable(presses, LocalIndication.current, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(start = 18.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) { LineChip(line) }
+        Bell(line, on, onChange)
     }
 }
 
@@ -94,6 +154,6 @@ private fun Setting(
             Text(name, style = Type.body)
             if (note != null) Text(note, color = MaterialTheme.colorScheme.quiet, style = Type.small)
         }
-        Text(value, color = MaterialTheme.colorScheme.quiet, style = Type.body)
+        Text(value, color = MaterialTheme.colorScheme.quiet, textAlign = if (LocalDensity.current.fontScale > LARGE) TextAlign.Start else TextAlign.End, style = Type.body)
     }
 }

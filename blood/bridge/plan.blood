@@ -108,7 +108,7 @@ fn plan(mut t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { 
     let q = ptv.plan.Query { from, to, when, on_request: false }
     let asked = p.leave ?? (p.arrive ?? 0)
     let soon = asked <= p.now + ptv.trips.NEWS_REACH && asked >= p.now - ptv.trips.NEWS_REACH
-    let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: if soon { alerts(t, zone, p.now) } else { [] } }
+    let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: if soon { alerts(t, zone, [], p.now) } else { [] } }
     let chosen = try {
         let found = ptv.plan.plan(t, zone, q)?
         ptv.trips.choose(mut t, zone, q, move found, mut news, { f => hear_if(soon, f) })?
@@ -242,7 +242,7 @@ fn follow(mut t: ptv.pack.Timetable, zone: time.TimeZone, f: Follow) -> str need
         let mine = legs_of(t, zone, f.legs)?
         let others = [legs_of(t, zone, o)? for o in f.others]
         let .Some(to) = ways_in(t.net, f.to, f.there) else { return refused("the destination isn't in this timetable") }
-        let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: alerts(t, zone, f.now) }
+        let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: alerts(t, zone, [], f.now) }
         let modes: Vec<u64> = []
         for o in others { modes.append_move(modes_of(t, o)) }
         modes.append_move(modes_of(t, mine))

@@ -2,6 +2,8 @@ package com.sammykins.ptv
 
 import android.app.Application
 import android.os.SystemClock
+import com.sammykins.ptv.alerts.Follows
+import com.sammykins.ptv.alerts.WatchJob
 import com.sammykins.ptv.live.LiveFeeds
 import com.sammykins.ptv.live.LiveKey
 import com.sammykins.ptv.live.SealedLiveKey
@@ -45,6 +47,7 @@ class Parts(
     val follower: Follower,
     val recents: Recents,
     val saved: Saved,
+    val follows: Follows,
     val addresses: Addresses,
     val tiles: Tiles,
     /** Unix time. */
@@ -59,7 +62,8 @@ class Parts(
             val folder = File(app.filesDir, "timetable")
             val timetables =
                 Timetables(folder, Published(folder, Published.PTV), app.assets::open, { LocalDate.now(Melbourne) }, PhoneInternet(app)) { Planner(it, feeds::latest) }
-            return Parts(key, timetableKey, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
+            val follows = Follows(app) { WatchJob.schedule(app, it, now(), changed = true) }
+            return Parts(key, timetableKey, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), follows, PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
         }
     }
 }

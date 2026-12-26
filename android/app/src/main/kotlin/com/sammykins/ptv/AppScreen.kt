@@ -62,12 +62,13 @@ import com.sammykins.ptv.way.WayBar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** The whole app. [onGo] puts the trip on the lock screen. */
+/** The whole app. [onGo] puts the trip on the lock screen, and [onFollow] asks whether the app may alert the rider. */
 @Composable
 fun AppScreen(
     parts: Parts,
     screens: Screens = viewModel(),
     onGo: () -> Unit,
+    onFollow: () -> Unit,
 ) {
     val timetable by parts.timetables.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -101,7 +102,7 @@ fun AppScreen(
     LaunchedEffect(tries) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { refresh() } }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.ground).safeDrawingPadding()) {
         when (val ready = timetable) {
-            is Timetable.Ready -> Ready(parts, ready, screens, end, onGo)
+            is Timetable.Ready -> Ready(parts, ready, screens, end, onGo, onFollow)
             else -> TimetableScreen(ready, onAllow = parts.timetables::allow, onRetry = { tries++ })
         }
         SnackbarHost(snacks, Modifier.align(Alignment.BottomCenter)) { Snackbar(it, shape = RoundedCornerShape(16.dp)) }
@@ -115,6 +116,7 @@ private fun Ready(
     screens: Screens,
     onEnd: (Following) -> Unit,
     onGo: () -> Unit,
+    onFollow: () -> Unit,
 ) {
     val planner = remember(timetable) { timetable.planner.also { screens.use(it, parts.follower.current.value != null) } }
     val following by parts.follower.current.collectAsStateWithLifecycle()
@@ -134,10 +136,10 @@ private fun Ready(
                 Box((if (number == screens.number) Modifier else Modifier.untouchable()).padding(bottom = room)) {
                     when (screen) {
                         Screen.Nearby -> NearbyScreen(parts, planner, screens)
-                        is Screen.Line -> LineScreen(parts, planner, screens, screen, onGo)
+                        is Screen.Line -> LineScreen(parts, planner, screens, screen, onGo, onFollow)
                         is Screen.Search -> SearchScreen(parts, planner, screens, screen)
                         is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, onGo)
-                        Screen.Settings -> SettingsScreen(parts, timetable.opened, screens)
+                        Screen.Settings -> SettingsScreen(parts, timetable.opened, screens, onFollow)
                         is Screen.Key -> KeyScreen(parts, screens, screen)
                         Screen.OnTheWay -> OnTheWay(parts, lastOf(following), screens, onEnd)
                     }

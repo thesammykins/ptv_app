@@ -25,7 +25,7 @@ fn board(mut t: ptv.pack.Timetable, zone: time.TimeZone, b: Board) -> str needs 
         legs.push(.Walk(ptv.plan.Walk { from: .None, to: .None, depart: r.depart - walk, arrive: r.depart }))
     }
     legs.push(.Ride(r))
-    let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: alerts(t, zone, b.now) }
+    let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: alerts(t, zone, [], b.now) }
     news.heard.listen(mut t, zone, [ptv.lookup.route_of(t, r.trip).mode], { x => hear(x) })
     std.json.encode(Boarded { trip: trip(t, zone, news, news.about(t, zone, journey_of(legs))), to: place_row(t.net, to) })
 }

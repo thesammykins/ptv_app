@@ -1,0 +1,97 @@
+namespace ptvbridge
+
+/// One line, from the closest of its stops wherever the rider is.
+@derive(std.Json)
+struct LineAt {
+    id: str
+    lat: f64
+    lon: f64
+    now: i64
+}
+
+/// Lines that the rider follows. PTV can take one out of a new timetable, and then it says nothing about it.
+@derive(std.Json)
+struct Watch {
+    lines: Vec<str>
+    now: i64
+}
+
+@derive(std.Json)
+struct Troubles { troubles: Vec<Trouble> }
+
+/// A notice about trouble, and which of the lines it's about.
+@derive(std.Json)
+struct Trouble {
+    notice: NoticeRow
+    lines: Vec<str>
+}
+
+/// The days from `first` on when buses replace trains on lines that the rider follows.
+@derive(std.Json)
+struct Works {
+    lines: Vec<str>
+    first: i64
+}
+
+@derive(std.Json)
+struct Replaced { days: Vec<ReplacedRow> }
+
+@derive(std.Json)
+struct ReplacedRow {
+    line: str
+    day: i64
+    /// When the first bus leaves and the last gets in.
+    from: i64
+    until: i64
+    /// The stations at the ends of the part without trains, or none when nobody can say.
+    ends: Vec<str>
+}
+
+const EARTH: f64 = 30_000_000.0
+
+const NEXT_DAY: i64 = 86_400
+
+fn route(t: ptv.pack.Network, id: str) -> Option<u64> { t.routes.find_index({ r => r.id == id }) }
+
+fn line(mut t: ptv.pack.Timetable, zone: time.TimeZone, l: LineAt) -> str needs { Phone } {
+    let .Some(r) = route(t.net, l.id) else { return refused("that line isn't in this timetable") }
+    let only = ptv.lookup.line_routes(t, r)
+    let notices = alerts(t, zone, [t.net.routes[r].mode], l.now)
+    // A line that has finished for the day shows when it starts again.
+    for ahead in [AHEAD, NEXT_DAY] {
+        let found = ptv.nearby.lines(mut t, zone, ptv.pack.Point { lat: l.lat, lon: l.lon }, EARTH, only, l.now, ahead, MOST, notices, { f => hear(f) })
+        // The trains, or the buses that stand in for all of them.
+        found.sort_by_key { x => ptv.lookup.is_replacement(t.net.routes[x.route]) }
+        if !found.is_empty() { return std.json.encode(nearby_line(t, found[0], notices)) }
+    }
+    std.json.encode(NearbyLine { line: line_row(t.net, t.net.routes[r]), ways: [], notices: [notice_row(n) for n in notices if n.from <= l.now + AHEAD && n.is_about(t.net.routes[r])] })
+}
+
+fn watch(t: ptv.pack.Timetable, zone: time.TimeZone, w: Watch) -> str needs { Phone } {
+    let lines: Vec<(str, Vec<u64>)> = []
+    let modes: Vec<u64> = []
+    for id in w.lines {
+        let .Some(r) = route(t.net, id) else { continue }
+        lines.push((id.clone(), ptv.lookup.line_routes(t, r)))
+        modes.push(t.net.routes[r].mode)
+    }
+    if lines.is_empty() { return std.json.encode(Troubles { troubles: [] }) }
+    let troubles: Vec<Trouble> = []
+    for n in alerts(t, zone, modes, w.now) {
+        if !spoils_any(n) || !n.applies(zone, w.now, w.now + 1) { continue }
+        let about = [l.0.clone() for l in lines if l.1.any({ r => n.is_about(t.net.routes[r]) })]
+        if !about.is_empty() { troubles.push(Trouble { notice: notice_row(n), lines: about }) }
+    }
+    std.json.encode(Troubles { troubles })
+}
+
+fn works(t: ptv.pack.Timetable, zone: time.TimeZone, w: Works) -> str {
+    let days: Vec<ReplacedRow> = []
+    for id in w.lines {
+        let .Some(r) = route(t.net, id) else { continue }
+        for d in ptv.nearby.works(t, zone, r, ptv.clock.Day { n: w.first }) {
+            days.push(ReplacedRow { line: id.clone(), day: d.day.n, from: d.from, until: d.until, ends: if d.ends is .Some(e) { [stop_name(t.net, e.0), stop_name(t.net, e.1)] } else { [] } })
+        }
+    }
+    std.json.encode(Replaced { days })
+}

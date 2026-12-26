@@ -16,6 +16,9 @@ internal data class Question(
     val follow: Follow? = null,
     val track: Rides? = null,
     val seen: Rides? = null,
+    val line: LineAt? = null,
+    val watch: Watch? = null,
+    val works: Works? = null,
 )
 
 /** One step of making a timetable. Exactly one field is set. */
@@ -112,6 +115,10 @@ data class Line(
     val kind: Kind,
     /** Whether it's the bus that stands in for the trains of this name. */
     val replaces: Boolean = false,
+    /** The [id] of the line that it is, or that it stands in for. It stays the same from one timetable to the next. */
+    val trains: String,
+    /** Whether its notices come with the live times. The others need the second key. */
+    val live: Boolean,
     /** `0xRRGGBB`, when PTV gives it one. */
     val colour: Int? = null,
 )
@@ -157,6 +164,8 @@ enum class Gone {
 /** One of PTV's notices. */
 @Serializable
 data class Notice(
+    /** Stays the same while PTV changes the rest. */
+    val id: String,
     /** What is wrong, in a few words. [text] can start with the same ones. */
     val title: String,
     val text: String,
@@ -193,6 +202,58 @@ data class NearbyLine(
     val line: Line,
     val ways: List<Way>,
     val notices: List<Notice>,
+)
+
+/** The line with this ID, from the closest of its stops wherever the rider is. */
+@Serializable
+internal data class LineAt(
+    val id: String,
+    val lat: Double,
+    val lon: Double,
+    val now: Long,
+)
+
+/** The IDs of lines to look for trouble on. */
+@Serializable
+internal data class Watch(
+    val lines: List<String>,
+    val now: Long,
+)
+
+@Serializable
+internal data class Troubles(
+    val troubles: List<Trouble>,
+)
+
+/** A notice about trouble now, and which of the lines it's about. */
+@Serializable
+data class Trouble(
+    val notice: Notice,
+    val lines: List<String>,
+)
+
+/** The IDs of lines whose trains buses may replace, from the day [first] on. */
+@Serializable
+internal data class Works(
+    val lines: List<String>,
+    val first: Long,
+)
+
+@Serializable
+internal data class AllReplaced(
+    val days: List<Replaced>,
+)
+
+/** A [day] when buses replace trains on part of a [line], counted from 1 January 1970. */
+@Serializable
+data class Replaced(
+    val line: String,
+    val day: Long,
+    /** When the first bus leaves and the last gets in. */
+    val from: Long,
+    val until: Long,
+    /** The stations at the ends of that part, or none when nobody can say. */
+    val ends: List<String>,
 )
 
 /** One direction of a line, from the closest stop. */

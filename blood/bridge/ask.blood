@@ -11,6 +11,9 @@ struct Question {
     follow: Option<Follow> = .None
     track: Option<Rides> = .None
     seen: Option<Rides> = .None
+    line: Option<LineAt> = .None
+    watch: Option<Watch> = .None
+    works: Option<Works> = .None
 }
 
 /// Days are counted from 1 January 1970, as `LocalDate.ofEpochDay` does.
@@ -39,6 +42,9 @@ fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str 
     if q.follow is .Some(f) { return follow(mut t, zone, f) }
     if q.track is .Some(r) { return track(t, zone, r) }
     if q.seen is .Some(r) { return seen(mut t, zone, r) }
+    if q.line is .Some(l) { return line(mut t, zone, l) }
+    if q.watch is .Some(w) { return watch(t, zone, w) }
+    if q.works is .Some(w) { return works(t, zone, w) }
     refused("there was no question")
 }
 

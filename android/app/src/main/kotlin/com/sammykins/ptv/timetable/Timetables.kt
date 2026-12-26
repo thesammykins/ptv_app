@@ -180,6 +180,22 @@ class Timetables(
             null
         }
 
+    /** Asks a question with nothing on the screen, or gives null when there's no timetable for today. */
+    suspend fun <T> glance(question: suspend Planner.() -> T): T? {
+        (shown.value as? Timetable.Ready)?.let { return ask(it.planner, question) }
+        return withContext(Dispatchers.IO) {
+            try {
+                turn.withLock { unpack() }
+                open(pack).use { if (it.opened().lastDay < today().toEpochDay()) null else it.question() }
+            } catch (_: PlannerException) {
+                null
+            } catch (_: IOException) {
+                // There's no room on the phone for the timetable.
+                null
+            }
+        }
+    }
+
     /** Whether the timetable ends within two weeks, which is no time to wait for a charger. */
     suspend fun endsSoon(): Boolean = withContext(Dispatchers.IO) { newest().lastDay <= today().toEpochDay() + SOON }
 

@@ -9,6 +9,10 @@ struct LineRow {
     kind: str
     /// Whether it stands in for the trains of this name.
     replaces: bool
+    /// The line that it is, or that it stands in for.
+    trains: str
+    /// Whether the live feeds have its notices. The Timetable API has the others.
+    live: bool
     /// `0xRRGGBB`
     colour: Option<u32>
 }
@@ -18,12 +22,14 @@ fn line_row(t: ptv.pack.Network, r: ptv.pack.Route) -> LineRow {
     // PTV gives every replacement bus the same colour. Riders look for their line's.
     let trains = if replaces { ptv.lookup.trains_of(t, r) } else { [] }
     let colour = if trains.is_empty() { r.colour } else { t.routes[trains[0]].colour }
-    LineRow { id: r.id.clone(), name: ptv.lookup.line_name(r), kind: if replaces { "bus" } else { ptv.lookup.vehicle_kind(r.mode) }, replaces, colour }
+    LineRow { id: r.id.clone(), name: ptv.lookup.line_name(r), kind: if replaces { "bus" } else { ptv.lookup.vehicle_kind(r.mode) }, replaces, trains: if trains.is_empty() { r.id.clone() } else { t.routes[trains[0]].id.clone() }, live: r.mode == 2 || r.mode == 3, colour }
 }
 
 /// One of PTV's notices.
 @derive(std.Json)
 struct NoticeRow {
+    /// Stays the same while PTV changes the rest.
+    id: str
     /// What is wrong, in a few words. `text` can start with the same ones.
     title: str
     text: str
@@ -33,17 +39,22 @@ struct NoticeRow {
     extra: Option<u64>
 }
 
-fn notice_row(n: ptv.trips.Notified) -> NoticeRow { NoticeRow { title: n.title.clone(), text: n.text.clone(), trouble: is_trouble(n) && n.service is .None, extra: n.extra } }
+fn notice_row(n: ptv.trips.Notified) -> NoticeRow { NoticeRow { id: if n.entity.is_empty() { "${n.id}" } else { n.entity.clone() }, title: n.title.clone(), text: n.text.clone(), trouble: spoils_any(n), extra: n.extra } }
+
+/// One service or a lift is trouble for some riders, and not for the whole line.
+fn spoils_any(n: ptv.trips.Notified) -> bool { is_trouble(n) && n.service is .None && !n.is_step_free() }
 
 /// The Timetable API also tells riders about holiday timetables and longer trains.
 fn is_trouble(n: ptv.trips.Notified) -> bool { !n.planned && n.service_change && !ROUTINE.any({ k => std.text.eq_fold(k, n.kind) }) }
 
 const ROUTINE: [str; 2] = ["Service Information", "Timetable/Route Changes"]
 
-/// What PTV says about lines now. Only Metro's trains and Melbourne's trams have notices in the live feeds. The ones about
-/// buses and V/Line come from the Timetable API, which needs a second key.
-fn alerts(t: ptv.pack.Timetable, zone: time.TimeZone, now: i64) -> Vec<ptv.trips.Notified> needs { Phone } {
-    let out = ptv.trips.alerts(t, [2, 3], now, { f => hear(f) })
+/// What PTV says now about lines in these modes, or in all of them when there are none. Only Metro's trains and Melbourne's
+/// trams have notices in the live feeds. The ones about buses and V/Line come from the Timetable API, which needs a second key.
+fn alerts(t: ptv.pack.Timetable, zone: time.TimeZone, modes: [u64], now: i64) -> Vec<ptv.trips.Notified> needs { Phone } {
+    let live = [m for m in [2u64, 3] if ptv.lookup.wanted(modes, m)]
+    let out = ptv.trips.alerts(t, live, now, { f => hear(f) })
+    if !modes.is_empty() && modes.all({ m => m == 2 || m == 3 }) { return out }
     let .Some(said) = fetched("${ptv.api.SITE}/v3/disruptions?route_types=2&route_types=3") else { return out }
     let more = ptv.api.read<ptv.api.Disruptions>(said) catch { std.json.Bad { .. } => return out }
     let read: Vec<i64> = []

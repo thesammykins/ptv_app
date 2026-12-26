@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import com.sammykins.ptv.alerts.FollowedLine
+import com.sammykins.ptv.alerts.Said
 import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.planner.NearbyLine
 import com.sammykins.ptv.planner.Place
@@ -14,9 +16,14 @@ import com.sammykins.ptv.planner.Planner
 sealed interface Screen {
     data object Nearby : Screen
 
+    /** A line that the first screen showed as [near], or that the rider follows. An alert about it can have [said] why to look. */
     data class Line(
-        val line: NearbyLine,
+        val near: NearbyLine?,
         val way: Int,
+        val followed: FollowedLine? = null,
+        val said: Said? = null,
+        /** Whether [near] is about where they followed it, because they're a long way from it now. */
+        val away: Boolean = false,
     ) : Screen
 
     /** Finds where to go, or where [trips] should start. */
@@ -114,6 +121,18 @@ class Screens : ViewModel() {
 
     private var planner: Planner? = null
 
+    /** A line to show once there's a timetable. */
+    private var asked: Screen.Line? = null
+
+    /** Shows a line that the rider follows, on top of whatever is open. */
+    fun openLine(
+        followed: FollowedLine,
+        said: Said? = null,
+    ) {
+        val line = Screen.Line(null, ways[followed.line.id] ?: 0, followed, said)
+        if (planner == null) asked = line else if (top is Screen.Line) replace(line) else open(line)
+    }
+
     /** Whether a trip is open to look at, or a stop to get off at is chosen. Its button then takes the place of the bar for the trip under way. */
     var choosing by mutableStateOf(false)
 
@@ -131,5 +150,7 @@ class Screens : ViewModel() {
         open(Screen.Nearby)
         nearby = null
         if (underWay) openWay()
+        asked?.let(::open)
+        asked = null
     }
 }

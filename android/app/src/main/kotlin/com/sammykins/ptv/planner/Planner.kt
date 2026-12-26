@@ -71,6 +71,25 @@ class Planner(
 
     suspend fun near(near: Near): List<NearbyLine> = ask<Nearby>(Question(near = near)).lines
 
+    /** A line that the rider follows, however far away it is. It has no ways when nothing leaves in the next day. */
+    suspend fun line(
+        id: String,
+        spot: Here,
+        now: Long,
+    ): NearbyLine = ask(Question(line = LineAt(id, spot.lat, spot.lon, now)))
+
+    /** What is wrong now on the lines with these IDs. */
+    suspend fun watch(
+        lines: List<String>,
+        now: Long,
+    ): List<Trouble> = ask<Troubles>(Question(watch = Watch(lines, now))).troubles
+
+    /** The days from [first] on when buses replace trains on each of these lines, in order. */
+    suspend fun works(
+        lines: List<String>,
+        first: Long,
+    ): List<Replaced> = ask<AllReplaced>(Question(works = Works(lines, first))).days
+
     /** Where a service calls from here on. */
     suspend fun calls(ride: RideKey): List<Call> = ask<Calls>(Question(calls = ride)).calls
 

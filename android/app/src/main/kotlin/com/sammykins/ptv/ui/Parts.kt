@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.planner.Line
 
@@ -61,16 +62,25 @@ fun LineChip(
     }
 }
 
-/** A line and where it's going, which goes below when the text is large or a word of it wouldn't fit beside the line. */
+/** A line and where it's going. */
 @Composable
 fun LineAndSign(
     line: Line,
     toward: String,
     modifier: Modifier = Modifier,
     small: Boolean = false,
+) = LineAnd(line, modifier, small) { Text(toward, style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+
+/** A line and its [sign], which goes below when the text is large or a word of it wouldn't fit beside the line. */
+@Composable
+fun LineAnd(
+    line: Line,
+    modifier: Modifier = Modifier,
+    small: Boolean = false,
+    sign: @Composable () -> Unit,
 ) = Layout({
     LineChip(line, small = small)
-    Text(toward, style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    sign()
 }, modifier) { (chip, sign), room ->
     val loose = room.copy(minWidth = 0, minHeight = 0)
     val first = chip.measure(loose)
@@ -78,14 +88,14 @@ fun LineAndSign(
     if (fontScale <= LARGE && x + sign.minIntrinsicWidth(room.maxHeight) <= room.maxWidth) {
         val second = sign.measure(loose.copy(maxWidth = room.maxWidth - x))
         val height = maxOf(first.height, second.height)
-        layout(x + second.width, height) {
+        layout(room.constrainWidth(x + second.width), height) {
             first.placeRelative(0, (height - first.height) / 2)
             second.placeRelative(x, (height - second.height) / 2)
         }
     } else {
         val second = sign.measure(loose)
         val y = first.height + 4.dp.roundToPx()
-        layout(maxOf(first.width, second.width), y + second.height) {
+        layout(room.constrainWidth(maxOf(first.width, second.width)), y + second.height) {
             first.placeRelative(0, 0)
             second.placeRelative(0, y)
         }

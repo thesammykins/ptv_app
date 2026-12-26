@@ -29,6 +29,19 @@ class Clock(
         return if (hours24) time(at) else "${time(at)} $half"
     }
 
+    /** Such as `7 to 9 am` or `11:30 am to 1 pm`, from half hours after midnight. */
+    fun between(
+        from: Int,
+        to: Int,
+    ): String {
+        val time = { half: Int ->
+            val (hour, minute) = half / 2 % 24 to if (half % 2 == 1) ":30" else ""
+            if (hours24) "$hour${minute.ifEmpty { ":00" }}" else "${(hour + 11) % 12 + 1}$minute"
+        }
+        val side = { half: Int -> if (hours24) "" else if (half / 2 % 24 < 12) " am" else " pm" }
+        return "${time(from)}${side(from).takeIf { it != side(to) }.orEmpty()} to ${time(to)}${side(to)}"
+    }
+
     /** Such as `5:45`, or `5:45 am` when that isn't today. */
     fun on(
         at: Long,
@@ -54,6 +67,9 @@ private val DAY_AND_MONTH = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH
 
 /** Such as `28 March`. */
 fun dayAndMonth(day: LocalDate): String = DAY_AND_MONTH.format(day)
+
+/** Such as `Sunday 10 January`. */
+fun fullDay(day: LocalDate): String = "${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${dayAndMonth(day)}"
 
 /** The day of a service that leaves [at], as riders think of it. */
 fun tonight(at: Long): String = if (Instant.ofEpochSecond(at).atZone(Melbourne).hour in 4..16) "today" else "tonight"

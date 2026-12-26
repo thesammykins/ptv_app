@@ -10,7 +10,7 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 - `blood/android` is the Android half of the bridge. `jni.c` supplies the four calls through JNI, and `android.blood` exports what Android looks for.
 - `blood/pack` makes the timetable that comes inside an app, through `tools/timetable.sh`. It takes the same `core` commit as the bridge.
 - `android/` is the Gradle project. `app/.../planner` is the Kotlin side. `Planner` answers questions, and `Maker` makes timetables.
-- The rest of `android/app/` has one folder per feature: `timetable` (the one inside the app, the daily jobs that make a newer one, and the connections they may use), `live` (keys and feeds), `nearby`, `search`, `saved`, `settings`, `trips`, `map` (streets, and drawing them) and `way` (the trip under way, its map, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
+- The rest of `android/app/` has one folder per feature: `timetable` (the one inside the app, the daily jobs that make a newer one, and the connections they may use), `live` (keys and feeds), `nearby`, `search`, `saved`, `settings`, `trips`, `alerts` (the lines that the rider follows, and the jobs that look after them), `map` (streets, and drawing them) and `way` (the trip under way, its map, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
 
 ## How it behaves
 
@@ -36,6 +36,10 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 - Replacement buses that PTV planned are in the timetable, with times and stops. Ones that start suddenly are only in a notice, with no times, so nothing may show a time for them or for what comes after (`Bused`).
 - Notices come from the service alerts of trains and trams. Buses and V/Line have none without the second key.
 - `WayService` holds a wake lock while a trip is under way, because a sleeping phone would never hear that the trip has changed. It asks for live times every 30 seconds with the screen on and every 60 with it off. The notice buzzes once for each change of trip, and once when 2 minutes are left of a ride (`Following.ending`), and is silent for new times. The stop before is too late to buzz on a tram, where stops are often a minute apart. PTV's guess for a bus can jump, so when a stop turns out to be 4 minutes away or more after the buzz, it buzzes again.
+- A followed line is kept by its route ID, which stays the same from one timetable to the next, with where the rider was when they followed it. When every stop of the line is more than 2 km away, its screen shows that spot instead of theirs, and a trip from it starts with no walk (`Screen.Line.away`).
+- `WatchJob` is two jobs, each of which runs once and sets the next. One asks PTV about trouble every 15 minutes while the rider travels, and at no other time. The other looks in the timetable at 6 pm for replacement buses that touch the next day's travel times, and needs no internet. Android runs a job late when it likes, so an alert can come later than that. Neither job is set while Android blocks the app's notices.
+- Trouble buzzes, delays included, and planned works arrive in silence, so they have a channel each. An alert comes once for each notice, and never for one that was on the screen when the rider followed the line (`Follows.hear`). Notices about one service, a lift or a car park never alert.
+- `Line.trains` is the train line that a replacement bus stands in for, and following the bus follows that line. `Line.live` says whether its notices come from the live feeds or need the second key.
 - Android never lets an app change whether a notification channel buzzes. To change that, make a channel with a new name and delete the old one, as `WayService` does.
 - Start `WayService` with `startService`. `startForegroundService` crashes the app when the trip ends before Android starts the service.
 
@@ -44,7 +48,7 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 - Colours come from the phone's wallpaper through Material's roles, light or dark as the phone is. Name a role, or one of `ground`, `item` and `field` in `Theme.kt`, and never write a colour. The exceptions are a line's own colour, which is PTV's, the amber for warnings, which has at least 5 to 1 contrast on every surface it's used on, and the parks, water and rider on the map, which people know by their colours.
 - Trains, trams and buses are each a group. `Corners` rounds a group at its ends, and `springy` rounds a piece while it's held. Springs come from `MaterialTheme.motionScheme`. Read them only while drawing, or in a layer, so that nothing is laid out again on each frame.
 - The map needs a screen at least 640 dp high without large text. On any other, the stops have the room.
-- Text can be twice its usual size. Past `LARGE`, things that sit side by side go one above the other, and a column of times is `timeWidth()` wide.
+- Text can be twice its usual size. Past `LARGE`, things that sit side by side go one above the other (`LineAnd`), and a column of times is `timeWidth()` wide.
 - A screen on its way out ignores taps (`untouchable`). Without that, three quick taps open two screens.
 
 ## The bridge

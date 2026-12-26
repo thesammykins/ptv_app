@@ -9,36 +9,60 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.viewModels
+import com.sammykins.ptv.alerts.Said
+import com.sammykins.ptv.alerts.WatchJob
 import com.sammykins.ptv.ui.Theme
 import com.sammykins.ptv.way.WayService
 
 class MainActivity : ComponentActivity() {
-    private val askToNotify = registerForActivityResult(RequestPermission()) {}
+    private val askToNotify = registerForActivityResult(RequestPermission()) { watch(changed = true) }
     private val screens: Screens by viewModels()
+    private val parts by lazy { (application as PtvApp).parts }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val parts = (application as PtvApp).parts
-        if (savedInstanceState == null && intent.action == WAYS) screens.otherWays = true
-        setContent { Theme { AppScreen(parts, screens, ::showOnLockScreen) } }
+        // Android opens the app from its list of recent ones with the intent that it had before.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            if (intent.action == WAYS) screens.otherWays = true
+            if (intent.action == LINE) openLine(intent)
+        }
+        watch(changed = false)
+        setContent { Theme { AppScreen(parts, screens, ::showOnLockScreen, ::mayNotify) } }
     }
 
-    /** The rider tapped the trip on the lock screen. A new activity shows it by itself. */
+    /** The rider tapped an alert, or the trip on the lock screen. A new activity shows the trip by itself. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action != WAY && intent.action != WAYS || (application as PtvApp).parts.follower.current.value == null) return
+        if (intent.action == LINE) openLine(intent)
+        if (intent.action != WAY && intent.action != WAYS || parts.follower.current.value == null) return
         screens.otherWays = intent.action == WAYS
         screens.openWay()
     }
 
-    private fun showOnLockScreen() {
+    private fun openLine(intent: Intent) {
+        val followed = parts.follows.lines.find { it.line.id == intent.getStringExtra(LINE_ID) } ?: return
+        screens.openLine(followed, intent.getStringArrayExtra(SAID)?.let { (title, text) -> Said(title, text) })
+    }
+
+    private fun watch(changed: Boolean) = WatchJob.schedule(this, parts.follows, parts.now(), changed)
+
+    private fun mayNotify() {
         // Someone who said no once is asked no more.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !shouldShowRequestPermissionRationale(POST_NOTIFICATIONS)) askToNotify.launch(POST_NOTIFICATIONS)
+    }
+
+    private fun showOnLockScreen() {
+        mayNotify()
         startService(Intent(this, WayService::class.java))
     }
 
     companion object {
+        /** Shows a line that the rider follows, and what an alert [SAID] about it. */
+        const val LINE = "com.sammykins.ptv.LINE"
+        const val LINE_ID = "line"
+        const val SAID = "said"
+
         const val WAY = "com.sammykins.ptv.WAY"
 
         /** Shows the other ways to go as well. */
