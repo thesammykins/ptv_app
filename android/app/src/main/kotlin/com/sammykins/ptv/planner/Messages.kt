@@ -322,6 +322,7 @@ data class Plan(
     val leave: Long? = null,
     val arrive: Long? = null,
     val now: Long,
+    val shared: Boolean = false,
 )
 
 @Serializable
@@ -457,6 +458,7 @@ internal data class Follow(
     val there: Here?,
     val now: Long,
     val others: List<List<FollowLeg>>,
+    val shared: Boolean,
 )
 
 @Serializable

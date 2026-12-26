@@ -48,6 +48,8 @@ import com.sammykins.ptv.live.KeyScreen
 import com.sammykins.ptv.nearby.LineScreen
 import com.sammykins.ptv.nearby.NearbyScreen
 import com.sammykins.ptv.search.SearchScreen
+import com.sammykins.ptv.server.JoinSheet
+import com.sammykins.ptv.server.ServerScreen
 import com.sammykins.ptv.settings.SettingsScreen
 import com.sammykins.ptv.timetable.Timetable
 import com.sammykins.ptv.timetable.TimetableScreen
@@ -105,6 +107,14 @@ fun AppScreen(
             is Timetable.Ready -> Ready(parts, ready, screens, end, onGo, onFollow)
             else -> TimetableScreen(ready, onAllow = parts.timetables::allow, onRetry = { tries++ })
         }
+        screens.invitation?.let { invitation ->
+            JoinSheet(parts.server, invitation) { joined ->
+                screens.invitation = null
+                if (joined && screens.top == Screen.Server) screens.back()
+                // The server may have the timetable that this phone is missing.
+                if (joined) tries++
+            }
+        }
         SnackbarHost(snacks, Modifier.align(Alignment.BottomCenter)) { Snackbar(it, shape = RoundedCornerShape(16.dp)) }
     }
 }
@@ -140,6 +150,7 @@ private fun Ready(
                         is Screen.Search -> SearchScreen(parts, planner, screens, screen)
                         is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, onGo)
                         Screen.Settings -> SettingsScreen(parts, timetable.opened, screens, onFollow)
+                        Screen.Server -> ServerScreen(parts, screens)
                         is Screen.Key -> KeyScreen(parts, screens, screen)
                         Screen.OnTheWay -> OnTheWay(parts, lastOf(following), screens, onEnd)
                     }

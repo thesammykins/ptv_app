@@ -16,6 +16,7 @@ import com.sammykins.ptv.saved.Saved
 import com.sammykins.ptv.search.Addresses
 import com.sammykins.ptv.search.PhoneAddresses
 import com.sammykins.ptv.search.Recents
+import com.sammykins.ptv.server.Server
 import com.sammykins.ptv.timetable.PhoneInternet
 import com.sammykins.ptv.timetable.Published
 import com.sammykins.ptv.timetable.Timetables
@@ -41,6 +42,7 @@ class Parts(
     val key: LiveKey,
     /** For notices about buses and V/Line. */
     val timetableKey: LiveKey,
+    val server: Server,
     val feeds: LiveFeeds,
     val timetables: Timetables,
     val whereabouts: Whereabouts,
@@ -57,13 +59,14 @@ class Parts(
         fun of(app: Application): Parts {
             val key = SealedLiveKey(app, "key")
             val timetableKey = SealedLiveKey(app, "timetable")
-            val feeds = LiveFeeds(key.current::value, { timetableKey.current.value?.let(TimetableKey::of) }, SystemClock::elapsedRealtime)
+            val server = Server(SealedLiveKey(app, "server"), SystemClock::elapsedRealtime)
+            val feeds = LiveFeeds(server, key.current::value, { timetableKey.current.value?.let(TimetableKey::of) }, SystemClock::elapsedRealtime)
             val now = { System.currentTimeMillis() / 1000 }
             val folder = File(app.filesDir, "timetable")
             val timetables =
-                Timetables(folder, Published(folder, Published.PTV), app.assets::open, { LocalDate.now(Melbourne) }, PhoneInternet(app)) { Planner(it, feeds::latest) }
+                Timetables(folder, Published(folder, Published.PTV), server, app.assets::open, { LocalDate.now(Melbourne) }, PhoneInternet(app)) { Planner(it, feeds::latest) { server.joined.value != null } }
             val follows = Follows(app) { WatchJob.schedule(app, it, now(), changed = true) }
-            return Parts(key, timetableKey, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), follows, PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
+            return Parts(key, timetableKey, server, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), follows, PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
         }
     }
 }

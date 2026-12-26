@@ -23,11 +23,12 @@ class PlannerException(
  * time. It skips a question that nobody is waiting for any more.
  *
  * [hear] gives the latest from a live feed at this address, or null. It's called on the planner's thread, so the
- * answer waits for it.
+ * answer waits for it. [shared] says whether someone else asks for the feeds, and sends only the bus lines they're asked for.
  */
 class Planner(
     pack: File,
     private val hear: (String) -> ByteArray?,
+    private val shared: () -> Boolean,
 ) : AutoCloseable {
     private class Asked(
         val question: ByteArray,
@@ -100,7 +101,7 @@ class Planner(
         now: Long,
     ): Boarded = ask(Question(board = Board(ride, here, now)))
 
-    suspend fun plan(plan: Plan): Trips = ask(Question(plan = plan))
+    suspend fun plan(plan: Plan): Trips = ask(Question(plan = plan.copy(shared = shared())))
 
     /** How the trip that the rider is on to [to] is running, and [others] that they could change to. */
     suspend fun follow(
@@ -108,7 +109,7 @@ class Planner(
         to: Place,
         now: Long,
         others: List<Trip>,
-    ): Followed = ask(Question(follow = Follow(trip.sent(), to.id, to.spot, now, others.map { it.sent() })))
+    ): Followed = ask(Question(follow = Follow(trip.sent(), to.id, to.spot, now, others.map { it.sent() }, shared())))
 
     /** Where rides go on a map. */
     suspend fun track(rides: List<RideKey>): Track = ask(Question(track = Rides(rides)))

@@ -48,10 +48,10 @@ fn seen(mut t: ptv.pack.Timetable, zone: time.TimeZone, asked: Rides) -> str nee
         let .Some(r) = k.ride(t, zone) else { return refused("that service isn't in this timetable") }
         let mode = ptv.lookup.route_of(t, r.trip).mode
         let .Some(places) = ptv.realtime.feed_for(mode, .VehiclePositions) else { continue }
-        let .Some(now) = hear(places) else { continue }
+        let .Some(now) = hear(places, bus_lines_on(t, [.Ride(r)])) else { continue }
         let found = last_seen(now.vehicles, t, r)
         // Some feeds rename the trips in the timetable, and only the times say which is which.
-        if found is .None && ptv.realtime.feed_for(mode, .TripUpdates) is .Some(times) && hear(times) is .Some(running) {
+        if found is .None && ptv.realtime.feed_for(mode, .TripUpdates) is .Some(times) && hear(times, bus_lines_on(t, [.Ride(r)])) is .Some(running) {
             running.vehicles = now.vehicles.clone()
             let _ = running.join(mut t, zone, places.network)
             found = last_seen(running.vehicles, t, r)

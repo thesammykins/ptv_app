@@ -12,6 +12,7 @@ import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.planner.NearbyLine
 import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
+import com.sammykins.ptv.server.Invitation
 
 sealed interface Screen {
     data object Nearby : Screen
@@ -39,6 +40,9 @@ sealed interface Screen {
     ) : Screen
 
     data object Settings : Screen
+
+    /** Joins a server, or shows the one that this phone has joined. */
+    data object Server : Screen
 
     /** Takes one of the rider's own keys. */
     data class Key(
@@ -98,6 +102,9 @@ class Screens : ViewModel() {
     fun openWay() {
         if (top != Screen.OnTheWay) open(Screen.OnTheWay)
     }
+
+    /** To a server that the rider may want to join. */
+    var invitation by mutableStateOf<Invitation?>(null)
 
     /** Whether the rider is looking at the other ways to go on their trip. */
     var otherWays by mutableStateOf(false)

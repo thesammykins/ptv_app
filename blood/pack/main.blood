@@ -10,6 +10,8 @@ struct Origin {
     /// Counted from 1 January 1970.
     last_day: i64
     places: u64
+    /// Which packs the bridge can read.
+    format: u8
 }
 
 /// Makes the timetable that comes inside an app, in the format that the bridge beside it reads.
@@ -24,7 +26,7 @@ pub fn main() -> u8 {
             let made_at = std.num.parse_i64(args[3])?
             let t = ptv.pack.build(file, [ptv.feed.Span { from: 0, to: bytes }], ptv.pack.Feed { bytes, built_at: made_at })?.timetable
             std.sys.Fs.write_atomic("${args[1]}/victoria.pack", t.encode())?
-            let about = Origin { etag: args[2].clone(), made_at, last_day: t.net.first_day + t.net.days.to_i64() - 1, places: t.net.places.len() }
+            let about = Origin { etag: args[2].clone(), made_at, last_day: t.net.first_day + t.net.days.to_i64() - 1, places: t.net.places.len(), format: ptv.pack.FORMAT }
             std.sys.Fs.write_atomic("${args[1]}/about.json", std.json.encode(about))?
             0
         } catch {

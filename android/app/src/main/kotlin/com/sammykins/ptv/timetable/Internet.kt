@@ -4,10 +4,16 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLConnection
 
@@ -19,6 +25,35 @@ interface Link {
     /** Goes over this connection or not at all, even once the phone has moved to another. */
     fun open(url: URL): URLConnection
 }
+
+private const val TIMEOUT = 15_000
+
+/** Asks this [address] a [question], and hangs up when nobody waits for the [answer] any more. */
+suspend fun <T> Link.ask(
+    address: String,
+    question: HttpURLConnection.() -> Unit,
+    answer: suspend CoroutineScope.(HttpURLConnection) -> T,
+): T =
+    coroutineScope {
+        val connection = open(URL(address)) as HttpURLConnection
+        // One that has gone quiet holds its thread until it times out, unless something else hangs up.
+        val watch =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        try {
+            connection.connectTimeout = TIMEOUT
+            connection.readTimeout = TIMEOUT
+            connection.question()
+            answer(connection)
+        } finally {
+            watch.cancel()
+        }
+    }
 
 interface Internet {
     /** The connection that apps have now, or null when there's none, and then each one that takes its place. */

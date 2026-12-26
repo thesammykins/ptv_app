@@ -43,6 +43,7 @@ import com.sammykins.ptv.alerts.Bell
 import com.sammykins.ptv.alerts.TravelSheet
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Opened
+import com.sammykins.ptv.server.Standing
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.LARGE
 import com.sammykins.ptv.ui.LineChip
@@ -69,6 +70,8 @@ fun SettingsScreen(
 ) {
     val key by parts.key.current.collectAsStateWithLifecycle()
     val timetableKey by parts.timetableKey.current.collectAsStateWithLifecycle()
+    val server by parts.server.joined.collectAsStateWithLifecycle()
+    val answers = server?.takeIf { it.standing == Standing.Answers }
     var allowed by remember { mutableStateOf(parts.whereabouts.allowed) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
@@ -79,6 +82,7 @@ fun SettingsScreen(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             allowed = parts.whereabouts.allowed
             mayAlert = notices.areNotificationsEnabled()
+            parts.server.check()
         }
     }
     // A line stays here after a tap on its bell, for whoever didn't mean it.
@@ -87,8 +91,16 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize()) {
         TopBar(screens::back) { Title("Settings") }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-            Setting("Live times", if (key == null) "Add key" else "On", 0, 2) { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
-            Setting("Bus and V/Line notices", if (timetableKey == null) "Add key" else "On", 1, 2) { screens.open(Screen.Key(Screen.Key.For.Notices)) }
+            val host =
+                when (server?.standing) {
+                    null -> "None"
+                    Standing.Answers -> server?.host.orEmpty()
+                    Standing.Silent -> "Can’t reach it"
+                    Standing.Removed -> "Removed"
+                }
+            Setting("Server", host, 0, 3) { screens.open(Screen.Server) }
+            Setting("Live times", if (key != null || answers?.live == true) "On" else "Add key", 1, 3) { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
+            Setting("Bus and V/Line notices", if (timetableKey != null || answers?.notices == true) "On" else "Add key", 2, 3) { screens.open(Screen.Key(Screen.Key.For.Notices)) }
             if (followed.isNotEmpty()) {
                 val travel = parts.follows.travel
                 val before = if (mayAlert) 1 else 2
@@ -138,7 +150,7 @@ private fun Followed(
 
 /** The setting at [i] of a group of [count]. */
 @Composable
-private fun Setting(
+fun Setting(
     name: String,
     value: String,
     i: Int,

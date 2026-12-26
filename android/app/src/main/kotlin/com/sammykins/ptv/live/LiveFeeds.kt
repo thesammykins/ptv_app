@@ -1,5 +1,6 @@
 package com.sammykins.ptv.live
 
+import com.sammykins.ptv.server.Server
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -22,10 +23,12 @@ data class TimetableKey(
 }
 
 /**
- * Transport Victoria's live feeds and PTV's Timetable API, asked with the rider's own keys. Each feed changes every 30
- * seconds and allows about 24 questions a minute. [clock] counts milliseconds.
+ * Transport Victoria's live feeds and PTV's Timetable API. The rider's [server] asks for them if there is one, and
+ * otherwise the phone asks with the rider's own keys. Each feed changes every 30 seconds and allows about 24 questions a
+ * minute. [clock] counts milliseconds.
  */
 class LiveFeeds(
+    private val server: Server,
     private val key: () -> String?,
     private val timetableKey: () -> TimetableKey?,
     private val clock: () -> Long,
@@ -34,28 +37,51 @@ class LiveFeeds(
 ) {
     private class Heard(
         val feed: ByteArray?,
-        val at: Long,
+        val until: Long,
     )
 
     private val heard = ConcurrentHashMap<String, Heard>()
 
-    /** The latest from this address, or null when it can't be had or the rider has no key for it. Waits for the internet. */
+    /**
+     * The latest from this address, or null when it can't be had or the rider has no key for it. An address can end with
+     * `?lines=` and the bus lines to hear about, but only a server can leave the others out. Waits for the internet.
+     */
     fun latest(url: String): ByteArray? {
         val timetable = url.startsWith(TIMETABLE_SITE)
-        val key = (if (timetable) timetableKey()?.toString() else key()) ?: return null
+        val lasts = if (timetable) NOTICES else OTHER
+        server.joined.value?.let { joined ->
+            val path = if (timetable) "/v1/notices" else "/v1/live/" + url.removePrefix("$SITE/").replaceFirst('/', '-')
+            kept("${joined.key} $path", lasts) { server.latest(path) }?.let { return it }
+        }
+        if (timetable) {
+            val key = timetableKey() ?: return null
+            return kept("$key $url", lasts) { answer { askTimetable(url.removePrefix(TIMETABLE_SITE), key) } }
+        }
+        val key = key() ?: return null
+        val whole = url.substringBefore(LINES)
+        return kept("$key $whole", if (whole.endsWith("/bus/trip-updates")) BUS else lasts) { answer { ask(whole, key) } }
+    }
+
+    /** What it said the last time, or what [ask] gives now. After a failure, answers shouldn't wait for it again at once. */
+    private fun kept(
+        name: String,
+        lasts: Long,
+        ask: () -> ByteArray?,
+    ): ByteArray? {
         val now = clock()
-        heard["$key $url"]?.let { if (now - it.at < it.lasts(url)) return it.feed }
-        val feed =
-            try {
-                (if (timetable) askTimetable(url.removePrefix(TIMETABLE_SITE), TimetableKey.of(key) ?: return null) else ask(url, key))
-                    .takeIf { it.first == HttpURLConnection.HTTP_OK }
-                    ?.second
-            } catch (_: IOException) {
-                null
-            }
-        heard["$key $url"] = Heard(feed, clock())
+        heard.values.removeIf { it.until <= now }
+        heard[name]?.let { return it.feed }
+        val feed = ask()
+        heard[name] = Heard(feed, clock() + if (feed == null) FAILED else lasts)
         return feed
     }
+
+    private fun answer(ask: () -> Pair<Int, ByteArray?>): ByteArray? =
+        try {
+            ask().takeIf { it.first == HttpURLConnection.HTTP_OK }?.second
+        } catch (_: IOException) {
+            null
+        }
 
     enum class Check { Works, Refused, Offline }
 
@@ -110,21 +136,15 @@ class LiveFeeds(
         }
     }
 
-    /** The feed of bus times is 14 times the size of the others. After a failure, answers shouldn't wait for it again at once. */
-    private fun Heard.lasts(url: String) =
-        when {
-            feed == null -> FAILED
-            url.endsWith("/bus/trip-updates") -> BUS
-            url.startsWith(TIMETABLE_SITE) -> NOTICES
-            else -> OTHER
-        }
-
     private companion object {
         const val SITE = "https://api.opendata.transport.vic.gov.au/opendata/public-transport/gtfs/realtime/v1"
         const val TIMETABLE_SITE = "https://timetableapi.ptv.vic.gov.au"
         const val CONNECT = 3_000
         const val READ = 4_000
+        const val LINES = "?lines="
         const val OTHER = 25_000L
+
+        /** The whole feed of bus times is 14 times the size of the others. */
         const val BUS = 85_000L
         const val NOTICES = 300_000L
         const val FAILED = 15_000L

@@ -44,11 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
+import com.sammykins.ptv.live.hasLiveTimes
 import com.sammykins.ptv.planner.Due
 import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Kind
@@ -91,12 +91,12 @@ fun NearbyScreen(
     planner: Planner,
     screens: Screens,
 ) {
-    val key by parts.key.current.collectAsStateWithLifecycle()
+    val live = hasLiveTimes(parts)
     var allowed by remember { mutableStateOf(parts.whereabouts.allowed) }
     var lost by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { allowed = parts.whereabouts.allowed }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(planner, key, allowed) {
+    LaunchedEffect(planner, live, allowed) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // The rider may have changed it in Android's settings.
             allowed = parts.whereabouts.allowed
@@ -115,7 +115,7 @@ fun NearbyScreen(
             SettingsButton { screens.open(Screen.Settings) }
         }
         if (parts.saved.places.isNotEmpty()) SavedRow(parts.saved.places) { screens.open(Screen.Trips(from = null, to = it)) }
-        if (key == null) TextLink("Add live times") { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
+        if (!live) TextLink("Add live times") { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
         val lines = screens.nearby
         when {
             !allowed -> TextLink("Show lines near me") { ask.launch(PhoneWhereabouts.PERMISSIONS) }

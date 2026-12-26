@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.activity.viewModels
 import com.sammykins.ptv.alerts.Said
 import com.sammykins.ptv.alerts.WatchJob
+import com.sammykins.ptv.server.Invitation
 import com.sammykins.ptv.ui.Theme
 import com.sammykins.ptv.way.WayService
 
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             if (intent.action == WAYS) screens.otherWays = true
             if (intent.action == LINE) openLine(intent)
+            if (intent.action == Intent.ACTION_VIEW) invite(intent)
         }
         watch(changed = false)
         setContent { Theme { AppScreen(parts, screens, ::showOnLockScreen, ::mayNotify) } }
@@ -35,9 +37,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == LINE) openLine(intent)
+        if (intent.action == Intent.ACTION_VIEW) invite(intent)
         if (intent.action != WAY && intent.action != WAYS || parts.follower.current.value == null) return
         screens.otherWays = intent.action == WAYS
         screens.openWay()
+    }
+
+    /** The page behind a server's link opened the app. */
+    private fun invite(intent: Intent) {
+        screens.invitation = intent.dataString?.let(Invitation::of) ?: return
     }
 
     private fun openLine(intent: Intent) {

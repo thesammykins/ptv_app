@@ -53,13 +53,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
 import com.sammykins.ptv.alerts.Bell
 import com.sammykins.ptv.alerts.Said
 import com.sammykins.ptv.alerts.TravelSheet
+import com.sammykins.ptv.live.hasLiveTimes
+import com.sammykins.ptv.live.hasNotices
 import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Due
 import com.sammykins.ptv.planner.Gone
@@ -232,8 +233,8 @@ private fun MissingKey(
     line: Line,
     screens: Screens,
 ) {
-    val key by (if (line.live) parts.key else parts.timetableKey).current.collectAsStateWithLifecycle()
-    if (key == null) TextLink("Add a key for alerts") { screens.open(Screen.Key(if (line.live) Screen.Key.For.LiveTimes else Screen.Key.For.Notices)) }
+    val has = if (line.live) hasLiveTimes(parts) else hasNotices(parts)
+    if (!has) TextLink("Add a key for alerts") { screens.open(Screen.Key(if (line.live) Screen.Key.For.LiveTimes else Screen.Key.For.Notices)) }
 }
 
 @Composable

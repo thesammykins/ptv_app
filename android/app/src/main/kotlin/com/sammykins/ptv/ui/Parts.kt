@@ -6,9 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -143,11 +146,11 @@ fun MainButton(
 /** Things to do that aren't the point of the screen, side by side. */
 @Composable
 fun SideButtons(buttons: List<Pair<String, () -> Unit>>) =
-    Row(BUTTONS.fillMaxWidth(), Arrangement.spacedBy(SEAM)) {
+    Row(BUTTONS.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(SEAM)) {
         buttons.forEachIndexed { i, (text, onClick) ->
             val start = if (i == 0) 28.dp else 8.dp
             val end = if (i == buttons.lastIndex) 28.dp else 8.dp
-            BigButton(text, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f), Corners(start, end, end, start), true, onClick)
+            BigButton(text, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f).fillMaxHeight(), Corners(start, end, end, start), true, onClick)
         }
     }
 

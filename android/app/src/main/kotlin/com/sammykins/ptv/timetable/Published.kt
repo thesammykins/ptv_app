@@ -2,19 +2,13 @@ package com.sammykins.ptv.timetable
 
 import com.sammykins.ptv.planner.Maker
 import com.sammykins.ptv.planner.Piece
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
-import java.net.URL
 
 /** How much of a [version] is on this phone, and the [most] that it can come to, in bytes. */
 data class Loaded(
@@ -57,7 +51,10 @@ class Published(
     private val notes = File(folder, "gtfs.json")
 
     suspend fun newest(link: Link): Version =
-        ask(link, { requestMethod = "HEAD" }) { connection ->
+        link.ask(address, {
+            asItIs()
+            requestMethod = "HEAD"
+        }) { connection ->
             val etag = connection.getHeaderField("ETag")
             val bytes = connection.contentLengthLong
             if (connection.responseCode != HttpURLConnection.HTTP_OK || etag.isNullOrEmpty() || bytes <= 0) throw IOException("PTV answered ${connection.responseCode}")
@@ -119,10 +116,11 @@ class Published(
         arrived: (Piece) -> Unit,
     ) {
         val question: HttpURLConnection.() -> Unit = {
+            asItIs()
             setRequestProperty("Range", "bytes=${piece.from}-${piece.to - 1}")
             setRequestProperty("If-Match", version.etag)
         }
-        ask(link, question) { connection ->
+        link.ask(address, question) { connection ->
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_PARTIAL -> Unit
                 HttpURLConnection.HTTP_PRECON_FAILED -> throw Replaced()
@@ -145,39 +143,13 @@ class Published(
         }
     }
 
-    private suspend fun <T> ask(
-        link: Link,
-        question: HttpURLConnection.() -> Unit,
-        answer: suspend CoroutineScope.(HttpURLConnection) -> T,
-    ): T =
-        coroutineScope {
-            val connection = link.open(URL(address)) as HttpURLConnection
-            // One that has gone quiet holds its thread until it times out, unless something else hangs up.
-            val watch =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        connection.disconnect()
-                    }
-                }
-            try {
-                connection.connectTimeout = TIMEOUT
-                connection.readTimeout = TIMEOUT
-                // Android asks for gzip by itself, and then a piece isn't the bytes it asked for.
-                connection.setRequestProperty("Accept-Encoding", "identity")
-                connection.question()
-                answer(connection)
-            } finally {
-                watch.cancel()
-            }
-        }
+    /** Android asks for gzip by itself, and then a piece isn't the bytes it asked for. */
+    private fun HttpURLConnection.asItIs() = setRequestProperty("Accept-Encoding", "identity")
 
     companion object {
         const val PTV = "https://data.ptv.vic.gov.au/downloads/gtfs.zip"
 
         private const val CHUNK = 65_536
-        private const val TIMEOUT = 15_000
 
         /** The most to ask for at once. */
         private const val REQUEST = 8_388_608L

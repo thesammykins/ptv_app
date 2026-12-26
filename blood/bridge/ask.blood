@@ -50,9 +50,10 @@ fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str 
 
 fn refused(why: str) -> str { std.json.encode(Refused { error: why.clone() }) }
 
-/// Asks the app for a live feed. It has a few seconds to answer.
-fn hear(f: ptv.realtime.Feed) -> Option<ptv.realtime.Snapshot> needs { Phone } {
-    let .Some(said) = fetched(f.url()) else { return .None }
+/// Asks the app for a live feed. It has a few seconds to answer. The feeds about buses are many times the size of the
+/// others, so a server sends only these lines. PTV sends them all.
+fn hear(f: ptv.realtime.Feed, buses: [str]) -> Option<ptv.realtime.Snapshot> needs { Phone } {
+    let .Some(said) = fetched(if f.network == "bus" { "${f.url()}?lines=${std.text.join(buses.to_vec(), ",")}" } else { f.url() }) else { return .None }
     let now = ptv.realtime.read(said) catch { ptv.realtime.Broken {} => return .None }
     .Some(now)
 }

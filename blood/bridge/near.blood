@@ -54,7 +54,11 @@ struct DueRow {
 
 fn near(mut t: ptv.pack.Timetable, zone: time.TimeZone, n: Near) -> str needs { Phone } {
     let notices = alerts(t, zone, [], n.now)
-    let all = ptv.nearby.lines(mut t, zone, ptv.pack.Point { lat: n.lat, lon: n.lon }, NEAR, [], n.now, AHEAD, MOST, notices, { f => hear(f) })
+    let at = ptv.pack.Point { lat: n.lat, lon: n.lon }
+    // A stop can be a little further away than the station that it's part of.
+    let close = [s for s in 0..t.net.stops.len() if t.net.stops[s].at is .Some(p) && ptv.pack.distance(at, p) <= 2.0 * NEAR]
+    let buses = bus_lines_at(t, close)
+    let all = ptv.nearby.lines(mut t, zone, at, NEAR, [], n.now, AHEAD, MOST, notices, { f => hear(f, buses) })
     std.json.encode(Nearby { lines: [nearby_line(t, l, notices) for l in all] })
 }
 
@@ -100,6 +104,7 @@ struct Calls { calls: Vec<CallRow> }
 fn calls(mut t: ptv.pack.Timetable, zone: time.TimeZone, k: RideKey) -> str needs { Phone } {
     let .Some(r) = k.ride(t, zone) else { return refused("that service isn't in this timetable") }
     let heard = ptv.realtime.Heard { feeds: [] }
-    heard.listen(mut t, zone, [ptv.lookup.route_of(t, r.trip).mode], { f => hear(f) })
+    let buses = bus_lines_on(t, [.Ride(r)])
+    heard.listen(mut t, zone, [ptv.lookup.route_of(t, r.trip).mode], { f => hear(f, buses) })
     std.json.encode(Calls { calls: call_rows(t, zone, heard, r, std.i64.MIN) })
 }

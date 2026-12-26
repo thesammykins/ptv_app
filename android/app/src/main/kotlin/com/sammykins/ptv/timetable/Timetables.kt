@@ -5,6 +5,7 @@ import com.sammykins.ptv.planner.Opened
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.PlannerException
 import com.sammykins.ptv.planner.RefusedException
+import com.sammykins.ptv.server.Server
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -71,17 +72,20 @@ data class Origin(
     /** Counted from 1 January 1970. */
     @SerialName("last_day") val lastDay: Long = 0,
     val places: Int = 0,
-    /** A newer file that no timetable could be made from, so that it's fetched only once. */
+    /** Another file that no use could be made of, so that it's fetched only once. */
     val refused: String = "",
+    /** What kind of timetable the app reads. Only the one that comes with it says. */
+    val format: Int = 0,
 )
 
 /**
- * The timetable on this phone. One comes with the app, in the files that [inside] opens, and [update] makes a newer
- * one from what PTV publishes. [today] is the date in Melbourne, and [open] makes a planner.
+ * The timetable on this phone. One comes with the app, in the files that [inside] opens, and [update] gets a newer one
+ * from the rider's [server], or makes it from what PTV publishes. [today] is the date in Melbourne, and [open] makes a planner.
  */
 class Timetables(
     private val folder: File,
     private val published: Published,
+    private val server: Server,
     private val inside: (String) -> InputStream,
     private val today: () -> LocalDate,
     private val internet: Internet,
@@ -200,8 +204,8 @@ class Timetables(
     suspend fun endsSoon(): Boolean = withContext(Dispatchers.IO) { newest().lastDay <= today().toEpochDay() + SOON }
 
     /**
-     * Makes a timetable from PTV's newest file, unless this one came from that, and never with mobile data. It fetches
-     * about 100 MB, and works for a minute or so. [refresh] opens it the next time that nobody is using the old one.
+     * Gets a newer timetable if there is one, and never with mobile data. Without a server, that fetches about 100 MB
+     * and works for a minute or so. [refresh] opens it the next time that nobody is using the old one.
      */
     suspend fun update() = update(internet.link.first()?.takeIf { it.free } ?: throw IOException("there's no Wi-Fi"), null) {}
 
@@ -213,6 +217,7 @@ class Timetables(
         withContext(Dispatchers.IO) {
             // The app may have been updated and not opened since, and then the newest could be inside it.
             turn.withLock { unpack() }
+            if (borrow(link, allowed, progress)) return@withContext published.clear()
             val newest = published.newest(link)
             val before = origin()
             if (newest.etag == before.etag || newest.etag == before.refused) return@withContext
@@ -227,10 +232,7 @@ class Timetables(
                     val now = System.currentTimeMillis() / 1000
                     val opened = Maker.make(published.file, have, made, listOf(pack, lent).filter { it.exists() }, now)
                     if (!opened.isBetter(before)) throw RefusedException("it covers the wrong days, or too few places")
-                    turn.withLock {
-                        if (!made.renameTo(pack)) throw IOException("there's nowhere to keep the timetable")
-                        about.writeText(Json.encodeToString(Origin(newest.etag, now, opened.lastDay, opened.places)))
-                    }
+                    keep(made, Origin(newest.etag, now, opened.lastDay, opened.places))
                 }
             } catch (_: RefusedException) {
                 about.writeText(Json.encodeToString(before.copy(refused = newest.etag)))
@@ -240,6 +242,41 @@ class Timetables(
             }
             published.clear()
         }
+    }
+
+    /** Takes the timetable that the server made, and says whether there's no need to ask PTV. */
+    private suspend fun borrow(
+        link: Link,
+        allowed: Loaded?,
+        progress: (Loaded) -> Unit,
+    ): Boolean {
+        val before = origin()
+        val made = File(folder, "made")
+        try {
+            val etag = server.timetable(within().format, listOf(before.etag, before.refused), link, allowed, made, progress) ?: return false
+            // PTV may have a newer one that the server couldn't use.
+            if (etag == before.etag) return before.lastDay > today().toEpochDay() + SOON
+            if (etag == before.refused) return false
+            return withContext(NonCancellable) {
+                val opened = open(made).use { it.opened() }
+                // One that was made earlier came from an earlier file.
+                val better = opened.builtAt > before.madeAt && opened.isBetter(before)
+                if (better) keep(made, Origin(etag, opened.builtAt, opened.lastDay, opened.places)) else about.writeText(Json.encodeToString(before.copy(refused = etag)))
+                better
+            }
+        } catch (_: PlannerException) {
+            return false
+        } finally {
+            made.delete()
+        }
+    }
+
+    private suspend fun keep(
+        made: File,
+        origin: Origin,
+    ) = turn.withLock {
+        if (!made.renameTo(pack)) throw IOException("there's nowhere to keep the timetable")
+        about.writeText(Json.encodeToString(origin))
     }
 
     /** PTV has published timetables that start next month, or leave out most of the state. */

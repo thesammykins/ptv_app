@@ -53,7 +53,7 @@ const ROUTINE: [str; 2] = ["Service Information", "Timetable/Route Changes"]
 /// trams have notices in the live feeds. The ones about buses and V/Line come from the Timetable API, which needs a second key.
 fn alerts(t: ptv.pack.Timetable, zone: time.TimeZone, modes: [u64], now: i64) -> Vec<ptv.trips.Notified> needs { Phone } {
     let live = [m for m in [2u64, 3] if ptv.lookup.wanted(modes, m)]
-    let out = ptv.trips.alerts(t, live, now, { f => hear(f) })
+    let out = ptv.trips.alerts(t, live, now, { f => hear(f, []) })
     if !modes.is_empty() && modes.all({ m => m == 2 || m == 3 }) { return out }
     let .Some(said) = fetched("${ptv.api.SITE}/v3/disruptions?route_types=2&route_types=3") else { return out }
     let more = ptv.api.read<ptv.api.Disruptions>(said) catch { std.json.Bad { .. } => return out }
@@ -66,6 +66,24 @@ fn alerts(t: ptv.pack.Timetable, zone: time.TimeZone, modes: [u64], now: i64) ->
             let n = ptv.trips.Notified.of(t, zone, x)
             if n.until > now { out.push(move n) }
         }
+    }
+    out
+}
+
+/// The bus lines at any of these stops, as PTV's live feed names them.
+fn bus_lines_at(t: ptv.pack.Timetable, stops: [u64]) -> Vec<str> { bus_lines(t.net, ptv.lookup.routes_at(t, stops)) }
+
+/// The bus lines on a trip.
+fn bus_lines_on(t: ptv.pack.Timetable, legs: [ptv.plan.Leg]) -> Vec<str> {
+    let routes: Vec<u64> = []
+    for l in legs { if l is .Ride(r) { routes.push(t.pattern_route[ptv.plan.pattern_of(t, r.trip)].to_u64()) } }
+    bus_lines(t.net, routes)
+}
+
+fn bus_lines(t: ptv.pack.Network, routes: [u64]) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in routes {
+        if ptv.realtime.feed_for(t.routes[r].mode, .TripUpdates) is .Some(f) && f.network == "bus" && ptv.realtime.line_of_route(ptv.pack.own_id(t.routes[r].id)) is .Some(line) && !out.contains(line) { out.push(line) }
     }
     out
 }
