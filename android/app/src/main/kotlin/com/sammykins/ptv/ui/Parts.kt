@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -160,7 +161,7 @@ private fun BigButton(
             .clickable(presses, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 56.dp),
         Alignment.Center,
-    ) { Text(text, color = ink, style = Type.button) }
+    ) { Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), ink, textAlign = TextAlign.Center, style = Type.button) }
 }
 
 @Composable

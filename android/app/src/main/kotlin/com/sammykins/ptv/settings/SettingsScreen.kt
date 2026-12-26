@@ -39,15 +39,12 @@ import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.Title
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.dayAndMonth
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberPresses
 import com.sammykins.ptv.ui.springy
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 
 /** The rider's keys, and what the app has to work with. */
 @Composable
@@ -68,7 +65,7 @@ fun SettingsScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
             Setting("Live times", if (key == null) "Add key" else "On", 0, 2) { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
             Setting("Bus and V/Line notices", if (timetableKey == null) "Add key" else "On", 1, 2) { screens.open(Screen.Key(Screen.Key.For.Notices)) }
-            Setting("Timetable", "Until ${DAY.format(LocalDate.ofEpochDay(opened.lastDay))}", 0, 2)
+            Setting("Timetable", "Until ${dayAndMonth(LocalDate.ofEpochDay(opened.lastDay))}", 0, 2)
             Setting("Location", if (allowed) "Allowed" else "Not allowed", 1, 2) {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
             }

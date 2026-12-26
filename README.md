@@ -4,7 +4,7 @@ Apps for Victorian public transport that plan trips on the phone. They open on t
 
 There is no server. A timetable comes inside the app, so it works offline from the start, apart from the streets on the map, which come from [OpenFreeMap](https://openfreemap.org). For live delays and cancellations, people add their own free Transport Victoria Open Data key. A second free key, for PTV's Timetable API, adds notices about buses and V/Line.
 
-PTV publishes a new timetable about once a week. The app looks for one each day while the phone is on Wi-Fi, fetches the 100 MB it needs of PTV's 290 MB file, and makes its own timetable from that. If the timetable runs out before then, opening the app fetches a new one on any connection.
+PTV publishes a new timetable about once a week. The app looks for one each day while the phone is charging on Wi-Fi, fetches the 100 MB it needs of PTV's 290 MB file, and makes its own timetable from that. In a timetable's last two weeks any Wi-Fi will do. If it ends before the phone has had either, opening the app fetches a new one straight away on Wi-Fi, and asks before using mobile data.
 
 | Folder | What it is |
 | --- | --- |

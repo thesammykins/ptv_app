@@ -96,11 +96,13 @@ fun AppScreen(
         }
         Unit
     }
-    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { refresh() } }
+    // Trying again starts this again, so that only one of them is ever fetching a timetable.
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tries) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { refresh() } }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.ground).safeDrawingPadding()) {
         when (val ready = timetable) {
             is Timetable.Ready -> Ready(parts, ready, screens, end, onGo)
-            else -> TimetableScreen(ready) { scope.launch { refresh() } }
+            else -> TimetableScreen(ready, onAllow = parts.timetables::allow, onRetry = { tries++ })
         }
         SnackbarHost(snacks, Modifier.align(Alignment.BottomCenter)) { Snackbar(it, shape = RoundedCornerShape(16.dp)) }
     }

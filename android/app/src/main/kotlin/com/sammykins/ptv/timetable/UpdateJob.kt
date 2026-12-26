@@ -16,8 +16,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Looks for a newer timetable once a day, when the phone is on Wi-Fi. Android stops a job after 10 minutes, or when the
- * Wi-Fi goes, and the next one carries on from there.
+ * Looks for a newer timetable once a day, when the phone is charging and on Wi-Fi. In the last two weeks of a timetable
+ * any Wi-Fi will do. Android stops a job after 10 minutes, or when the Wi-Fi goes, and the next one carries on from there.
  */
 class UpdateJob : JobService() {
     private var work: Job? = null
@@ -28,7 +28,7 @@ class UpdateJob : JobService() {
             CoroutineScope(Dispatchers.Main).launch {
                 val again =
                     try {
-                        timetables.update()
+                        if (params.jobId == CHARGING || timetables.endsSoon()) timetables.update()
                         false
                     } catch (_: IOException) {
                         true
@@ -46,22 +46,27 @@ class UpdateJob : JobService() {
     }
 
     companion object {
-        private const val ID = 1
+        private const val LAST_WEEKS = 1
+        private const val CHARGING = 2
         private const val BYTES = 110_000_000L
 
         fun schedule(context: Context) {
             val jobs = context.getSystemService(JobScheduler::class.java)
-            if (jobs.getPendingJob(ID) != null) return
-            jobs.schedule(
-                JobInfo
-                    .Builder(ID, ComponentName(context, UpdateJob::class.java))
-                    .setPeriodic(TimeUnit.DAYS.toMillis(1))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .setEstimatedNetworkBytes(BYTES, 0)
-                    .setRequiresBatteryNotLow(true)
-                    .setRequiresStorageNotLow(true)
-                    .build(),
-            )
+            for (id in listOf(LAST_WEEKS, CHARGING)) {
+                if (jobs.getPendingJob(id) != null) continue
+                jobs.schedule(
+                    JobInfo
+                        .Builder(id, ComponentName(context, UpdateJob::class.java))
+                        .setPeriodic(TimeUnit.DAYS.toMillis(1))
+                        .setPersisted(true)
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                        .setEstimatedNetworkBytes(BYTES, 0)
+                        .setRequiresCharging(id == CHARGING)
+                        .setRequiresBatteryNotLow(true)
+                        .setRequiresStorageNotLow(true)
+                        .build(),
+                )
+            }
         }
     }
 }

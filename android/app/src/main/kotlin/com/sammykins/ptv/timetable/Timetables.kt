@@ -6,9 +6,15 @@ import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.PlannerException
 import com.sammykins.ptv.planner.RefusedException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,12 +30,24 @@ import java.time.LocalDate
 sealed interface Timetable {
     data object Opening : Timetable
 
-    /** [part] of the download has arrived, from 0 to 1. */
+    /** [loaded] is null until the phone knows what there is to fetch. When it isn't [free], the rider said yes. */
     data class Downloading(
-        val part: Float,
+        val loaded: Loaded?,
+        val free: Boolean,
     ) : Timetable
 
-    /** There is no timetable to answer from. */
+    /** The one on this phone went up to [day], and only the rider's mobile data can fetch another. */
+    data class Ended(
+        val day: LocalDate,
+        val loaded: Loaded?,
+    ) : Timetable
+
+    /** It ended, and there's no internet. */
+    data class Offline(
+        val loaded: Loaded?,
+    ) : Timetable
+
+    /** There is no timetable to answer from, and only trying again can help. */
     data class Missing(
         val why: Why,
     ) : Timetable
@@ -40,7 +58,7 @@ sealed interface Timetable {
         val opened: Opened,
     ) : Timetable
 
-    enum class Why { Offline, Unusable }
+    enum class Why { Unanswered, Unusable }
 }
 
 /** What `about.json` says of the timetable beside it. `blood/pack` writes the one that comes with the app. */
@@ -66,6 +84,7 @@ class Timetables(
     private val published: Published,
     private val inside: (String) -> InputStream,
     private val today: () -> LocalDate,
+    private val internet: Internet,
     private val open: (File) -> Planner,
 ) {
     private val turn = Mutex()
@@ -74,20 +93,25 @@ class Timetables(
     private val pack = File(folder, PACK)
     private val about = File(folder, ABOUT)
 
-    /** Of the file that's open. */
+    /** Of the file that was opened last, whether or not it had ended. */
     private var changed = 0L
+
+    /** What the rider said may come with their mobile data. */
+    private val allowed = MutableStateFlow<Loaded?>(null)
 
     val state: StateFlow<Timetable> = shown.asStateFlow()
 
     /**
      * Opens the timetable, and changes to a newer one that [update] has made unless [busy] says that someone is using
-     * this one. When the one on this phone has run out, it fetches another.
+     * this one. When the one on this phone has ended, it fetches another, and goes on until it has: the connection may
+     * come and go, and the rider may [allow] it their mobile data.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun refresh(busy: () -> Boolean = { false }) {
         turn.withLock {
             withContext(Dispatchers.IO) {
                 if (shown.value is Timetable.Ready) {
-                    if (!busy() && pack.lastModified() != changed) openSaved()
+                    if (!busy()) openNewer()
                 } else {
                     unpack()
                     openSaved()
@@ -100,18 +124,48 @@ class Timetables(
             }
         }
         if (shown.value is Timetable.Ready) return
-        shown.value = Timetable.Downloading(0f)
-        val why =
-            try {
-                update { shown.value = Timetable.Downloading(it.coerceAtMost(1f)) }
-                turn.withLock { withContext(Dispatchers.IO) { openSaved() } }
-                Timetable.Why.Unusable
-            } catch (_: IOException) {
-                Timetable.Why.Offline
-            } catch (_: PlannerException) {
-                Timetable.Why.Unusable
+        combine(internet.link, allowed) { link, allowed -> link to allowed }.mapLatest { (link, allowed) -> replace(link, allowed) }.first { it }
+    }
+
+    /** The rider said yes to what [loaded] can come to, or no when it's null. */
+    fun allow(loaded: Loaded?) {
+        allowed.value = loaded
+    }
+
+    /** Fetches a timetable in place of one that has ended, and says whether there's one to use now. */
+    private suspend fun replace(
+        link: Link?,
+        allowed: Loaded?,
+    ): Boolean {
+        // The connection may have gone while the last one was being made.
+        if (isReady()) return true
+        val (day, before) = withContext(Dispatchers.IO) { LocalDate.ofEpochDay(newest().lastDay) to published.loaded() }
+        shown.value =
+            when {
+                link == null -> Timetable.Offline(before)
+                link.free || allowed != null -> Timetable.Downloading(before, link.free)
+                else -> Timetable.Ended(day, before)
             }
-        if (shown.value !is Timetable.Ready) shown.value = Timetable.Missing(why)
+        if (link == null) return false
+        try {
+            update(link, allowed) { shown.value = Timetable.Downloading(it, link.free) }
+            if (isReady()) return true
+            shown.value = Timetable.Missing(Timetable.Why.Unusable)
+        } catch (asks: MobileDataException) {
+            shown.value = Timetable.Ended(day, asks.loaded)
+        } catch (_: IOException) {
+            // When the connection has just gone, Android says so in a moment, and this starts again.
+            delay(MOMENT)
+            shown.value = Timetable.Missing(Timetable.Why.Unanswered)
+        } catch (_: PlannerException) {
+            shown.value = Timetable.Missing(Timetable.Why.Unusable)
+        }
+        return false
+    }
+
+    private suspend fun isReady(): Boolean {
+        turn.withLock { withContext(Dispatchers.IO) { openNewer() } }
+        return shown.value is Timetable.Ready
     }
 
     /** Asks a question, or gives null when the planner stops on it. Then the rider has to open the timetable again. */
@@ -126,22 +180,32 @@ class Timetables(
             null
         }
 
+    /** Whether the timetable ends within two weeks, which is no time to wait for a charger. */
+    suspend fun endsSoon(): Boolean = withContext(Dispatchers.IO) { newest().lastDay <= today().toEpochDay() + SOON }
+
     /**
-     * Makes a timetable from PTV's newest file, unless this one came from that. It fetches about 100 MB, and works for
-     * a minute or so. [refresh] opens it the next time that nobody is using the old one.
+     * Makes a timetable from PTV's newest file, unless this one came from that, and never with mobile data. It fetches
+     * about 100 MB, and works for a minute or so. [refresh] opens it the next time that nobody is using the old one.
      */
-    suspend fun update(progress: (Float) -> Unit = {}) =
-        making.withLock {
-            withContext(Dispatchers.IO) {
-                // The app may have been updated and not opened since, and then the newest could be inside it.
-                turn.withLock { unpack() }
-                val newest = published.newest()
-                val before = origin()
-                if (newest.etag == before.etag || newest.etag == before.refused) return@withContext
-                val made = File(folder, "made")
-                val lent = File(folder, "lent")
-                try {
-                    val have = published.fetch(newest, progress)
+    suspend fun update() = update(internet.link.first()?.takeIf { it.free } ?: throw IOException("there's no Wi-Fi"), null) {}
+
+    private suspend fun update(
+        link: Link,
+        allowed: Loaded?,
+        progress: (Loaded) -> Unit,
+    ) = making.withLock {
+        withContext(Dispatchers.IO) {
+            // The app may have been updated and not opened since, and then the newest could be inside it.
+            turn.withLock { unpack() }
+            val newest = published.newest(link)
+            val before = origin()
+            if (newest.etag == before.etag || newest.etag == before.refused) return@withContext
+            val made = File(folder, "made")
+            val lent = File(folder, "lent")
+            try {
+                val have = published.fetch(newest, link, allowed, progress)
+                // It's all here, so losing the connection now is no reason to stop.
+                withContext(NonCancellable) {
                     // The one inside the app has the lines of works that have since ended.
                     if (within().etag != before.etag) inside(PACK).use { from -> lent.outputStream().use(from::copyTo) }
                     val now = System.currentTimeMillis() / 1000
@@ -151,15 +215,16 @@ class Timetables(
                         if (!made.renameTo(pack)) throw IOException("there's nowhere to keep the timetable")
                         about.writeText(Json.encodeToString(Origin(newest.etag, now, opened.lastDay, opened.places)))
                     }
-                } catch (_: RefusedException) {
-                    about.writeText(Json.encodeToString(before.copy(refused = newest.etag)))
-                } finally {
-                    made.delete()
-                    lent.delete()
                 }
-                published.clear()
+            } catch (_: RefusedException) {
+                about.writeText(Json.encodeToString(before.copy(refused = newest.etag)))
+            } finally {
+                made.delete()
+                lent.delete()
             }
+            published.clear()
         }
+    }
 
     /** PTV has published timetables that start next month, or leave out most of the state. */
     private fun Opened.isBetter(old: Origin): Boolean {
@@ -177,8 +242,13 @@ class Timetables(
         if (part.renameTo(pack)) inside(ABOUT).use { from -> about.outputStream().use(from::copyTo) }
     }
 
+    private suspend fun openNewer() {
+        if (pack.lastModified() != changed) openSaved()
+    }
+
     private suspend fun openSaved() {
         if (!pack.exists()) return
+        changed = pack.lastModified()
         val planner = open(pack)
         val opened =
             try {
@@ -193,7 +263,6 @@ class Timetables(
             planner.close()
             return
         }
-        changed = pack.lastModified()
         val before = shown.value
         shown.value = Timetable.Ready(planner, opened)
         if (before is Timetable.Ready) before.planner.close()
@@ -202,6 +271,9 @@ class Timetables(
     /** Unknown when the phone died while writing it. */
     private fun origin(): Origin = if (about.exists()) read(about.readText()) else Origin()
 
+    /** The one that [unpack] leaves on this phone. */
+    private fun newest(): Origin = maxOf(within(), origin(), compareBy { it.madeAt })
+
     private fun within(): Origin = read(inside(ABOUT).use { it.readBytes().decodeToString() })
 
     private fun read(text: String) = runCatching { json.decodeFromString<Origin>(text) }.getOrDefault(Origin())
@@ -209,6 +281,8 @@ class Timetables(
     private companion object {
         const val PACK = "victoria.pack"
         const val ABOUT = "about.json"
+        const val SOON = 14
+        const val MOMENT = 2_000L
         val json = Json { ignoreUnknownKeys = true }
     }
 }

@@ -50,6 +50,11 @@ fun dayName(
         }
     }
 
+private val DAY_AND_MONTH = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
+
+/** Such as `28 March`. */
+fun dayAndMonth(day: LocalDate): String = DAY_AND_MONTH.format(day)
+
 /** The day of a service that leaves [at], as riders think of it. */
 fun tonight(at: Long): String = if (Instant.ofEpochSecond(at).atZone(Melbourne).hour in 4..16) "today" else "tonight"
 
