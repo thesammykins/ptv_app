@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.trips.Stage
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
@@ -94,7 +95,7 @@ fun LiveStops(
 }
 
 @Composable
-private fun Vehicle(line: com.sammykins.ptv.planner.Line) =
+internal fun Vehicle(line: Line) =
     Box(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.item).padding(3.dp).clip(CircleShape).background(line.fill).size(28.dp), Alignment.Center) {
         Icon(Glyphs.of(line.kind), "The ${line.kind.word()} is here", Modifier.size(16.dp), line.fill.ink)
     }

@@ -57,6 +57,7 @@ import com.sammykins.ptv.ui.rememberNow
 import com.sammykins.ptv.way.Following
 import com.sammykins.ptv.way.OnTheWayScreen
 import com.sammykins.ptv.way.OtherWays
+import com.sammykins.ptv.way.RideMap
 import com.sammykins.ptv.way.WayBar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -165,7 +166,7 @@ private fun OnTheWay(
 ) {
     if (trip == null) return
     val now = rememberNow(parts.now)
-    OnTheWayScreen(trip, now, screens::back, onDone = parts.follower::stop, onEnd = { onEnd(trip) }, onOther = { screens.otherWays = true })
+    OnTheWayScreen(trip, now, screens::back, onDone = parts.follower::stop, onEnd = { onEnd(trip) }, onOther = { screens.otherWays = true }) { RideMap(parts, trip.planner, it, now) }
     if (screens.otherWays && trip.ways(now).size > 1) {
         OtherWays(trip, now, onDismiss = { screens.otherWays = false }) {
             screens.otherWays = false

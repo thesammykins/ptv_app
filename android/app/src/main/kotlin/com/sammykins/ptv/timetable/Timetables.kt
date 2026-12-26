@@ -242,7 +242,7 @@ class Timetables(
 
     companion object {
         /** The app reads this pack format and no other. It has to match `FORMAT` in the core it was built with. */
-        const val NEWEST = "https://github.com/thesammykins/ptv_cli/releases/download/timetable/timetable-6.json"
+        const val NEWEST = "https://github.com/thesammykins/ptv_cli/releases/download/timetable/timetable-7.json"
 
         private const val CHUNK = 65_536
         private const val TIMEOUT = 15_000

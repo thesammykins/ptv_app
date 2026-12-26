@@ -14,6 +14,8 @@ internal data class Question(
     val board: Board? = null,
     val plan: Plan? = null,
     val follow: Follow? = null,
+    val track: Rides? = null,
+    val seen: Rides? = null,
 )
 
 @Serializable
@@ -225,6 +227,36 @@ data class Plan(
 data class Here(
     val lat: Double,
     val lon: Double,
+)
+
+/** Rides that the rider makes without getting off. */
+@Serializable
+internal data class Rides(
+    val rides: List<RideKey>,
+)
+
+/** Where rides go on a map. */
+@Serializable
+data class Track(
+    /** All of the line that the service follows. */
+    val whole: List<Here>,
+    /** The part from where the rider gets on to where they get off. */
+    val ride: List<Here>,
+    /** Each stop on the way. */
+    val stops: List<Here>,
+)
+
+@Serializable
+internal data class Sighting(
+    val seen: Seen? = null,
+)
+
+/** Where the vehicle was [at] one moment, usually a minute or two ago. */
+@Serializable
+data class Seen(
+    val lat: Double,
+    val lon: Double,
+    val at: Long,
 )
 
 /** The best trip comes first, after the one on the buses that suddenly replace trains. [lost] has the trips that live news rules out. */

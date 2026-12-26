@@ -4,6 +4,7 @@ import com.sammykins.ptv.planner.Bused
 import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Line
+import com.sammykins.ptv.planner.RideKey
 import com.sammykins.ptv.planner.Trip
 import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.late
@@ -58,10 +59,10 @@ class Itinerary(
                 if (ride == null) {
                     if (leg.arrive - leg.depart >= SHORTEST_WALK) out += Stage.Walk(leg.depart, leg.arrive)
                 } else if (ride.key.stay && last is Stage.Ride) {
-                    out[out.lastIndex] = last.goOn(ride.line, ride.toward, ride.calls)
+                    out[out.lastIndex] = last.goOn(ride.key, ride.line, ride.toward, ride.calls)
                 } else {
                     val part = Part(ride.line, ride.toward, leg.depart, leg.arrive)
-                    out += Stage.Ride(listOf(part), ride.calls, emptyList(), ride.platform, ride.street, ride.late, ride.spare, ride.gone)
+                    out += Stage.Ride(listOf(ride.key), listOf(part), ride.calls, emptyList(), ride.platform, ride.street, ride.late, ride.spare, ride.gone)
                 }
             }
             return out
@@ -79,6 +80,8 @@ sealed interface Stage {
     ) : Stage
 
     data class Ride(
+        /** What the planner calls each service that the rider is on. */
+        val keys: List<RideKey>,
         val parts: List<Part>,
         val calls: List<Call>,
         /** Where the rider stays on board as one service becomes another. */
@@ -113,6 +116,7 @@ sealed interface Stage {
         fun partAt(now: Long) = parts.firstOrNull { now < it.arrive } ?: parts.last()
 
         internal fun goOn(
+            key: RideKey,
             next: Line,
             toward: String,
             more: List<Call>,
@@ -126,7 +130,7 @@ sealed interface Stage {
                 } else {
                     parts.dropLast(1) + before.copy(arrive = leaves) + Part(next, toward, leaves, more.last().at)
                 }
-            return copy(parts = all, calls = calls + more.drop(1), stays = stays + Stay(calls.last().name, next.takeUnless { same }))
+            return copy(keys = keys + key, parts = all, calls = calls + more.drop(1), stays = stays + Stay(calls.last().name, next.takeUnless { same }))
         }
     }
 }

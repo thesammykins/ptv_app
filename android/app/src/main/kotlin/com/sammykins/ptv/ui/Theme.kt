@@ -47,6 +47,9 @@ private const val TABULAR = "tnum"
 object Type {
     val body = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR)
     val small = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TABULAR)
+
+    /** Whose map it is. */
+    val credit = TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
     val field = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
     val button = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val title = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)

@@ -1,0 +1,76 @@
+namespace ptvbridge
+
+/// Rides that the rider makes without getting off.
+@derive(std.Json)
+struct Rides { rides: Vec<RideKey> }
+
+/// Where they go on a map.
+@derive(std.Json)
+struct Track {
+    /// All of the line that the service follows.
+    whole: Vec<Here>
+    /// The part from where the rider gets on to where they get off.
+    ride: Vec<Here>
+    /// Each stop on the way, in the order of `RideRow.calls`.
+    stops: Vec<Here>
+}
+
+@derive(std.Json, Copy)
+struct Sighting { seen: Option<Seen> }
+
+/// Where the vehicle was at one moment, usually a minute or two ago.
+@derive(std.Json, Copy)
+struct Seen {
+    lat: f64
+    lon: f64
+    at: i64
+}
+
+fn track(t: ptv.pack.Timetable, zone: time.TimeZone, asked: Rides) -> str {
+    let out = Track { whole: [], ride: [], stops: [] }
+    for k in asked.rides {
+        let .Some(r) = k.ride(t, zone) else { return refused("that service isn't in this timetable") }
+        let found = ptv.lookup.track(t, r.trip, r.on, r.off)
+        for p in found.whole { out.whole.push(Here { lat: p.lat, lon: p.lon }) }
+        for p in found.ride { out.ride.push(Here { lat: p.lat, lon: p.lon }) }
+        let calls = ptv.lookup.calls(t, r.trip)
+        // Someone who stays on is already at the first stop of what the service becomes.
+        for i in (if r.stay { r.on + 1 } else { r.on })..=r.off {
+            if t.net.stops[calls[i].stop].at is .Some(p) { out.stops.push(Here { lat: p.lat, lon: p.lon }) }
+        }
+    }
+    std.json.encode(out)
+}
+
+fn seen(mut t: ptv.pack.Timetable, zone: time.TimeZone, asked: Rides) -> str needs { Phone } {
+    let latest: Option<Seen> = .None
+    for k in asked.rides {
+        let .Some(r) = k.ride(t, zone) else { return refused("that service isn't in this timetable") }
+        let mode = ptv.lookup.route_of(t, r.trip).mode
+        let .Some(places) = ptv.realtime.feed_for(mode, .VehiclePositions) else { continue }
+        let .Some(now) = hear(places) else { continue }
+        let found = last_seen(now.vehicles, t, r)
+        // Some feeds rename the trips in the timetable, and only the times say which is which.
+        if found is .None && ptv.realtime.feed_for(mode, .TripUpdates) is .Some(times) && hear(times) is .Some(running) {
+            running.vehicles = now.vehicles.clone()
+            let _ = running.join(mut t, zone, places.network)
+            found = last_seen(running.vehicles, t, r)
+        }
+        if found is .Some(s) && (latest is .None || (latest is .Some(l) && l.at < s.at)) { latest = found }
+    }
+    std.json.encode(Sighting { seen: latest })
+}
+
+fn last_seen(all: [ptv.realtime.Vehicle], t: ptv.pack.Timetable, r: ptv.plan.Ride) -> Option<Seen> {
+    let out: Option<Seen> = .None
+    let id = ptv.lookup.source_id(t, r.trip)
+    let date = r.day.compact()
+    for v in all {
+        if v.trip.date != date || !id.eq(v.trip.id) { continue }
+        if v.at is .Some(at) && v.latitude is .Some(lat) && v.longitude is .Some(lon) {
+            if out is .Some(o) && o.at >= at { continue }
+            out = .Some(Seen { lat, lon, at })
+        }
+    }
+    out
+}

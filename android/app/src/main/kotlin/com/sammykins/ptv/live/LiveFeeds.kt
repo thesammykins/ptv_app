@@ -110,11 +110,11 @@ class LiveFeeds(
         }
     }
 
-    /** The bus feed is 14 times the size of the others. After a failure, answers shouldn't wait for it again at once. */
+    /** The feed of bus times is 14 times the size of the others. After a failure, answers shouldn't wait for it again at once. */
     private fun Heard.lasts(url: String) =
         when {
             feed == null -> FAILED
-            "/bus/" in url -> BUS
+            url.endsWith("/bus/trip-updates") -> BUS
             url.startsWith(TIMETABLE_SITE) -> NOTICES
             else -> OTHER
         }

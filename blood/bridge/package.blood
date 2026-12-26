@@ -1,7 +1,7 @@
 Package {
     name: "ptvbridge"
     deps: [
-        Dep { name: "ptv", source: .Git { url: "https://github.com/thesammykins/ptv_cli", rev: "7030e59a67d99049a43a6ffadd4f7648eacce7a5", path: "core" }, caps: [.Fs] }
+        Dep { name: "ptv", source: .Git { url: "https://github.com/thesammykins/ptv_cli", rev: "7eaa8bb627dfddc207fb99200740f20b20ccc86c", path: "core" }, caps: [.Fs] }
     ]
     ffi: Ffi {
         symbols: ["ptvbridge_run", "ptvbridge_next", "ptvbridge_hear", "ptvbridge_take", "ptvbridge_answer"]

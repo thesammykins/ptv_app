@@ -1,6 +1,7 @@
 package com.sammykins.ptv.way
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,6 +64,7 @@ fun OnTheWayScreen(
     onDone: () -> Unit,
     onEnd: () -> Unit,
     onOther: () -> Unit,
+    map: @Composable (Stage.Ride) -> Unit,
 ) {
     val clock = LocalClock.current
     val colours = MaterialTheme.colorScheme
@@ -74,7 +76,7 @@ fun OnTheWayScreen(
             Title(following.destination, Modifier.weight(1f))
             if (trip.bused == null) Arrival(trip.arrive, following.switch?.was, now)
         }
-        if (ride == null) Steps(step, trip, now, Modifier.weight(1f)) else Riding(step, trip, ride, now, Modifier.weight(1f))
+        if (ride == null) Steps(step, trip, now, Modifier.weight(1f)) else Riding(step, trip, ride, now, map, Modifier.weight(1f))
         val end = if (step.arrived) "Done" to onDone else "End trip" to onEnd
         SideButtons(if (!step.arrived && following.ways(now).size > 1) listOf("Other ways" to onOther, end) else listOf(end))
     }
@@ -115,6 +117,7 @@ private fun Riding(
     trip: Itinerary,
     ride: Stage.Ride,
     now: Long,
+    map: @Composable (Stage.Ride) -> Unit,
     modifier: Modifier,
 ) = Column(modifier) {
     val scroll = rememberScrollState()
@@ -126,7 +129,12 @@ private fun Riding(
     LaunchedEffect(tall, ride.from.name, here?.toInt()) {
         if (tall && here != null) spot?.let { (y, stop) -> scroll.animateScrollTo((y - stop * 3 / 2).coerceAtLeast(0)) } else if (tall) scroll.animateScrollTo(0)
     }
-    if (tall) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 5.dp)) { Now(step) }
+    if (tall) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 5.dp), Arrangement.spacedBy(SEAM)) {
+            if (LocalWindowInfo.current.containerDpSize.height >= ROOM_FOR_MAP) map(ride)
+            Now(step)
+        }
+    }
     Column(Modifier.weight(1f).verticalScroll(scroll).padding(start = 12.dp, end = 12.dp, top = if (tall) 0.dp else 8.dp)) {
         if (!tall) Now(step)
         LiveStops(ride, now) { y, stop -> spot = y to stop }
@@ -138,6 +146,9 @@ private fun Riding(
 }
 
 private val SHORT = 560.dp
+
+/** A map on a screen shorter than this would leave no room for the stops. */
+private val ROOM_FOR_MAP = 640.dp
 
 /** What to do now, small enough to leave room for the stops. */
 @Composable

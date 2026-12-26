@@ -6,6 +6,7 @@ import com.sammykins.ptv.live.LiveFeeds
 import com.sammykins.ptv.live.LiveKey
 import com.sammykins.ptv.live.SealedLiveKey
 import com.sammykins.ptv.live.TimetableKey
+import com.sammykins.ptv.map.Tiles
 import com.sammykins.ptv.nearby.PhoneWhereabouts
 import com.sammykins.ptv.nearby.Whereabouts
 import com.sammykins.ptv.planner.Planner
@@ -37,6 +38,7 @@ class Parts(
     val recents: Recents,
     val saved: Saved,
     val addresses: Addresses,
+    val tiles: Tiles,
     /** Unix time. */
     val now: () -> Long,
 ) {
@@ -48,7 +50,7 @@ class Parts(
             val now = { System.currentTimeMillis() / 1000 }
             val timetables =
                 Timetables(File(app.filesDir, "timetable"), Timetables.NEWEST, { LocalDate.now(Melbourne) }) { Planner(it, feeds::latest) }
-            return Parts(key, timetableKey, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), PhoneAddresses(app), now)
+            return Parts(key, timetableKey, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
         }
     }
 }

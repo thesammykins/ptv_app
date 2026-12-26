@@ -91,6 +91,12 @@ class Planner(
         others: List<Trip>,
     ): Followed = ask(Question(follow = Follow(trip.sent(), to.id, to.spot, now, others.map { it.sent() })))
 
+    /** Where rides go on a map. */
+    suspend fun track(rides: List<RideKey>): Track = ask(Question(track = Rides(rides)))
+
+    /** Where the vehicle for these rides was last seen, or null when nobody has said. */
+    suspend fun seen(rides: List<RideKey>): Seen? = ask<Sighting>(Question(seen = Rides(rides))).seen
+
     private fun Trip.sent() = legs.map { FollowLeg(it.walk, it.ride?.key) }
 
     /** Finishes the question in hand and gives back the memory. */
