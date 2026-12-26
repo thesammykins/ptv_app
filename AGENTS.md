@@ -68,5 +68,5 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 - Changing the Blood version means changing `blood/workspace.blood`, `tools/install-blood.sh` and `blood/package.lock` together. After changing the core's `rev`, run `blood pkg lock`. Tags in `ptv_cli` publish releases, so don't make one for this.
 - Run `./gradlew :app:buildTimetable --rerun` before a build that people install, so the timetable inside it is PTV's newest. Without `--rerun` it stays as it was until the core changes.
 - Changing the core means changing `rev` in both `blood/bridge/package.blood` and `blood/pack/package.blood`. A timetable in another format is replaced by the one inside the app.
-- Versions up to 0.7 read `timetable-7.json` on `ptv_cli`'s `timetable` release instead, which a daily job there writes.
+- Versions up to 0.7 read `timetable-7.json` on `ptv_cli`'s `timetable` release instead. Nothing refreshes it any more, so they stop working after 28 March 2027.
 - Orbs can't run an Android emulator, so say what still needs a phone.
