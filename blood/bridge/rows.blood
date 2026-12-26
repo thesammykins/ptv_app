@@ -39,15 +39,7 @@ struct NoticeRow {
     extra: Option<u64>
 }
 
-fn notice_row(n: ptv.trips.Notified) -> NoticeRow { NoticeRow { id: if n.entity.is_empty() { "${n.id}" } else { n.entity.clone() }, title: n.title.clone(), text: n.text.clone(), trouble: spoils_any(n), extra: n.extra } }
-
-/// One service or a lift is trouble for some riders, and not for the whole line.
-fn spoils_any(n: ptv.trips.Notified) -> bool { is_trouble(n) && n.service is .None && !n.is_step_free() }
-
-/// The Timetable API also tells riders about holiday timetables and longer trains.
-fn is_trouble(n: ptv.trips.Notified) -> bool { !n.planned && n.service_change && !ROUTINE.any({ k => std.text.eq_fold(k, n.kind) }) }
-
-const ROUTINE: [str; 2] = ["Service Information", "Timetable/Route Changes"]
+fn notice_row(n: ptv.trips.Notified) -> NoticeRow { NoticeRow { id: n.key(), title: n.title.clone(), text: n.text.clone(), trouble: n.spoils_any(), extra: n.extra } }
 
 /// What PTV says now about lines in these modes, or in all of them when there are none. Only Metro's trains and Melbourne's
 /// trams have notices in the live feeds. The ones about buses and V/Line come from the Timetable API, which needs a second key.

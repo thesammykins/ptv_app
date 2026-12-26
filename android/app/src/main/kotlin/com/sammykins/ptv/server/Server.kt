@@ -34,6 +34,8 @@ data class Joined(
     val live: Boolean = false,
     /** Whether it has one for notices about buses and V/Line. */
     val notices: Boolean = false,
+    /** Whether it sends alerts to phones that have a push app. */
+    val alerts: Boolean = false,
     val standing: Standing = Standing.Answers,
 )
 
@@ -49,6 +51,14 @@ enum class Standing {
     @SerialName("removed")
     Removed,
 }
+
+/** Where a push app takes messages for this phone, and the keys to lock them with, as Web Push has them. */
+@Serializable
+data class Letterbox(
+    val endpoint: String,
+    val p256dh: String,
+    val auth: String,
+)
 
 /** One more phone can join with this [link], which [qr] also holds: the squares of a QR code, row by row, 1 for dark. */
 @Serializable
@@ -82,6 +92,13 @@ class Server(
     private data class Offer(
         val live: Boolean,
         val notices: Boolean,
+        val alerts: Boolean = false,
+    )
+
+    @Serializable
+    private data class Alerts(
+        val to: Letterbox,
+        val lines: List<String>,
     )
 
     private class Said(
@@ -130,7 +147,7 @@ class Server(
             when {
                 offer != null -> {
                     quietUntil = 0
-                    change(me) { it.copy(live = offer.live, notices = offer.notices, standing = Standing.Answers) }
+                    change(me) { it.copy(live = offer.live, notices = offer.notices, alerts = offer.alerts, standing = Standing.Answers) }
                 }
                 said?.status == HttpURLConnection.HTTP_UNAUTHORIZED -> change(me) { it.copy(standing = Standing.Removed) }
                 else -> isSilent(me)
@@ -162,6 +179,17 @@ class Server(
     suspend fun invite(): Invited? {
         val me = shown.value ?: return null
         return withContext(Dispatchers.IO) { ask("POST", me, "/v1/invitations")?.takeIf { it.status == HttpURLConnection.HTTP_OK }?.let { read<Invited>(it.body) } }
+    }
+
+    /** Has the server send trouble on [lines] there, or stop when [to] is null. Says whether it will. */
+    suspend fun alert(
+        to: Letterbox?,
+        lines: List<String>,
+    ): Boolean {
+        val me = shown.value?.takeIf { it.standing != Standing.Removed } ?: return false
+        val said = withContext(Dispatchers.IO) { if (to == null) ask("DELETE", me, "/v1/phones/me/alerts") else ask("PUT", me, "/v1/phones/me/alerts", Json.encodeToString(Alerts(to, lines))) }
+        if (said?.status == HttpURLConnection.HTTP_UNAUTHORIZED) change(me) { it.copy(standing = Standing.Removed) }
+        return said?.status == HttpURLConnection.HTTP_NO_CONTENT
     }
 
     /** Leaves even when the server can't be told. */
@@ -261,7 +289,8 @@ class Server(
         method: String,
         me: Joined,
         path: String,
-    ) = send(method, me.host, path, me.key, null)
+        body: String? = null,
+    ) = send(method, me.host, path, me.key, body)
 
     /** Null when there's no answer, or something in the way gives its own. */
     private fun send(

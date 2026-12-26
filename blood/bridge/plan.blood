@@ -154,7 +154,7 @@ fn ways_in(t: ptv.pack.Network, id: str, at: Option<Here>) -> Option<Vec<ptv.pla
 /// late as it is, and walks on from each ride when it gets in.
 fn trip(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, c: ptv.trips.Choice) -> Trip {
     let trouble: Vec<str> = []
-    for n in news.on(c) { if is_trouble(n) && n.is_here(t, c) && !trouble.contains(n.title) { trouble.push(n.title.clone()) } }
+    for n in news.on(c) { if n.is_trouble() && n.is_here(t, c) && !trouble.contains(n.title) { trouble.push(n.title.clone()) } }
     let legs: Vec<LegRow> = []
     let ready: Option<i64> = .None
     for i in 0..c.j.legs.len() {

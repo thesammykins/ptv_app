@@ -69,21 +69,10 @@ fn line(mut t: ptv.pack.Timetable, zone: time.TimeZone, l: LineAt) -> str needs 
 }
 
 fn watch(t: ptv.pack.Timetable, zone: time.TimeZone, w: Watch) -> str needs { Phone } {
-    let lines: Vec<(str, Vec<u64>)> = []
-    let modes: Vec<u64> = []
-    for id in w.lines {
-        let .Some(r) = route(t.net, id) else { continue }
-        lines.push((id.clone(), ptv.lookup.line_routes(t, r)))
-        modes.push(t.net.routes[r].mode)
-    }
-    if lines.is_empty() { return std.json.encode(Troubles { troubles: [] }) }
-    let troubles: Vec<Trouble> = []
-    for n in alerts(t, zone, modes, w.now) {
-        if !spoils_any(n) || !n.applies(zone, w.now, w.now + 1) { continue }
-        let about = [l.0.clone() for l in lines if l.1.any({ r => n.is_about(t.net.routes[r]) })]
-        if !about.is_empty() { troubles.push(Trouble { notice: notice_row(n), lines: about }) }
-    }
-    std.json.encode(Troubles { troubles })
+    let modes = [t.net.routes[r].mode for r in 0..t.net.routes.len() if w.lines.contains(t.net.routes[r].id)]
+    if modes.is_empty() { return std.json.encode(Troubles { troubles: [] }) }
+    let found = ptv.trips.troubles(t.net, zone, w.lines, alerts(t, zone, modes, w.now), w.now)
+    std.json.encode(Troubles { troubles: [Trouble { notice: notice_row(x.notice), lines: x.lines.clone() } for x in found] })
 }
 
 fn works(t: ptv.pack.Timetable, zone: time.TimeZone, w: Works) -> str {

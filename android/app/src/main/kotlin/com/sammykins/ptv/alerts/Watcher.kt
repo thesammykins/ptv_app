@@ -2,6 +2,7 @@ package com.sammykins.ptv.alerts
 
 import com.sammykins.ptv.planner.Kind
 import com.sammykins.ptv.planner.Replaced
+import com.sammykins.ptv.planner.Trouble
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.Melbourne
@@ -37,9 +38,15 @@ class Watcher(
 ) {
     /** Trouble on their lines now, when they're travelling and haven't heard about it. */
     suspend fun trouble(): List<Alert> {
-        val at = now()
-        if (follows.lines.isEmpty() || follows.travel.next(at)?.contains(at) != true) return emptyList()
-        val troubles = timetables.glance { watch(follows.lines.map { it.line.id }, at) }.orEmpty()
+        if (follows.lines.isEmpty() || !isTravelling) return emptyList()
+        return news(timetables.glance { watch(follows.lines.map { it.line.id }, now()) }.orEmpty())
+    }
+
+    private val isTravelling get() = now().let { follows.travel.next(it)?.contains(it) == true }
+
+    /** What of this the rider should hear about now. */
+    fun news(troubles: List<Trouble>): List<Alert> {
+        if (!isTravelling) return emptyList()
         return troubles.filter { follows.isNew(it.notice.id) }.groupBy { Said(it.notice.title, it.notice.rest()) }.map { (said, same) ->
             val about = same.flatMap { it.lines }.toSet()
             Alert(same.map { it.notice.id }, follows.lines.filter { it.line.id in about }, said, planned = false)

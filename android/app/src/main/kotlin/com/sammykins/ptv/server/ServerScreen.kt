@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screens
+import com.sammykins.ptv.alerts.PushSheet
 import com.sammykins.ptv.search.Field
 import com.sammykins.ptv.settings.Setting
 import com.sammykins.ptv.ui.Corners
@@ -89,8 +90,13 @@ private fun ColumnScope.Member(
 ) {
     val key by parts.key.current.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val soon by parts.push.on.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { parts.server.check() }
+    var hurrying by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        parts.server.check()
+        parts.push.tell()
+    }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
         val trouble =
             when (joined.standing) {
@@ -102,7 +108,12 @@ private fun ColumnScope.Member(
             val instead = if (key == null) "Times are from the timetable." else "Your own key is giving live times."
             Text("$trouble $instead", Modifier.padding(bottom = 14.dp).fillMaxWidth().clip(Corners(Corners.GROUP).shape()).background(MaterialTheme.colorScheme.item).padding(horizontal = 18.dp, vertical = 14.dp), style = Type.body)
         }
-        if (joined.standing != Standing.Removed) Setting("Add a phone", "", 0, 1) { adding = true }
+        if (joined.standing != Standing.Removed) {
+            val answers = joined.standing == Standing.Answers
+            val alerts = if (answers && soon) "Within a minute" else if (answers || key != null) "Every 15 min" else "Planned works only"
+            Setting("Alerts", alerts, 0, 1, onClick = if (joined.alerts) ({ hurrying = true }) else null)
+            Setting("Add a phone", "", 0, 1) { adding = true }
+        }
     }
     SideButtons(
         listOf(
@@ -113,6 +124,7 @@ private fun ColumnScope.Member(
         ),
     )
     if (adding) AddPhone(parts.server) { adding = false }
+    if (hurrying) PushSheet(parts.push) { hurrying = false }
 }
 
 /** Shows a code that lets one more phone join, and a new one when that runs out. */

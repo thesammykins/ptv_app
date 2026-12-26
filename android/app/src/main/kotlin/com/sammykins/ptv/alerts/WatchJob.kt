@@ -28,14 +28,14 @@ class WatchJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val parts = (application as PtvApp).parts
-        val watcher = Watcher(parts.follows, parts.timetables, parts.now)
         work =
             CoroutineScope(Dispatchers.Main).launch {
-                val alerts = if (params.jobId == TROUBLE) watcher.trouble() else watcher.works(Clock(DateFormat.is24HourFormat(this@WatchJob)))
+                val alerts = if (params.jobId == TROUBLE) parts.watcher.trouble() else parts.watcher.works(Clock(DateFormat.is24HourFormat(this@WatchJob)))
                 for (alert in alerts) {
                     alert.show(this@WatchJob)
                     parts.follows.hear(alert.ids)
                 }
+                if (params.jobId == TROUBLE) parts.push.tell()
                 jobFinished(params, false)
                 set(this@WatchJob, params.jobId, parts.follows, parts.now())
             }

@@ -84,8 +84,8 @@ android {
         applicationId = "com.sammykins.ptv"
         minSdk = 31
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.12"
+        versionCode = 13
+        versionName = "0.13"
         // Blood can't build for x86-64 emulators yet: https://github.com/anomalyco/blood/issues/335
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -141,4 +141,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    // It asks for the Tink that's for servers.
+    implementation(libs.unifiedpush) { exclude("com.google.crypto.tink", "tink") }
+    runtimeOnly(libs.tink)
 }
