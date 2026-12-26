@@ -32,6 +32,14 @@ data class Step(
     val brief get() = listOfNotNull(detail.ifEmpty { null }, warning).joinToString(if (warning?.first()?.isDigit() == true) ", " else ". ")
 }
 
+/** How long before their stop a rider hears about it, in seconds. PTV's live times are too rough for less, and trams often stop every minute. */
+private const val READY = 120L
+
+/** The ride that is about to end for the rider, or null. One this short from the start says nothing they don't know. */
+fun Following.ending(now: Long): Stage.Ride? = itinerary.rides.find { now in it.depart..<it.arrive && it.isEnding(now) && it.arrive - it.depart > READY }
+
+private fun Stage.Ride.isEnding(now: Long) = arrive - now <= READY
+
 /** The step at one moment, and why the app changed the trip for as long as that is news. */
 fun Following.stepAt(
     now: Long,
@@ -110,14 +118,21 @@ private fun Itinerary.riding(
     val stay = ride.stays.find { it.at == left.first().name }
     val (then, thenWarning) = after(i, clock)
     val warning = late(ride.late)?.let { "The ${clock.time(ride.due)} left $it" }
-    if (stay != null && left.size > 1) {
+    val ending = ride.isEnding(now)
+    if (stay != null && left.size > 1 && !ending) {
         val rest = "${some(left.size, "stop")} to $to"
         val detail = stay.becomes?.let { "It becomes the ${it.name} ${it.kind.word()}, $rest" } ?: rest
         return Step("Stay on at ${shortName(stay.at)}", part.line, part.toward, detail, warning, then, thenWarning)
     }
-    val soon = left.size < 2
-    val todo = if (soon) "Get off next at $to" else if (sooner) "Get off at $to" else "Stay on to $to"
-    return Step(todo, part.line, part.toward, "${some(left.size, "stop")}, ${clock.time(ride.arrive)}", warning, then, thenWarning, soon)
+    val next = left.size < 2
+    val todo =
+        when {
+            ending -> "Get off in ${Math.ceilDiv(ride.arrive - now, 60L)} min at $to"
+            next -> "Get off next at $to"
+            sooner -> "Get off at $to"
+            else -> "Stay on to $to"
+        }
+    return Step(todo, part.line, part.toward, "${some(left.size, "stop")}, ${clock.time(ride.arrive)}", warning, then, thenWarning, soon = next || ending)
 }
 
 /** What follows the ride at [i], and what could go wrong with it. */

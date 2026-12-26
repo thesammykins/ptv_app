@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import com.sammykins.ptv.PtvApp
 import com.sammykins.ptv.R
 import com.sammykins.ptv.planner.Rescue
+import com.sammykins.ptv.planner.RideKey
 import com.sammykins.ptv.ui.Clock
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -35,6 +36,9 @@ class WayService : Service() {
 
     /** The last change that the rider has been told about. */
     private var told: Rescue? = null
+
+    /** Where the rider last heard that they have to get off. */
+    private var toldStop: RideKey? = null
 
     /** The notice isn't kept up to date while nobody can see it, so it's old when the screen turns on. */
     private val wake =
@@ -62,7 +66,8 @@ class WayService : Service() {
                 if (it == null) return@collectLatest stopSelf()
                 while (true) {
                     awake.acquire(AWAKE)
-                    if (power.isInteractive || it.switch?.rescue !== told) show()
+                    val news = isNews(it)
+                    if (power.isInteractive || news) show(it, news)
                     delay(EVERY)
                 }
             }
@@ -89,9 +94,26 @@ class WayService : Service() {
 
     private fun show() {
         val following = parts.follower.current.value ?: return
+        show(following, isNews(following))
+    }
+
+    /** Whether the trip has changed or the rider's stop is close. It says so once for each. */
+    private fun isNews(following: Following): Boolean {
+        val now = parts.now()
         val change = following.switch?.rescue
-        val notice = wayNotice(this, following, parts.now(), Clock(DateFormat.is24HourFormat(this)), news = change != null && change !== told)
+        val stop = following.ending(now)?.keys?.last()
+        val news = (change != null && change !== told) || (stop != null && stop != toldStop)
         told = change
+        // PTV can guess wrong about a bus. When the stop turns out to be a while away, it's worth saying again.
+        toldStop = stop ?: toldStop?.takeIf { last -> following.itinerary.rides.any { it.keys.last() == last && it.arrive - now in 1..<AGAIN } }
+        return news
+    }
+
+    private fun show(
+        following: Following,
+        news: Boolean,
+    ) {
+        val notice = wayNotice(this, following, parts.now(), Clock(DateFormat.is24HourFormat(this)), news)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, NOTICE, notice, type)
     }
@@ -100,6 +122,9 @@ class WayService : Service() {
         const val STOP = "stop"
         private const val NOTICE = 1
         private const val EVERY = 10_000L
+
+        /** How far off a stop has to be, in seconds, to say again that it's close. */
+        private const val AGAIN = 240L
 
         /** How long the phone may stay awake if this stops asking. */
         private const val AWAKE = 60_000L
