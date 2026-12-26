@@ -40,6 +40,7 @@ import com.sammykins.ptv.ui.Title
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.dayAndMonth
+import com.sammykins.ptv.ui.dayOf
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberPresses
@@ -65,7 +66,7 @@ fun SettingsScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
             Setting("Live times", if (key == null) "Add key" else "On", 0, 2) { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
             Setting("Bus and V/Line notices", if (timetableKey == null) "Add key" else "On", 1, 2) { screens.open(Screen.Key(Screen.Key.For.Notices)) }
-            Setting("Timetable", "Until ${dayAndMonth(LocalDate.ofEpochDay(opened.lastDay))}", 0, 2)
+            Setting("Timetable", "Until ${dayAndMonth(LocalDate.ofEpochDay(opened.lastDay))}", 0, 2, "Last updated ${dayAndMonth(dayOf(opened.builtAt))}")
             Setting("Location", if (allowed) "Allowed" else "Not allowed", 1, 2) {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
             }
@@ -82,13 +83,17 @@ private fun Setting(
     value: String,
     i: Int,
     count: Int,
+    note: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val presses = rememberPresses()
     val surface = Modifier.padding(bottom = if (i == count - 1) 14.dp else SEAM).springy(presses, Corners.down(i, count), Corners.GROUP, MaterialTheme.colorScheme.item)
     val press = if (onClick == null) surface else surface.clickable(presses, LocalIndication.current, role = Role.Button, onClick = onClick)
     FlowRow(press.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.padding(end = 16.dp), style = Type.body)
+        Column(Modifier.padding(end = 16.dp)) {
+            Text(name, style = Type.body)
+            if (note != null) Text(note, color = MaterialTheme.colorScheme.quiet, style = Type.small)
+        }
         Text(value, color = MaterialTheme.colorScheme.quiet, style = Type.body)
     }
 }
