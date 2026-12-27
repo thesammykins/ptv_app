@@ -97,28 +97,32 @@ struct PlaceList: View {
 
     var body: some View {
         let rows = rows
-        List {
-            if let why = isLost ? "That address can’t be looked up now" : rows.isEmpty ? nothing : nil { Text(why).foregroundStyle(.secondary).padding(.vertical, 12).plainRow() }
-            ForEach(rows) { row in
-                Button { if let address = row.address { (picked, isLost) = (address, false) } else { pick(row.place) } } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: symbol).accessibilityHidden(true)
-                        WordsAndCount {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(row.name)
-                                if !row.detail.isEmpty { Text(row.detail).font(.subheadline).foregroundStyle(.secondary) }
+        ScrollViewReader { list in
+            List {
+                if let why = isLost ? "That address can’t be looked up now" : rows.isEmpty ? nothing : nil { Text(why).foregroundStyle(.secondary).padding(.vertical, 12).plainRow() }
+                ForEach(rows) { row in
+                    Button { if let address = row.address { (picked, isLost) = (address, false) } else { pick(row.place) } } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: symbol).accessibilityHidden(true)
+                            WordsAndCount {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(row.name)
+                                    if !row.detail.isEmpty { Text(row.detail).font(.subheadline).foregroundStyle(.secondary) }
+                                }
+                                .multilineTextAlignment(.leading)
+                            } count: {
+                                if let distance = row.distance { Text(distance).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
                             }
-                            .multilineTextAlignment(.leading)
-                        } count: {
-                            if let distance = row.distance { Text(distance).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
                         }
+                        .frame(minHeight: 40).contentShape(.rect)
                     }
-                    .frame(minHeight: 40).contentShape(.rect)
+                    .tint(.primary).plainRow()
                 }
-                .tint(.primary).plainRow()
             }
+            .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively)
+            // Other words start again at the top.
+            .onChange(of: text) { if let first = rows.first { list.scrollTo(first.id, anchor: .top) } }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively)
         .task(id: text) { await look() }
         .task(id: maps.said) {
             guard let said = maps.said else { return }

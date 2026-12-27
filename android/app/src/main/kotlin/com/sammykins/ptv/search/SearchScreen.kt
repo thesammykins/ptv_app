@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -20,6 +21,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +137,16 @@ fun SearchScreen(
     val found = if (text.isEmpty()) emptyList() else found(text, stops?.answer, addresses, screens.here).filter { place -> !place.isSame(to) && saved.none { it.place.isSame(place) } }
     val here = text.isEmpty() && to != null
     val looked = text.isNotEmpty() && stops?.text == text && addresses?.text == text
+    // A list stays at its first row when others go in above it, and hides them. Asking as the rows change, before they're laid out, is the only time that it listens.
+    val list = rememberLazyListState()
+    DisposableEffect(text, stops) {
+        list.requestScrollToItem(0)
+        onDispose {}
+    }
+    DisposableEffect(addresses) {
+        if (!list.canScrollBackward) list.requestScrollToItem(0)
+        onDispose {}
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar(screens::back) {
             Field(
@@ -146,7 +158,7 @@ fun SearchScreen(
         }
         val count = (if (here) 1 else 0) + saved.size + recent.size + found.size
         val before = count - found.size - recent.size
-        LazyColumn(Modifier.fillMaxSize().arrives(1), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
+        LazyColumn(Modifier.fillMaxSize().arrives(1), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
             if (here) item { PlaceRow(Glyphs.Here, "Your location", "", Corners.down(0, count)) { choose(null) } }
             if (looked && count == 0) item { Text(if (addresses?.answer == null) "No stop has that name, and addresses can’t be looked up now" else "No stop or address has that name", Modifier.padding(12.dp), MaterialTheme.colorScheme.quiet, style = Type.body) }
             itemsIndexed(saved, key = { _, it -> it.place.key }) { i, it -> PlaceRow(it.label.icon, it.name, it.where, Corners.down(before - saved.size + i, count)) { choose(it.place) } }
