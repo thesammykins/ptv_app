@@ -53,10 +53,20 @@ object Type {
     val field = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
     val button = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
     val title = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
-    val minutes = TextStyle(fontSize = 30.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
-    val scheduled = TextStyle(fontSize = 22.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR)
-    val todo = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold)
-    val now = TextStyle(fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
+
+    /** Where a line goes, in a list. */
+    val sign = TextStyle(fontSize = 16.sp, lineHeight = 19.sp)
+
+    /** How long until something leaves, or when. Each is for a list and then for a line's own card. */
+    val minutes = TextStyle(fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR)
+    val time = TextStyle(fontSize = 22.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
+    val hugeMinutes = TextStyle(fontSize = 68.sp, lineHeight = 64.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR)
+    val hugeTime = TextStyle(fontSize = 52.sp, lineHeight = 64.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR)
+
+    /** How many stops are left. */
+    val count = TextStyle(fontSize = 32.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = TABULAR)
+    val now = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+    val beside = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR)
     val detail = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontFeatureSettings = TABULAR)
 }
 

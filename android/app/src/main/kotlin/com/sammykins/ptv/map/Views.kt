@@ -2,7 +2,6 @@ package com.sammykins.ptv.map
 
 import com.sammykins.ptv.planner.Here
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.asinh
 import kotlin.math.floor
 import kotlin.math.log2
@@ -46,7 +45,4 @@ data class View(
 
         private const val TINY = 1e-12
     }
-
-    /** How far another view's middle is from this one's, in dp, along the longer of the two directions. */
-    fun apart(other: View) = maxOf(abs(other.middle.x - middle.x), abs(other.middle.y - middle.y)) * world
 }

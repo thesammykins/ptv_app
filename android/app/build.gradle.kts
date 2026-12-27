@@ -84,8 +84,8 @@ android {
         applicationId = "com.sammykins.ptv"
         minSdk = 31
         targetSdk = 37
-        versionCode = 13
-        versionName = "0.13"
+        versionCode = 14
+        versionName = "0.14"
         // Blood can't build for x86-64 emulators yet: https://github.com/anomalyco/blood/issues/335
         ndk { abiFilters += "arm64-v8a" }
     }

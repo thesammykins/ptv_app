@@ -6,10 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,10 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LocalClock
@@ -36,17 +43,19 @@ import com.sammykins.ptv.ui.springy
 fun WayBar(
     following: Following,
     now: Long,
-    onClick: () -> Unit,
+    onClick: (Line?) -> Unit,
 ) {
     val step = following.stepAt(now, LocalClock.current)
     val presses = rememberPresses()
     val ink = MaterialTheme.colorScheme.onPrimaryContainer
     Row(
         Modifier
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+            .padding(start = 10.dp, end = 10.dp, bottom = 12.dp)
             .fillMaxWidth()
+            .shadow(6.dp, RoundedCornerShape(28.dp), clip = false)
             .springy(presses, Corners(28.dp), 16.dp, MaterialTheme.colorScheme.primaryContainer)
-            .clickable(presses, LocalIndication.current, onClickLabel = "Go back to your trip", role = Role.Button, onClick = onClick)
+            .clickable(presses, LocalIndication.current, onClickLabel = "Go back to your trip", role = Role.Button) { onClick(step.line) }
             .heightIn(min = 64.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         Arrangement.spacedBy(12.dp),

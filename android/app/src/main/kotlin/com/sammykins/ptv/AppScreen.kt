@@ -5,15 +5,31 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -23,10 +39,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -34,10 +53,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -45,6 +71,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sammykins.ptv.live.KeyScreen
+import com.sammykins.ptv.map.CityMap
+import com.sammykins.ptv.map.Sights
+import com.sammykins.ptv.map.Tiles
 import com.sammykins.ptv.nearby.LineScreen
 import com.sammykins.ptv.nearby.NearbyScreen
 import com.sammykins.ptv.search.SearchScreen
@@ -54,13 +83,20 @@ import com.sammykins.ptv.settings.SettingsScreen
 import com.sammykins.ptv.timetable.Timetable
 import com.sammykins.ptv.timetable.TimetableScreen
 import com.sammykins.ptv.trips.TripsScreen
+import com.sammykins.ptv.ui.FLOATING
+import com.sammykins.ptv.ui.LINE_MAP
+import com.sammykins.ptv.ui.LocalPassage
+import com.sammykins.ptv.ui.LocalRoom
+import com.sammykins.ptv.ui.Passage
+import com.sammykins.ptv.ui.RIDE_MAP
 import com.sammykins.ptv.ui.ground
 import com.sammykins.ptv.ui.rememberNow
+import com.sammykins.ptv.ui.rememberRoom
 import com.sammykins.ptv.way.Following
 import com.sammykins.ptv.way.OnTheWayScreen
 import com.sammykins.ptv.way.OtherWays
-import com.sammykins.ptv.way.RideMap
 import com.sammykins.ptv.way.WayBar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -102,10 +138,11 @@ fun AppScreen(
     // Trying again starts this again, so that only one of them is ever fetching a timetable.
     var tries by remember { mutableIntStateOf(0) }
     LaunchedEffect(tries) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { refresh() } }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.ground).safeDrawingPadding()) {
+    val room = rememberRoom()
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.ground)) {
         when (val ready = timetable) {
-            is Timetable.Ready -> Ready(parts, ready, screens, end, onGo, onFollow)
-            else -> TimetableScreen(ready, onAllow = parts.timetables::allow, onRetry = { tries++ })
+            is Timetable.Ready -> CompositionLocalProvider(LocalRoom provides room) { Ready(parts, ready, screens, end, onGo, onFollow) }
+            else -> Box(Modifier.safeDrawingPadding()) { TimetableScreen(ready, onAllow = parts.timetables::allow, onRetry = { tries++ }) }
         }
         screens.invitation?.let { invitation ->
             JoinSheet(parts.server, invitation) { joined ->
@@ -115,7 +152,8 @@ fun AppScreen(
                 if (joined) tries++
             }
         }
-        SnackbarHost(snacks, Modifier.align(Alignment.BottomCenter)) { Snackbar(it, shape = RoundedCornerShape(16.dp)) }
+        val floats = if (screens.top == Screen.Nearby) FLOATING - 12.dp else 0.dp
+        SnackbarHost(snacks, Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(bottom = floats).width(room.pane)) { Snackbar(it, shape = RoundedCornerShape(16.dp)) }
     }
 }
 
@@ -135,34 +173,111 @@ private fun Ready(
     BackHandler(screens.canGoBack, screens::back)
     val kept = rememberSaveableStateHolder()
     val motion = MaterialTheme.motionScheme
+    val room = LocalRoom.current
     val shift = with(LocalDensity.current) { 32.dp.roundToPx() }
+    var sights by remember { mutableStateOf<Sights?>(null) }
     // The bar lies over the screens, and only those that show it leave room. Then one on its way out doesn't jump.
     var barHeight by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxSize()) {
-        AnimatedContent(screens.shown, Modifier.fillMaxSize(), { move(motion, shift) }, contentKey = { it.number }, label = "screen") { (number, screen) ->
-            kept.SaveableStateProvider(number) {
-                DisposableEffect(Unit) { onDispose { if (!screens.isOpen(number)) kept.removeState(number) } }
-                val room = if (following != null && screens.showBarOn(screen)) with(LocalDensity.current) { barHeight.toDp() } else 0.dp
-                Box((if (number == screens.number) Modifier else Modifier.untouchable()).padding(bottom = room)) {
-                    when (screen) {
-                        Screen.Nearby -> NearbyScreen(parts, planner, screens)
-                        is Screen.Line -> LineScreen(parts, planner, screens, screen, onGo, onFollow)
-                        is Screen.Search -> SearchScreen(parts, planner, screens, screen)
-                        is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, onGo)
-                        Screen.Settings -> SettingsScreen(parts, timetable.opened, screens, onFollow)
-                        Screen.Server -> ServerScreen(parts, screens)
-                        is Screen.Key -> KeyScreen(parts, screens, screen)
-                        Screen.OnTheWay -> OnTheWay(parts, lastOf(following), screens, onEnd)
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+        Ground(parts.tiles, sights, screens.top) { sights = null }
+        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).width(room.pane).fillMaxHeight()) {
+            AnimatedContent(screens.shown, Modifier.fillMaxSize(), { move(motion, shift) }, contentKey = { it.number }, label = "screen") { (number, screen) ->
+                val on = number == screens.number
+                val other = if (on) screens.left else screens.top
+                val passage = remember(other) { Passage(this@SharedTransitionLayout, this, carries(screen, other), other) }
+                // What the last screen showed stays until this one has something better, or its sheet covers the map.
+                val see = { it: Sights? -> if (it != null && number == screens.number) sights = it }
+                kept.SaveableStateProvider(number) {
+                    DisposableEffect(Unit) { onDispose { if (!screens.isOpen(number)) kept.removeState(number) } }
+                    val bar = if (following != null && screens.showBarOn(screen)) with(LocalDensity.current) { barHeight.toDp() } else 0.dp
+                    CompositionLocalProvider(LocalPassage provides passage) {
+                        val settled = remember(on) { mutableStateOf(false) }
+                        LaunchedEffect(on) {
+                            delay(DOUBLE_TAP)
+                            settled.value = true
+                        }
+                        Box(if (on && settled.value) Modifier else Modifier.untouchable()) {
+                            when (screen) {
+                                Screen.Nearby -> NearbyScreen(parts, planner, screens, bar, see)
+                                is Screen.Line -> LineScreen(parts, planner, screens, screen, bar, see, onGo, onFollow)
+                                is Screen.Search -> Whole { SearchScreen(parts, planner, screens, screen) }
+                                is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, bar, onGo)
+                                Screen.Settings -> Whole { SettingsScreen(parts, timetable.opened, screens, onFollow) }
+                                Screen.Server -> Whole { ServerScreen(parts, screens) }
+                                is Screen.Key -> Whole { KeyScreen(parts, screens, screen) }
+                                Screen.OnTheWay -> OnTheWay(parts, lastOf(following), screens, see, onEnd)
+                            }
+                        }
                     }
                 }
             }
-        }
-        val bar = Modifier.align(Alignment.BottomCenter).onSizeChanged { if (it.height > 0) barHeight = it.height }
-        AnimatedVisibility(following != null && screens.showBarOn(screens.top), bar, slideInVertically(motion.defaultSpatialSpec()) { it }, fadeOut(motion.fastEffectsSpec())) {
-            lastOf(following)?.let { WayBar(it, rememberNow(parts.now), screens::openWay) }
+            // On the first screen it's above the dock.
+            val up by animateDpAsState(if (screens.top == Screen.Nearby) FLOATING - 12.dp else 0.dp, motion.defaultSpatialSpec(), label = "bar")
+            val bar = Modifier.align(Alignment.BottomCenter).renderInSharedTransitionScopeOverlay(3f).offset { IntOffset(0, -up.roundToPx()) }.onSizeChanged { if (it.height > 0) barHeight = it.height }
+            AnimatedVisibility(following != null && screens.showBarOn(screens.top), bar, slideInVertically(motion.defaultSpatialSpec()) { it }, fadeOut(motion.fastEffectsSpec())) {
+                lastOf(following)?.let { WayBar(it, rememberNow(parts.now), screens::openWay) }
+            }
         }
     }
 }
+
+/** A screen with nothing that floats, which stays clear of the phone's own buttons and its keyboard. */
+@Composable
+private fun Whole(content: @Composable () -> Unit) = Box(Modifier.safeDrawingPadding()) { content() }
+
+/** Whether parts of one of these screens go on to the other. */
+private fun carries(
+    one: Screen,
+    other: Screen,
+): Boolean {
+    val lines = { it: Screen -> it == Screen.Nearby || it is Screen.Line || it == Screen.OnTheWay }
+    return (lines(one) && lines(other)) || setOf(one, other).let { Screen.Nearby in it && it.any { screen -> screen is Screen.Search && screen.trips == null } }
+}
+
+/**
+ * The map, and the sheet that everything else is on. On a phone the sheet covers the map until a screen has something to
+ * show on it. In a wide window it's beside the map.
+ */
+@Composable
+private fun Ground(
+    tiles: Tiles,
+    sights: Sights?,
+    top: Screen,
+    onCovered: () -> Unit,
+) {
+    val room = LocalRoom.current
+    val window = LocalWindowInfo.current.containerDpSize
+    val sides = WindowInsets.safeDrawing.asPaddingValues()
+    val start = sides.calculateStartPadding(LayoutDirection.Ltr)
+    val above = sides.calculateTopPadding()
+    val high = if (!room.map) null else if (top is Screen.Line) LINE_MAP else if (top == Screen.OnTheWay) RIDE_MAP else null
+    val edge by animateDpAsState(if (room.wide) start + room.pane else if (high != null) above + high else 0.dp, MaterialTheme.motionScheme.slowSpatialSpec(), label = "sheet")
+    val shows by remember(room) { derivedStateOf { room.wide || edge > 0.5.dp } }
+    LaunchedEffect(shows) { if (!shows) onCovered() }
+    val last = remember { arrayOf(LINE_MAP) }
+    if (high != null) last[0] = high
+    if (shows) {
+        // Its round corners show a little more of the map.
+        val size = if (room.wide) Size((window.width - start - room.pane + ROUND).value, window.height.value) else Size(window.width.value, (above + RIDE_MAP + ROUND).value)
+        val clear =
+            if (room.wide) {
+                Rect(ROUND.value, above.value, size.width - sides.calculateEndPadding(LayoutDirection.Ltr).value, size.height - sides.calculateBottomPadding().value)
+            } else {
+                Rect(0f, above.value, size.width, (above + last[0]).value)
+            }
+        CityMap(tiles, sights, size, clear, Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
+    }
+    val colour = MaterialTheme.colorScheme.ground
+    Canvas(Modifier.fillMaxSize()) {
+        val at = edge.toPx().coerceAtLeast(0f)
+        val round = CornerRadius(minOf(at, ROUND.toPx()))
+        // The corners at the far side are past the edge of the screen.
+        val over = ROUND.toPx()
+        if (room.wide) drawRoundRect(colour, Offset(-over, 0f), Size(at + over, size.height), round) else drawRoundRect(colour, Offset(0f, at), Size(size.width, size.height - at + over), round)
+    }
+}
+
+private val ROUND = 30.dp
 
 /** The last trip there was, so that what shows it can fade out after it ends. */
 @Composable
@@ -177,11 +292,12 @@ private fun OnTheWay(
     parts: Parts,
     trip: Following?,
     screens: Screens,
+    onSee: (Sights?) -> Unit,
     onEnd: (Following) -> Unit,
 ) {
     if (trip == null) return
+    OnTheWayScreen(parts, screens, trip, onSee, onDone = parts.follower::stop, onEnd = { onEnd(trip) }, onOther = { screens.otherWays = true })
     val now = rememberNow(parts.now)
-    OnTheWayScreen(trip, now, screens::back, onDone = parts.follower::stop, onEnd = { onEnd(trip) }, onOther = { screens.otherWays = true }) { RideMap(parts, trip.planner, it, now) }
     if (screens.otherWays && trip.ways(now).size > 1) {
         OtherWays(trip, now, onDismiss = { screens.otherWays = false }) {
             screens.otherWays = false
@@ -190,18 +306,23 @@ private fun OnTheWay(
     }
 }
 
-/** A new screen comes in from the right, and the one behind it from the left. The search field makes its own way. */
+/** Screens that share something stay where they are while it moves. Any other comes in from the right, and the one behind it from the left. */
 private fun AnimatedContentTransitionScope<Screens.Opened>.move(
     motion: MotionScheme,
     shift: Int,
 ): ContentTransform {
+    if (carries(initialState.screen, targetState.screen)) return ContentTransform(EnterTransition.None, fadeOut(tween(LEAVE)), sizeTransform = null)
     val from = if (targetState.number > initialState.number) shift else -shift
-    val fade = fadeIn(motion.defaultEffectsSpec())
-    val enter = if (targetState.screen == Screen.Search(null)) fade else fade + slideInHorizontally(motion.defaultSpatialSpec()) { from }
-    return ContentTransform(enter, fadeOut(motion.fastEffectsSpec()), sizeTransform = null)
+    return ContentTransform(fadeIn(motion.defaultEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { from }, fadeOut(motion.fastEffectsSpec()), sizeTransform = null)
 }
 
-/** For a screen on its way out, or a second tap would open something twice. */
+/** How long what doesn't move takes to go, in milliseconds. */
+private const val LEAVE = 110
+
+/** How long the second tap of two can take, in milliseconds. */
+private const val DOUBLE_TAP = 200L
+
+/** For a screen on its way out or only just in, or the second of two taps would open something else. */
 private fun Modifier.untouchable() =
     pointerInput(Unit) {
         awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }

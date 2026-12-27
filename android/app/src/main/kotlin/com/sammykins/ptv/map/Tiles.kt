@@ -1,13 +1,13 @@
 package com.sammykins.ptv.map
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** A square of the map. [zoom] halves its side with each step from 0, which is the whole world. */
 data class Tile(
@@ -29,6 +29,12 @@ class Tiles(
         val tiles: List<String>,
     )
 
+    /** The squares that were looked at last, because reading one takes longer than drawing it. */
+    private val open =
+        object : LinkedHashMap<Tile, Town>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<Tile, Town>) = size > OPEN
+        }
+
     /** Where squares are, with `{z}`, `{x}` and `{y}` in it. It changes with every version of the map. */
     @Volatile
     private var address: String? = null
@@ -37,7 +43,13 @@ class Tiles(
     private fun address() =
         address ?: (json.decodeFromString<About>(fetch(site).decodeToString()).tiles.firstOrNull() ?: throw IOException("the map has no address")).also { address = it }
 
-    private fun saved(tile: Tile): Town? =
+    /** A square that needs no reading, or null. */
+    fun ready(tile: Tile): Town? = synchronized(open) { open[tile] }
+
+    /** A square that's on this phone already, so that nobody else hears about it. Null when it isn't. */
+    private fun kept(tile: Tile): Town? = ready(tile) ?: read(tile)?.also { synchronized(open) { open[tile] = it } }
+
+    private fun read(tile: Tile): Town? =
         try {
             tile.file().takeIf { it.exists() }?.let { Town(it.readBytes()) }
         } catch (_: IOException) {
@@ -48,10 +60,13 @@ class Tiles(
 
     /** Null when it can't be had. */
     fun get(tile: Tile): Town? {
-        saved(tile)?.let { return it }
+        kept(tile)?.let { return it }
         return try {
             val bytes = fetch(address().replace("{z}", "${tile.zoom}").replace("{x}", "${tile.x}").replace("{y}", "${tile.y}"))
-            Town(bytes).also { save(tile, bytes) }
+            Town(bytes).also {
+                save(tile, bytes)
+                synchronized(open) { open[tile] = it }
+            }
         } catch (_: IOException) {
             // The address may be of a version that's gone.
             address = null
@@ -100,6 +115,7 @@ class Tiles(
     private companion object {
         const val SITE = "https://tiles.openfreemap.org/planet"
         const val TIMEOUT = 8_000
+        const val OPEN = 8
 
         /** Streets hardly change, and Android clears this folder when it needs the room. */
         val KEPT = TimeUnit.DAYS.toMillis(90)

@@ -16,30 +16,18 @@ import kotlin.math.hypot
 import kotlin.math.log2
 import kotlin.math.pow
 
-/** Everything on a map that stays where it is. */
-data class Drawn(
-    /** All of the line, and the part that the rider is on it for. */
-    val whole: List<Spot>,
-    val ride: List<Spot>,
-    val stops: List<Spot>,
-)
-
 data class Inks(
     val ground: Int,
     val road: Int,
     val quiet: Int,
-    val strong: Int,
     val park: Int,
     val water: Int,
-    val line: Int,
 )
 
-/** A map that's already drawn. Its [view] is [width] by [height] dp. */
+/** A map that's already drawn, with [view] in its middle. */
 class Picture(
     val bitmap: Bitmap,
     val view: View,
-    val width: Float,
-    val height: Float,
     /** Whether it shows any streets, which are other people's work. */
     val hasTown: Boolean,
 )
@@ -62,14 +50,14 @@ private const val SQUARE = 512.0
 /** Squares go one step deeper than this, and take four times the download to show the same streets. */
 private const val DEEPEST = 13
 
-/** Draws a map of what [view] shows. [density] is how many pixels there are to a dp. */
+/** Draws the streets that [view] shows, with no names under the [lines]. [density] is how many pixels there are to a dp. */
 fun draw(
     view: View,
     width: Float,
     height: Float,
     density: Float,
     towns: Map<Tile, Town>,
-    drawn: Drawn,
+    lines: List<List<Spot>>,
     inks: Inks,
 ): Picture {
     val bitmap = createBitmap((width * density).toInt().coerceAtLeast(1), (height * density).toInt().coerceAtLeast(1))
@@ -115,43 +103,8 @@ fun draw(
     all(stroke.apply { strokeWidth = 1.2f * thin }, Town::railways)
 
     fun List<Spot>.pixels() = FloatArray(size * 2) { i -> (if (i % 2 == 0) this[i / 2].x * world - left else this[i / 2].y * world - top).toFloat() }
-    val whole = drawn.whole.pixels()
-    val ride = drawn.ride.pixels()
-    Names(canvas, bitmap.width, bitmap.height, density, inks, listOf(whole, ride)).draw(placed)
-
-    stroke.color = inks.line
-    stroke.alpha = 90
-    canvas.drawPath(line(whole), stroke.apply { strokeWidth = 4.4f * density })
-    stroke.alpha = 255
-    canvas.drawPath(line(ride), stroke.apply { strokeWidth = 6f * density })
-    val stops = drawn.stops.pixels()
-    // Dots that would touch each other say nothing.
-    val apart = (2 until stops.size step 2).map { hypot(stops[it] - stops[it - 2], stops[it + 1] - stops[it - 1]) }.sorted()
-    if (apart.isNotEmpty() && apart[apart.size / 2] > 14 * density) {
-        for (i in 0 until stops.size - 2 step 2) canvas.dot(stops[i], stops[i + 1], 3f * density, inks.line, inks.ground, 1.7f * density)
-    } else if (stops.size >= 2) {
-        canvas.dot(stops[0], stops[1], 3f * density, inks.line, inks.ground, 1.7f * density)
-    }
-    if (stops.size >= 2) canvas.dot(stops[stops.size - 2], stops[stops.size - 1], 6f * density, inks.ground, inks.strong, 2.6f * density)
-    return Picture(bitmap, view, width, height, towns.isNotEmpty())
-}
-
-private fun line(at: FloatArray) =
-    Path().apply {
-        for (i in at.indices step 2) if (i == 0) moveTo(at[0], at[1]) else lineTo(at[i], at[i + 1])
-    }
-
-private fun Canvas.dot(
-    x: Float,
-    y: Float,
-    radius: Float,
-    edge: Int,
-    middle: Int,
-    border: Float,
-) {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    drawCircle(x, y, radius + border / 2, paint.apply { color = edge })
-    drawCircle(x, y, radius - border / 2, paint.apply { color = middle })
+    Names(canvas, bitmap.width, bitmap.height, density, inks, lines.map { it.pixels() }).draw(placed)
+    return Picture(bitmap, view, towns.isNotEmpty())
 }
 
 /** Writes each street's name along it, where there's room beside the line and the other names. */

@@ -1,5 +1,6 @@
 package com.sammykins.ptv.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -15,12 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,14 +42,21 @@ private val GAP = 8.dp
 @Composable
 fun railMiddle(): Dp = SIDE + timeWidth() + GAP + RAIL / 2
 
-/** A stop on its line. A list of them is one long piece, with the line running through it. */
+/** Which part of a list of stops the rider is on the line for, such as from 2.5 to 6 for halfway from the third stop to the seventh. */
+class Reach(
+    val from: () -> Float,
+    val to: () -> Float,
+)
+
+/** The stop at [i] on its line. A list of them is one long piece, with the line running through it. */
 @Composable
 fun StopRow(
     call: Call,
-    first: Boolean,
+    i: Int,
     last: Boolean,
     colour: Color,
     height: Dp,
+    reach: Reach,
     modifier: Modifier = Modifier,
     what: StopIs = StopIs.Ahead,
     /** A few words after the name. */
@@ -55,35 +64,61 @@ fun StopRow(
 ) {
     val colours = MaterialTheme.colorScheme
     val background = colours.item
+    val strong = colours.onBackground
     val off = what == StopIs.WhereTheyGetOff
-    val faint = if (what == StopIs.Beyond) 0.3f else 1f
-    val weight = if (off) FontWeight.SemiBold else FontWeight.Normal
-    Row(modifier.fillMaxWidth().height(height).alpha(if (what == StopIs.Passed) 0.6f else 1f).padding(horizontal = SIDE), Arrangement.spacedBy(GAP), Alignment.CenterVertically) {
-        Text(if (call.passes) "" else LocalClock.current.time(call.at), Modifier.width(timeWidth()), if (first || off) colours.onBackground else colours.quiet, style = Type.small, fontWeight = weight)
+    val weight = if (off) FontWeight.Bold else FontWeight.Normal
+    val name = if (what == StopIs.Passed || what == StopIs.Beyond || call.passes) colours.quiet else colours.onBackground
+    val end = animateFloatAsState(if (off) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "end")
+    Row(modifier.fillMaxWidth().height(height).padding(horizontal = SIDE), Arrangement.spacedBy(GAP), Alignment.CenterVertically) {
+        Text(if (call.passes) "" else LocalClock.current.time(call.at), Modifier.width(timeWidth()), if (i == 0 || off) name else colours.quiet, style = Type.small, fontWeight = weight)
         Box(
             Modifier.width(RAIL).fillMaxHeight().drawBehind {
                 val middle = Offset(size.width / 2, size.height / 2)
-                val top = if (first) middle.y else 0f
-                val bottom = if (last) middle.y else size.height
-                drawRect(colour, Offset(middle.x - 3.dp.toPx(), top), Size(6.dp.toPx(), bottom - top), faint)
+                val (top, bottom) = (if (i == 0) middle.y else 0f) to (if (last) middle.y else size.height)
+                rail(colour, top, bottom, 0.28f)
+                val (from, to) = middle.y + (reach.from() - i) * size.height to middle.y + (reach.to() - i) * size.height
+                rail(colour, from.coerceIn(top, bottom), to.coerceIn(top, bottom), 1f)
                 if (call.passes) return@drawBehind
-                drawCircle(background, 7.dp.toPx(), middle)
-                if (off) drawCircle(colour, 7.dp.toPx(), middle) else drawCircle(colour, 5.5.dp.toPx(), middle, faint, Stroke(3.dp.toPx()))
+                val on = from <= middle.y + 1 && to >= middle.y - 1
+                val ring = if (on) colour else colour.copy(alpha = 0.4f).compositeOver(background)
+                drawCircle(ring, 6.dp.toPx(), middle)
+                drawCircle(background, 3.dp.toPx(), middle)
+                if (end.value > 0.01f) {
+                    val side = 20.dp.toPx() * end.value
+                    val edge = 4.dp.toPx() * end.value
+                    square(background, middle, side)
+                    square(strong, middle, side - edge)
+                }
             },
         )
-        val name = if (what == StopIs.Passed || call.passes) colours.quiet else colours.onBackground
         Text(stopName(call.name), Modifier.weight(1f), name, style = Type.body, fontWeight = weight, textDecoration = if (call.passes) TextDecoration.LineThrough else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (call.passes) Text("Won’t stop", color = colours.error, style = Type.small, maxLines = 1) else note?.let { Text(it, color = colours.quiet, style = Type.small, maxLines = 1) }
     }
 }
+
+private fun DrawScope.rail(
+    colour: Color,
+    from: Float,
+    to: Float,
+    alpha: Float,
+) {
+    if (to > from) drawRect(colour, Offset(size.width / 2 - 3.dp.toPx(), from), Size(6.dp.toPx(), to - from), alpha)
+}
+
+private fun DrawScope.square(
+    colour: Color,
+    middle: Offset,
+    side: Float,
+) = drawRoundRect(colour, middle - Offset(side / 2, side / 2), Size(side, side), CornerRadius(side / 3))
 
 /** The line is thin where a replacement bus runs past stations that the trains stop at. */
 @Composable
 fun MissedStops(
     names: List<String>,
     colour: Color,
+    alpha: Float = 1f,
 ) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = SIDE), Arrangement.spacedBy(GAP)) {
     Spacer(Modifier.width(timeWidth()))
-    Box(Modifier.width(RAIL).fillMaxHeight().drawBehind { drawRect(colour, Offset(size.width / 2 - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) })
+    Box(Modifier.width(RAIL).fillMaxHeight().drawBehind { drawRect(colour, Offset(size.width / 2 - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height), alpha) })
     Text("Doesn’t stop at ${list(names.map(::shortName), "or")}", Modifier.padding(vertical = 8.dp), MaterialTheme.colorScheme.quiet, style = Type.small)
 }

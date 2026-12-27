@@ -359,7 +359,9 @@ data class Seen(
     val lat: Double,
     val lon: Double,
     val at: Long,
-)
+) {
+    val here get() = Here(lat, lon)
+}
 
 /** The best trip comes first, after the one on the buses that suddenly replace trains. [lost] has the trips that live news rules out. */
 @Serializable

@@ -27,8 +27,9 @@ import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.ui.LineAndSign
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Type
-import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.late
+import com.sammykins.ptv.ui.on
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.sign
@@ -65,7 +66,7 @@ private fun LooseRow(
     toward: String,
     how: String,
 ) {
-    val colour = line.fill
+    val colour = line.on(MaterialTheme.colorScheme.item)
     StageRow(null, quiet = false, { drawRoundRect(colour, cornerRadius = CornerRadius(4.dp.toPx())) }) {
         LineAndSign(line, toward, small = true)
         Text(how, Modifier.padding(top = 3.dp), MaterialTheme.colorScheme.quiet, style = Type.small)
@@ -93,7 +94,7 @@ private fun RideRow(
     afterWalk: Boolean,
 ) {
     val clock = LocalClock.current
-    val colour = ride.line.fill
+    val colour = ride.line.on(MaterialTheme.colorScheme.item)
     StageRow(ride.depart, quiet = false, { drawRoundRect(colour, cornerRadius = CornerRadius(4.dp.toPx())) }) {
         LineAndSign(ride.line, sign(ride.toward), small = true)
         val start =

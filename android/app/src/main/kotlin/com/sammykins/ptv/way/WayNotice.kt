@@ -11,6 +11,7 @@ import com.sammykins.ptv.MainActivity
 import com.sammykins.ptv.R
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.Clock
+import com.sammykins.ptv.ui.fill
 import com.sammykins.ptv.ui.sign
 
 const val CHANNEL = "way"
@@ -63,6 +64,6 @@ private const val GREY = 0xFF8A919C.toInt()
 private fun Itinerary.bar(now: Long): NotificationCompat.ProgressStyle {
     val all = stretches()
     val style = NotificationCompat.ProgressStyle().setStyledByProgress(false)
-    for (stretch in all) style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(stretch.seconds.toInt()).setColor(stretch.colour?.toArgb() ?: GREY))
+    for (stretch in all) style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(stretch.seconds.toInt()).setColor(stretch.line?.fill?.toArgb() ?: GREY))
     return style.setProgress((now - depart).coerceIn(0, all.sumOf { it.seconds }).toInt())
 }

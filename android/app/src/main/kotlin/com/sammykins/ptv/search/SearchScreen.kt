@@ -1,6 +1,5 @@
 package com.sammykins.ptv.search
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,13 +31,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
+import com.sammykins.ptv.nearby.FIND
 import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.saved.icon
@@ -48,9 +47,11 @@ import com.sammykins.ptv.ui.PlaceRow
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.arrives
 import com.sammykins.ptv.ui.field
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.stopName
+import com.sammykins.ptv.ui.travels
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -120,13 +121,12 @@ fun SearchScreen(
                 screens.back()
                 screens.replace(screen.trips.copy(from = place))
             }
-            place != null -> screens.replace(Screen.Trips(from = null, to = place))
+            place != null -> {
+                if (screen.save != null) parts.saved.save(place, screen.save)
+                screens.replace(Screen.Trips(from = null, to = place))
+            }
         }
     }
-    // The first screen's button seems to turn into the field.
-    val grow = remember { Animatable(if (screen.trips == null) 1f else 0f) }
-    val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    LaunchedEffect(Unit) { grow.animateTo(0f, spring) }
     val text = typed.text.trim().toString()
     val to = screen.trips?.to
     val saved = parts.saved.places.filter { !it.place.isSame(to) && (text.isEmpty() || "${it.name} ${it.where}".fits(text)) }
@@ -138,16 +138,14 @@ fun SearchScreen(
         TopBar(screens::back) {
             Field(
                 typed,
-                if (to == null) "Where to?" else "Where from?",
-                Modifier.weight(1f).focusRequester(focus).graphicsLayer {
-                    translationX = -48.dp.toPx() * grow.value
-                    scaleX = 1 + 0.16f * grow.value
-                },
+                if (to != null) "Where from?" else screen.save?.let { "Where’s ${it.name.lowercase()}?" } ?: "Where to?",
+                // The first screen's dock turns into it.
+                Modifier.weight(1f).travels(FIND, null).focusRequester(focus),
             )
         }
         val count = (if (here) 1 else 0) + saved.size + recent.size + found.size
         val before = count - found.size - recent.size
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
+        LazyColumn(Modifier.fillMaxSize().arrives(1), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
             if (here) item { PlaceRow(Glyphs.Here, "Your location", "", Corners.down(0, count)) { choose(null) } }
             if (none != null) item { Text(none.why, Modifier.padding(12.dp), MaterialTheme.colorScheme.quiet, style = Type.body) }
             itemsIndexed(saved, key = { _, it -> it.place.key }) { i, it -> PlaceRow(it.label.icon, it.name, it.where, Corners.down(before - saved.size + i, count)) { choose(it.place) } }

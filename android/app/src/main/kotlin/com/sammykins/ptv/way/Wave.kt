@@ -17,9 +17,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.trips.Stage
-import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.ground
+import com.sammykins.ptv.ui.on
 import com.sammykins.ptv.ui.quiet
 import kotlin.math.PI
 import kotlin.math.sin
@@ -28,7 +30,7 @@ import kotlin.math.sin
 data class Stretch(
     val from: Long,
     val till: Long,
-    val colour: Color?,
+    val line: Line?,
 ) {
     val seconds get() = till - from
 }
@@ -40,7 +42,7 @@ fun Itinerary.stretches(): List<Stretch> =
             if (stage.depart - at > 30) add(Stretch(at, stage.depart, null))
             when (stage) {
                 is Stage.Walk -> add(Stretch(stage.depart, stage.arrive, null))
-                is Stage.Ride -> stage.parts.forEach { add(Stretch(it.depart, it.arrive, it.line.fill)) }
+                is Stage.Ride -> stage.parts.forEach { add(Stretch(it.depart, it.arrive, it.line)) }
             }
             at = stage.arrive
         }
@@ -55,6 +57,7 @@ fun Wave(
 ) {
     val grey = MaterialTheme.colorScheme.quiet
     val ink = MaterialTheme.colorScheme.onBackground
+    val ground = MaterialTheme.colorScheme.ground
     val drawing =
         Modifier.drawWithCache {
             val all = trip.stretches()
@@ -72,9 +75,9 @@ fun Wave(
                 val wide = thick + room * stretch.seconds / total
                 val left = x + cap
                 val right = maxOf(left + 0.1f, x + wide - cap)
-                val colour = stretch.colour ?: grey
-                val behind = if (stretch.colour == null) 0.6f else 1f
-                val ahead = if (stretch.colour == null) 0.25f else 0.38f
+                val colour = stretch.line?.on(ground) ?: grey
+                val behind = if (stretch.line == null) 0.6f else 1f
+                val ahead = if (stretch.line == null) 0.25f else 0.38f
                 if (now >= stretch.till) {
                     pieces += Piece(flat(left, right, middle), colour, behind)
                 } else if (now <= stretch.from) {
@@ -86,7 +89,7 @@ fun Wave(
                     head = at
                     val clear = cap + 4.dp.toPx()
                     if (at - clear > left) {
-                        val path = if (stretch.colour == null) flat(left, at - clear, middle) else waves(left, at - clear, middle, 26.dp.toPx(), 5.dp.toPx(), 8.dp.toPx())
+                        val path = if (stretch.line == null) flat(left, at - clear, middle) else waves(left, at - clear, middle, 26.dp.toPx(), 5.dp.toPx(), 8.dp.toPx())
                         pieces += Piece(path, colour, behind)
                     }
                     if (right > at + clear) pieces += Piece(flat(at + clear, right, middle), colour, ahead)

@@ -1,23 +1,27 @@
 package com.sammykins.ptv.nearby
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -45,13 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
@@ -61,6 +65,7 @@ import com.sammykins.ptv.alerts.Said
 import com.sammykins.ptv.alerts.TravelSheet
 import com.sammykins.ptv.live.hasLiveTimes
 import com.sammykins.ptv.live.hasNotices
+import com.sammykins.ptv.map.Sights
 import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Due
 import com.sammykins.ptv.planner.Gone
@@ -73,30 +78,49 @@ import com.sammykins.ptv.planner.RefusedException
 import com.sammykins.ptv.planner.Way
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.Corners
+import com.sammykins.ptv.ui.Countdown
+import com.sammykins.ptv.ui.FLOATING
+import com.sammykins.ptv.ui.FloatingRow
 import com.sammykins.ptv.ui.Glyphs
+import com.sammykins.ptv.ui.GoButton
+import com.sammykins.ptv.ui.Hero
+import com.sammykins.ptv.ui.LARGE
+import com.sammykins.ptv.ui.LINE_MAP
 import com.sammykins.ptv.ui.LineAnd
+import com.sammykins.ptv.ui.LineKeys
 import com.sammykins.ptv.ui.LocalClock
-import com.sammykins.ptv.ui.MainButton
+import com.sammykins.ptv.ui.LocalRoom
 import com.sammykins.ptv.ui.MissedStops
-import com.sammykins.ptv.ui.Piece
+import com.sammykins.ptv.ui.Reach
+import com.sammykins.ptv.ui.RoundButton
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.StopIs
 import com.sammykins.ptv.ui.StopRow
 import com.sammykins.ptv.ui.TextLink
-import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.above
+import com.sammykins.ptv.ui.arrives
+import com.sammykins.ptv.ui.bleeds
+import com.sammykins.ptv.ui.bottomInset
+import com.sammykins.ptv.ui.field
 import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.floats
 import com.sammykins.ptv.ui.follow
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.late
+import com.sammykins.ptv.ui.on
 import com.sammykins.ptv.ui.quiet
+import com.sammykins.ptv.ui.rememberNow
 import com.sammykins.ptv.ui.rememberPresses
 import com.sammykins.ptv.ui.rest
 import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.sign
 import com.sammykins.ptv.ui.springy
 import com.sammykins.ptv.ui.stopName
+import com.sammykins.ptv.ui.street
 import com.sammykins.ptv.ui.tonight
+import com.sammykins.ptv.ui.top
+import com.sammykins.ptv.ui.travels
 import com.sammykins.ptv.ui.warning
 import com.sammykins.ptv.way.Following
 import kotlinx.coroutines.launch
@@ -115,13 +139,15 @@ fun LineScreen(
     planner: Planner,
     screens: Screens,
     screen: Screen.Line,
+    barHeight: Dp,
+    onSee: (Sights?) -> Unit,
     onGo: () -> Unit,
     onFollow: () -> Unit,
 ) {
-    var near by remember(screen) { mutableStateOf(screen.near) }
-    var away by remember(screen) { mutableStateOf(screen.away) }
+    var near by remember { mutableStateOf(screen.near) }
+    var away by remember { mutableStateOf(screen.away) }
     if (screen.followed != null) {
-        LaunchedEffect(screen) {
+        LaunchedEffect(Unit) {
             if (near != null) return@LaunchedEffect
             if (screens.here == null) screens.here = withTimeoutOrNull(PATIENCE) { parts.whereabouts.find() }
             val from = { spot: Here -> suspend { parts.timetables.ask(planner) { line(screen.followed.line.id, spot, parts.now()) } } }
@@ -138,16 +164,17 @@ fun LineScreen(
         }
     }
     val own = near?.line ?: screen.followed?.line ?: return
+    val now = rememberNow(parts.now)
     val ways = near?.ways.orEmpty()
     val way = ways.getOrNull(screen.way.coerceAtMost(ways.lastIndex))
     val line = if (way == null || way.bus.isEmpty()) own else own.asBus()
-    var chosen by remember(way) { mutableIntStateOf(way?.next.orEmpty().indexOfFirst { it.gone == Gone.No }.coerceAtLeast(0)) }
+    var chosen by remember(way) { mutableIntStateOf(way?.let { it.next.indexOf(it.best(parts.now())) }?.coerceAtLeast(0) ?: 0) }
     // Buses that suddenly replace trains have no times.
     val due = way?.next?.getOrNull(chosen)
-    var calls by remember(screen) { mutableStateOf(emptyList<Call>()) }
+    var calls by remember { mutableStateOf(emptyList<Call>()) }
     LaunchedEffect(due) { if (due != null && due.gone != Gone.Cancelled) parts.timetables.ask(planner) { calls(due.ride) }?.let { calls = it } }
     // Another departure can stop at different places, so this is a name.
-    var offAt by remember(screen) { mutableStateOf<String?>(null) }
+    var offAt by remember(way) { mutableStateOf<String?>(null) }
     val off = calls.indices.firstOrNull { it > 0 && calls[it].name == offAt && !calls[it].passes }.takeIf { due?.gone == Gone.No }
     val scope = rememberCoroutineScope()
     var going by remember { mutableStateOf(false) }
@@ -157,65 +184,73 @@ fun LineScreen(
         screens.choosing = off != null
         onDispose { screens.choosing = false }
     }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(screens::back) {
-            val turn =
-                Modifier.clip(RoundedCornerShape(12.dp)).clickable(ways.size > 1, "Turn around", Role.Button) {
-                    val other = (ways.indexOf(way) + 1) % ways.size
-                    screens.ways[own.id] = other
-                    screens.replace(screen.copy(near = near, way = other, away = away))
-                }
-            LineAnd(line, Modifier.weight(1f)) {
-                Row(turn.heightIn(min = 48.dp).padding(start = 4.dp, end = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    val title = if (way == null) "" else if (own.replaces) "Replacement bus" else if (due == null) shortName(way.bus) else sign(due.toward)
-                    Text(title, Modifier.weight(1f, fill = false), style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (ways.size > 1) Icon(Glyphs.Turn, null, Modifier.size(18.dp), MaterialTheme.colorScheme.quiet)
+    val spot = screens.here.takeIf { !away } ?: screen.followed?.spot
+    val sights = sightsOf(parts, planner, screens, line, due, off, away, spot, now)
+    LaunchedEffect(sights) { onSee(sights) }
+    val go = {
+        if (way != null && due != null && off != null) {
+            going = true
+            scope.launch {
+                try {
+                    val ride = due.ride.copy(off = due.ride.on + off)
+                    parts.timetables.ask(planner) { board(ride, screens.here.takeIf { !away && way.metres < FAR }, parts.now()) }?.let {
+                        parts.follower.start(Following(Itinerary(it.trip), it.to, planner))
+                        screens.setOff(line)
+                        onGo()
+                    }
+                } finally {
+                    going = false
                 }
             }
-            Bell(own, followed) { on ->
-                val spot = screens.here.takeIf { !away } ?: screen.followed?.spot
+        }
+    }
+    val room = LocalRoom.current
+    val head = @Composable {
+        Card(line, own, near, way, due, now) {
+            val other = (ways.indexOf(way) + 1) % ways.size
+            screens.ways[own.id] = other
+            screens.turn(screen.copy(near = near, way = other, away = away))
+        }
+        when {
+            way == null || due == null -> {}
+            own.replaces -> Buses(way, due) { chosen = way.next.indexOf(it) }
+            else -> Times(way, chosen) { chosen = it }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(top = room.top(LINE_MAP))) {
+            if (room.tall) head()
+            val missing = followed && !(if (own.live) hasLiveTimes(parts) else hasNotices(parts))
+            // The buses' own words above say why they run.
+            val said = screen.said?.takeIf { !own.replaces }
+            val troubles = near?.notices.orEmpty().filter { it.trouble && !own.replaces }
+            val list = rememberLazyListState()
+            val before = (if (room.tall) 0 else 1) + (if (missing) 1 else 0) + listOfNotNull(said).size + troubles.size
+            LaunchedEffect(off) { if (off != null) list.follow(before + off) }
+            val reach = remember { Animatable(0f) }
+            val slow = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+            LaunchedEffect(calls, off) { if (calls.isNotEmpty()) reach.animateTo((off ?: calls.lastIndex).toFloat(), slow) }
+            val stroke = line.on(MaterialTheme.colorScheme.item)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().arrives(2), list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = FLOATING + barHeight + bottomInset())) {
+                if (!room.tall) item { Column(Modifier.bleeds(10.dp)) { head() } }
+                if (missing) item { TextLink("Add a key for alerts") { screens.open(Screen.Key(if (own.live) Screen.Key.For.LiveTimes else Screen.Key.For.Notices)) } }
+                if (said != null) item { Slab(said, MaterialTheme.colorScheme.onBackground) }
+                items(troubles) { Slab(Said(it.title, it.rest()), MaterialTheme.colorScheme.warning) }
+                if (due != null && due.gone != Gone.Cancelled) stops(calls, stroke, off, Reach({ 0f }, reach::value), if (due.gone == Gone.No) { i -> offAt = if (i == off) null else calls[i].name } else null)
+                val more = near?.notices.orEmpty().filter { !it.trouble }
+                itemsIndexed(more) { i, notice -> Planned(notice, Corners.down(i, more.size)) }
+            }
+        }
+        Row(Modifier.above(3f).arrives(1, down = true).fillMaxWidth().padding(12.dp), Arrangement.SpaceBetween) {
+            RoundButton(Glyphs.Back, "Back", onClick = screens::back)
+            Bell(own, followed, Modifier.floats(), MaterialTheme.colorScheme.field) { on ->
                 if (!on) parts.follows.unfollow(own) else if (spot != null) parts.follows.follow(own, spot, near?.notices.orEmpty().map { it.id })
                 if (on && parts.follows.said == null) asking = true else if (on) onFollow()
             }
         }
-        if (followed) MissingKey(parts, own, screens)
-        when {
-            near == null -> {}
-            way == null -> Status("Nothing leaves in the next 24 hours", MaterialTheme.colorScheme.onBackground)
-            due == null -> Status("The replacement buses have no set times", MaterialTheme.colorScheme.onBackground)
-            own.replaces -> Buses(way, due) { chosen = way.next.indexOf(it) }
-            else -> Times(way, chosen) { chosen = it }
-        }
-        // The buses' own words above say why they run.
-        val said = screen.said?.takeIf { !own.replaces }
-        val troubles = near?.notices.orEmpty().filter { it.trouble && !own.replaces }
-        val list = rememberLazyListState()
-        // "Get off at" comes before the stops.
-        LaunchedEffect(off) { if (off != null) list.follow(listOfNotNull(said).size + troubles.size + 1 + off) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-            if (said != null) item { Slab(said, MaterialTheme.colorScheme.onBackground) }
-            items(troubles) { Slab(Said(it.title, it.rest()), MaterialTheme.colorScheme.warning) }
-            if (due != null && due.gone != Gone.Cancelled) stops(calls, line.fill, off, if (due.gone == Gone.No) { i -> offAt = calls[i].name } else null)
-            val more = near?.notices.orEmpty().filter { !it.trouble }
-            itemsIndexed(more) { i, notice -> Planned(notice, Corners.down(i, more.size)) }
-        }
-        AnimatedVisibility(off != null, enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, exit = ExitTransition.None) {
-            MainButton("Go", enabled = !going) {
-                if (way == null || due == null || off == null) return@MainButton
-                going = true
-                scope.launch {
-                    try {
-                        val ride = due.ride.copy(off = due.ride.on + off)
-                        parts.timetables.ask(planner) { board(ride, screens.here.takeIf { !away && way.metres < FAR }, parts.now()) }?.let {
-                            parts.follower.start(Following(Itinerary(it.trip), it.to, planner))
-                            screens.setOff()
-                            onGo()
-                        }
-                    } finally {
-                        going = false
-                    }
-                }
-            }
+        AnimatedVisibility(off != null, Modifier.align(Alignment.BottomCenter), slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it }) {
+            FloatingRow { GoButton("Go", enabled = !going, go) }
         }
     }
     if (asking) {
@@ -226,16 +261,75 @@ fun LineScreen(
     }
 }
 
-/** Nobody can say what is wrong on a line without the key for its notices. */
+/** A line in its own colour: which way it goes, where to get on, and how long until the chosen one leaves. */
 @Composable
-private fun MissingKey(
-    parts: Parts,
+private fun Card(
     line: Line,
-    screens: Screens,
-) {
-    val has = if (line.live) hasLiveTimes(parts) else hasNotices(parts)
-    if (!has) TextLink("Add a key for alerts") { screens.open(Screen.Key(if (line.live) Screen.Key.For.LiveTimes else Screen.Key.For.Notices)) }
+    own: Line,
+    near: NearbyLine?,
+    way: Way?,
+    due: Due?,
+    now: Long,
+    onTurn: () -> Unit,
+) = Hero(line, Corners(28.dp, 28.dp, 8.dp, 8.dp), Modifier.padding(horizontal = 10.dp)) {
+    val keys = LineKeys(line)
+    val turns = near != null && near.ways.size > 1
+    LineAnd(line, turned = true, chipModifier = Modifier.travels(keys.chip)) {
+        Row(Modifier.offset((-4).dp).clip(RoundedCornerShape(12.dp)).clickable(turns, "Turn around", Role.Button, onClick = onTurn).heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val title = if (way == null) "" else if (own.replaces) "Replacement bus" else if (due == null) shortName(way.bus) else sign(due.toward)
+            Row(Modifier.travels(keys.sign, at = Alignment.CenterStart), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f, fill = false), style = Type.sign, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (turns) Icon(Glyphs.Turn, null, Modifier.size(18.dp))
+            }
+        }
+    }
+    val where = listOfNotNull(way?.let { where(it, due, own) }, if (near == null) null else status(way, due, own))
+    val words = @Composable { modifier: Modifier -> Column(modifier.padding(bottom = 6.dp)) { where.forEach { Text(it, style = Type.body, fontWeight = FontWeight.Medium) } } }
+    val count = @Composable { if (due != null) Countdown(due, now, Modifier.travels(keys.count, ContentScale.FillHeight, Alignment.CenterEnd), huge = true) }
+    if (LocalDensity.current.fontScale > LARGE) {
+        Column(Modifier.padding(top = 8.dp).travels(keys.rest)) {
+            words(Modifier)
+            count()
+        }
+    } else {
+        Row(Modifier.padding(top = 8.dp).travels(keys.rest).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
+            words(Modifier.weight(1f))
+            count()
+        }
+    }
 }
+
+/** Where to get on, such as `Platform 2` or `Gold St, 2 min walk`. */
+private fun where(
+    way: Way,
+    due: Due?,
+    own: Line,
+): String? {
+    val platform = due?.platform.orEmpty()
+    return when {
+        due == null || own.replaces -> null
+        platform.isEmpty() -> listOfNotNull(street(way.stop), way.walk().takeIf { it > 0 }?.let { "$it min walk" }).joinToString()
+        platform.first().isDigit() -> "Platform $platform"
+        else -> platform
+    }
+}
+
+/** What is different about the chosen one. */
+@Composable
+private fun status(
+    way: Way?,
+    due: Due?,
+    own: Line,
+): String? =
+    when {
+        way == null -> "Nothing leaves in the next 24 hours"
+        due == null -> "The replacement buses have no set times"
+        own.replaces -> "Buses replace trains from ${shortName(way.stop)} to ${sign(way.ends.last())} ${tonight(due.at)}"
+        due.gone == Gone.No -> late(due.late)
+        due.gone == Gone.Cancelled -> "Cancelled"
+        due.gone == Gone.EndsHere -> "Ends at ${stopName(way.stop)}"
+        else -> "Won’t stop at ${stopName(way.stop)}"
+    }
 
 @Composable
 private fun Times(
@@ -244,14 +338,7 @@ private fun Times(
     onChoose: (Int) -> Unit,
 ) {
     val clock = LocalClock.current
-    val due = way.next[chosen]
-    Choices(way.next.map { clock.time(it.at) to (it.gone != Gone.No) }, chosen, onChoose)
-    when (due.gone) {
-        Gone.No -> late(due.at, due.late, clock)?.let { Status(it, MaterialTheme.colorScheme.warning) }
-        Gone.Cancelled -> Status("Cancelled", MaterialTheme.colorScheme.error)
-        Gone.EndsHere -> Status("Ends at ${stopName(way.stop)}", MaterialTheme.colorScheme.error)
-        Gone.PassesStop, Gone.Suspended -> Status("Won’t stop at ${stopName(way.stop)}", MaterialTheme.colorScheme.error)
-    }
+    TimeRow(way.next.map { Choice(clock.time(it.at), it.gone != Gone.No) }, chosen, ends = true, onChoose)
 }
 
 /** Several replacement buses leave at once for different stations, so the rider chooses a time and then a bus. */
@@ -262,40 +349,12 @@ private fun Buses(
     onChoose: (Due) -> Unit,
 ) {
     val clock = LocalClock.current
-    Status("Buses replace trains from ${shortName(way.stop)} to ${sign(way.ends.last())} ${tonight(due.at)}", MaterialTheme.colorScheme.warning)
     val times = way.next.map { it.at }.distinct()
     val leaving = { at: Long -> way.next.filter { it.at == at }.sortedBy { way.ends.indexOf(it.toward) } }
-    Choices(times.map { clock.time(it) to false }, times.indexOf(due.at)) { i -> onChoose(leaving(times[i]).let { all -> all.find { it.toward == due.toward } ?: all.first() }) }
     val buses = leaving(due.at)
-    Choices(buses.map { "To ${sign(it.toward)}" to false }, buses.indexOf(due)) { onChoose(buses[it]) }
+    TimeRow(times.map { Choice(clock.time(it)) }, times.indexOf(due.at), ends = buses.size < 2) { i -> onChoose(leaving(times[i]).let { all -> all.find { it.toward == due.toward } ?: all.first() }) }
+    if (buses.size > 1) TimeRow(buses.map { Choice("To ${sign(it.toward)}") }, buses.indexOf(due), ends = true) { onChoose(buses[it]) }
 }
-
-/** A row to choose from. Each is what it says, and whether it's crossed out. */
-@Composable
-private fun Choices(
-    all: List<Pair<String, Boolean>>,
-    chosen: Int,
-    onChoose: (Int) -> Unit,
-) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), Arrangement.spacedBy(SEAM)) {
-    all.forEachIndexed { i, (text, off) ->
-        val on = i == chosen
-        Piece(Corners.across(i, all.size), { onChoose(i) }, on = on, role = Role.Tab) {
-            Text(
-                text,
-                color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else if (off) MaterialTheme.colorScheme.quiet else MaterialTheme.colorScheme.onBackground,
-                style = Type.body,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                textDecoration = if (off) TextDecoration.LineThrough else null,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Status(
-    text: String,
-    colour: Color,
-) = Text(text, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp), colour, style = Type.body)
 
 /** All that PTV says about what is wrong now, or what an alert said. */
 @Composable
@@ -341,16 +400,14 @@ private fun LazyListScope.stops(
     calls: List<Call>,
     colour: Color,
     off: Int?,
+    reach: Reach,
     onChoose: ((Int) -> Unit)?,
-) {
-    if (onChoose != null && calls.isNotEmpty()) item { Text("Get off at", Modifier.padding(start = 16.dp, bottom = 6.dp), MaterialTheme.colorScheme.quiet, style = Type.small) }
-    itemsIndexed(calls) { i, call ->
-        val (first, last) = (i == 0) to (i == calls.lastIndex)
-        Column(Modifier.padding(bottom = if (last) 12.dp else 0.dp).clip(Corners.ends(first, last).shape()).background(MaterialTheme.colorScheme.item).padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)) {
-            if (call.misses.isNotEmpty()) MissedStops(call.misses, colour)
-            val tap = if (first || call.passes || onChoose == null) Modifier else Modifier.selectable(i == off, role = Role.RadioButton) { onChoose(i) }
-            val what = if (off == null || i < off) StopIs.Ahead else if (i == off) StopIs.WhereTheyGetOff else StopIs.Beyond
-            StopRow(call, first, last, colour, maxOf(48.dp, with(LocalDensity.current) { Type.body.lineHeight.toDp() } + 12.dp), tap, what)
-        }
+) = itemsIndexed(calls) { i, call ->
+    val (first, last) = (i == 0) to (i == calls.lastIndex)
+    Column(Modifier.padding(bottom = if (last) 12.dp else 0.dp).clip(Corners.ends(first, last).shape()).background(MaterialTheme.colorScheme.item).padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)) {
+        if (call.misses.isNotEmpty()) MissedStops(call.misses, colour, if (off == null || i <= off) 1f else 0.28f)
+        val tap = if (first || call.passes || onChoose == null) Modifier else Modifier.selectable(i == off, role = Role.RadioButton) { onChoose(i) }
+        val what = if (off == null || i < off) StopIs.Ahead else if (i == off) StopIs.WhereTheyGetOff else StopIs.Beyond
+        StopRow(call, i, last, colour, maxOf(48.dp, with(LocalDensity.current) { Type.body.lineHeight.toDp() } + 12.dp), reach, tap, what)
     }
 }

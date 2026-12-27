@@ -5,7 +5,7 @@ const NEAR: f64 = 600.0
 
 /// How far ahead to look, and how many departures to give each way.
 const AHEAD: i64 = 5_400
-const MOST: u64 = 4
+const MOST: u64 = 8
 
 @derive(std.Json, Copy)
 struct Near {

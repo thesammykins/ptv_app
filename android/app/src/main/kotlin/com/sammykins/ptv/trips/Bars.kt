@@ -29,7 +29,9 @@ import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.fill
 import com.sammykins.ptv.ui.ink
+import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.label
+import com.sammykins.ptv.ui.on
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.word
 
@@ -92,6 +94,7 @@ fun Bar(
 ) {
     val colour = LocalContentColor.current
     val quiet = MaterialTheme.colorScheme.quiet
+    val ground = MaterialTheme.colorScheme.item
     val ruler = rememberTextMeasurer()
     val glyphs = Kind.entries.associateWith { rememberVectorPainter(Glyphs.of(it)) }
     val rides = trip.rides.flatMap { it.parts }
@@ -106,11 +109,12 @@ fun Bar(
         for (part in rides) {
             val left = scale.x(part.depart)
             val wide = (scale.x(part.arrive) - left - 1.dp.toPx()).coerceAtLeast(3.dp.toPx())
-            drawRoundRect(part.line.fill, Offset(left, 0f), Size(wide, thick), CornerRadius(10.dp.toPx().coerceAtMost(wide / 2)))
+            val fill = part.line.on(ground)
+            drawRoundRect(fill, Offset(left, 0f), Size(wide, thick), CornerRadius(10.dp.toPx().coerceAtMost(wide / 2)))
             val glyph = 14.dp.toPx()
             if (wide > glyph + 3.dp.toPx()) {
                 translate(left + (wide - glyph) / 2, (thick - glyph) / 2) {
-                    with(glyphs.getValue(part.line.kind)) { draw(Size(glyph, glyph), colorFilter = ColorFilter.tint(part.line.fill.ink)) }
+                    with(glyphs.getValue(part.line.kind)) { draw(Size(glyph, glyph), colorFilter = ColorFilter.tint(fill.ink)) }
                 }
             }
         }

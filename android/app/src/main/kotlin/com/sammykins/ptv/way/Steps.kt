@@ -9,6 +9,7 @@ import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.advice
 import com.sammykins.ptv.ui.allow
 import com.sammykins.ptv.ui.late
+import com.sammykins.ptv.ui.minutesTo
 import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.some
 import com.sammykins.ptv.ui.walkMinutes
@@ -21,6 +22,8 @@ data class Step(
     val line: Line? = null,
     val toward: String = "",
     val detail: String = "",
+    /** The [detail] without what the count beside it on the screen says. */
+    val beside: String = detail,
     val warning: String? = null,
     val then: String? = null,
     val thenWarning: String? = null,
@@ -72,7 +75,7 @@ private fun Itinerary.stepAt(
 private fun boarding(bused: Bused): Step {
     val next = bused.after?.let(::Itinerary)?.rides?.firstOrNull()
     val then = next?.let { "Then the ${it.line.name} ${it.line.kind.word()} from ${shortName(bused.to)}" } ?: bused.notice.advice()
-    return Step("Take the replacement bus", bused.line, shortName(bused.to), "No set times", bused.notice.allow(), then)
+    return Step("Take the replacement bus", bused.line, shortName(bused.to), "No set times", warning = bused.notice.allow(), then = then)
 }
 
 private fun Itinerary.walking(
@@ -82,8 +85,8 @@ private fun Itinerary.walking(
     destination: String,
     clock: Clock,
 ): Step {
-    if (next == null) return Step(if (bused == null) "Walk to $destination" else "Walk to the replacement bus", detail = "${walkMinutes(walk.arrive - maxOf(now, walk.depart))} min")
-    if (now < walk.depart) return waiting(next, "Leave at ${clock.time(walk.depart)}", now, clock)
+    if (next == null) return Step(if (bused == null) "Walk to $destination" else "Walk to the replacement bus", detail = "${walkMinutes(walk.arrive - maxOf(now, walk.depart))} min", beside = "")
+    if (now < walk.depart) return waiting(next, "Leave at ${clock.time(walk.depart)}", now, clock, from = true)
     return waiting(next, "Walk to ${listOfNotNull(elsewhere(next), next.place).joinToString()}", now, clock)
 }
 
@@ -93,16 +96,19 @@ private fun waiting(
     todo: String,
     now: Long,
     clock: Clock,
+    from: Boolean = false,
 ): Step {
-    val minutes = Math.ceilDiv(ride.depart - now, 60L)
+    val minutes = minutesTo(ride.depart, now)
     val leaves =
         when {
             ride.late == null -> "${if (ride.line.replaces) "Replacement bus leaves" else "Leaves"} at ${clock.time(ride.depart)}"
-            minutes <= 0 -> "The ${clock.time(ride.due)} leaves now"
+            minutes == 0L -> "The ${clock.time(ride.due)} leaves now"
             abs(ride.late) >= 60 -> "The ${clock.time(ride.due)} leaves at ${clock.time(ride.depart)}"
             else -> "The ${clock.time(ride.due)} leaves in $minutes min"
         }
-    return Step(todo, ride.line, ride.toward, leaves, ride.trouble(clock) ?: late(ride.late), "Then ${some(ride.calls.size - 1, "stop")} to ${shortName(ride.to.name)}, ${clock.time(ride.arrive)}")
+    val where = if (ride.line.replaces) ride.place.removePrefix("the ") else "from ${ride.place}"
+    val beside = listOfNotNull(clock.time(ride.depart).takeIf { ride.counts(now) }, where.takeIf { from }).joinToString(" ").replaceFirstChar { it.uppercase() }
+    return Step(todo, ride.line, ride.toward, leaves, beside, ride.trouble(clock) ?: late(ride.late), "Then ${some(ride.calls.size - 1, "stop")} to ${shortName(ride.to.name)}, ${clock.time(ride.arrive)}")
 }
 
 private fun Itinerary.riding(
@@ -122,7 +128,7 @@ private fun Itinerary.riding(
     if (stay != null && left.size > 1 && !ending) {
         val rest = "${some(left.size, "stop")} to $to"
         val detail = stay.becomes?.let { "It becomes the ${it.name} ${it.kind.word()}, $rest" } ?: rest
-        return Step("Stay on at ${shortName(stay.at)}", part.line, part.toward, detail, warning, then, thenWarning)
+        return Step("Stay on at ${shortName(stay.at)}", part.line, part.toward, detail, stay.becomes?.let { "It becomes the ${it.name} ${it.kind.word()}" } ?: clock.time(ride.arrive), warning, then, thenWarning)
     }
     val next = left.size < 2
     val todo =
@@ -132,7 +138,7 @@ private fun Itinerary.riding(
             sooner -> "Get off at $to"
             else -> "Stay on to $to"
         }
-    return Step(todo, part.line, part.toward, "${some(left.size, "stop")}, ${clock.time(ride.arrive)}", warning, then, thenWarning, soon = next || ending)
+    return Step(todo, part.line, part.toward, "${some(left.size, "stop")}, ${clock.time(ride.arrive)}", clock.time(ride.arrive), warning, then, thenWarning, soon = next || ending)
 }
 
 /** What follows the ride at [i], and what could go wrong with it. */
@@ -149,7 +155,10 @@ private fun Itinerary.after(
     return "Then ${if (minutes == null) "" else "$minutes to "}$to" to next.trouble(clock)
 }
 
-private val Stage.Ride.wait get() = if (line.replaces) "for" else if (platform.isEmpty()) "at" else "on"
+private val Stage.Ride.wait get() = if (line.replaces) "for" else if (platform.firstOrNull()?.isDigit() == true) "on" else "at"
+
+/** Whether to count down to it, as with [com.sammykins.ptv.planner.Due]. */
+fun Stage.Ride.counts(now: Long) = late != null && depart - now < 3_600
 
 /** Why the rider may not catch a ride, or null. */
 fun Stage.Ride.trouble(clock: Clock): String? =

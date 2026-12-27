@@ -9,9 +9,11 @@ import androidx.lifecycle.ViewModel
 import com.sammykins.ptv.alerts.FollowedLine
 import com.sammykins.ptv.alerts.Said
 import com.sammykins.ptv.planner.Here
+import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.NearbyLine
 import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
+import com.sammykins.ptv.saved.Label
 import com.sammykins.ptv.server.Invitation
 
 sealed interface Screen {
@@ -27,9 +29,10 @@ sealed interface Screen {
         val away: Boolean = false,
     ) : Screen
 
-    /** Finds where to go, or where [trips] should start. */
+    /** Finds where to go, or where [trips] should start. With [save], the place that they choose is their home or their work. */
     data class Search(
         val trips: Trips?,
+        val save: Label? = null,
     ) : Screen
 
     /** Starts where the rider is when [from] is null. */
@@ -88,19 +91,35 @@ class Screens : ViewModel() {
     /** The last answer, so the first screen isn't empty while it asks again. */
     var nearby by mutableStateOf<List<NearbyLine>?>(null)
 
-    /** Which way each line was last swiped to. */
+    /** Which way each line was last turned. */
     val ways = mutableStateMapOf<String, Int>()
 
+    /** The screen that was on top before this one. */
+    var left: Screen by mutableStateOf(Screen.Nearby)
+        private set
+
+    /** The line that the first screen opens from, and closes in on again. */
+    var pivot by mutableStateOf<String?>(null)
+
     fun open(screen: Screen) {
+        left = top
+        if (screen is Screen.Line) pivot = screen.near?.line?.id
         behind += Opened(++count, screen)
+    }
+
+    /** Shows the other way of the line on top, which is still the same screen. */
+    fun turn(line: Screen.Line) {
+        behind[behind.lastIndex] = behind.last().copy(screen = line)
     }
 
     /** Whether the trip under way has a bar on this screen. */
     fun showBarOn(screen: Screen) = screen == Screen.Nearby || ((screen is Screen.Line || screen is Screen.Trips) && !choosing)
 
-    /** Shows the trip under way, on top of whatever is open. */
-    fun openWay() {
-        if (top != Screen.OnTheWay) open(Screen.OnTheWay)
+    /** Shows the trip under way, on top of whatever is open. It's on this [line] now. */
+    fun openWay(line: Line? = null) {
+        if (top == Screen.OnTheWay) return
+        open(Screen.OnTheWay)
+        pivot = line?.id
     }
 
     /** To a server that the rider may want to join. */
@@ -109,20 +128,25 @@ class Screens : ViewModel() {
     /** Whether the rider is looking at the other ways to go on their trip. */
     var otherWays by mutableStateOf(false)
 
-    /** Shows the trip that the rider just chose. They're done with choosing, so only the first screen is behind it. */
-    fun setOff() {
+    /** Shows the trip that the rider just chose, which starts on this [line]. They're done with choosing, so only the first screen is behind it. */
+    fun setOff(line: Line?) {
+        val from = top
         while (canGoBack) back()
-        openWay()
+        openWay(line)
+        left = from
     }
 
     fun isOpen(number: Int) = behind.any { it.number == number }
 
     fun back() {
-        if (canGoBack) behind.removeAt(behind.lastIndex)
+        if (!canGoBack) return
+        left = top
+        behind.removeAt(behind.lastIndex)
     }
 
     /** Opens a screen in place of the one on top. */
     fun replace(screen: Screen) {
+        left = top
         behind[behind.lastIndex] = Opened(++count, screen)
     }
 
@@ -153,8 +177,8 @@ class Screens : ViewModel() {
     ) {
         if (this.planner === planner) return
         this.planner = planner
-        behind.clear()
-        open(Screen.Nearby)
+        while (canGoBack) back()
+        replace(Screen.Nearby)
         nearby = null
         if (underWay) openWay()
         asked?.let(::open)

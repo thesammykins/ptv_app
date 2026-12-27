@@ -1,13 +1,13 @@
 package com.sammykins.ptv.trips
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
@@ -62,16 +63,19 @@ import com.sammykins.ptv.saved.SaveSheet
 import com.sammykins.ptv.saved.SavedPlace
 import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.Corners
+import com.sammykins.ptv.ui.FLOATING
+import com.sammykins.ptv.ui.FloatingRow
 import com.sammykins.ptv.ui.Glyphs
+import com.sammykins.ptv.ui.GoButton
 import com.sammykins.ptv.ui.LineChip
 import com.sammykins.ptv.ui.LocalClock
-import com.sammykins.ptv.ui.MainButton
 import com.sammykins.ptv.ui.Piece
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.Title
 import com.sammykins.ptv.ui.TopBar
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.allow
+import com.sammykins.ptv.ui.bottomInset
 import com.sammykins.ptv.ui.dayName
 import com.sammykins.ptv.ui.dayOf
 import com.sammykins.ptv.ui.follow
@@ -109,6 +113,7 @@ fun TripsScreen(
     opened: Opened,
     screens: Screens,
     screen: Screen.Trips,
+    barHeight: Dp,
     onGo: () -> Unit,
 ) {
     val clock = LocalClock.current
@@ -122,37 +127,41 @@ fun TripsScreen(
         onDispose { screens.choosing = false }
     }
     val found = answer as? Answer.Found
-    Column(Modifier.fillMaxSize()) {
-        TopBar(screens::back) {
-            Title(parts.saved.nameOf(screen.to), Modifier.weight(1f))
-            SaveButton(parts.saved.find(screen.to)) { saving = true }
-        }
-        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), Arrangement.spacedBy(SEAM)) {
-            Piece(Corners.across(0, 2), { screens.open(Screen.Search(screen)) }, Modifier.weight(1f)) { Choice(screen.from?.let(parts.saved::nameOf) ?: "Your location", Modifier.align(Alignment.CenterStart)) }
-            Piece(Corners.across(1, 2), { asking = true }) { Choice(words(screen.time, clock, parts.now())) }
-        }
-        when (val said = answer) {
-            Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.primary, 2.dp) }
-            Answer.NoLocation -> Note("Your phone can’t find where you are")
-            is Answer.TooFar -> Note("No stop is within 1 km of ${said.from?.let(parts.saved::nameOf) ?: "you"}")
-            is Answer.Found -> {
-                said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
-                    Text(it.joinToString("\n"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
-                }
-                if (said.trips.isEmpty()) {
-                    Note(if (screen.time is Time.Arrive) "It’s too late to get there by ${clock.time(screen.time.at)}" else "Nothing goes there then")
-                } else {
-                    TripList(said.trips, chosen, Modifier.weight(1f)) { chosen = if (chosen == it) null else it }
+    val pick = chosen?.let { found?.trips?.getOrNull(it) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(screens::back) {
+                Title(parts.saved.nameOf(screen.to), Modifier.weight(1f))
+                SaveButton(parts.saved.find(screen.to)) { saving = true }
+            }
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), Arrangement.spacedBy(SEAM)) {
+                Piece(Corners.across(0, 2), { screens.open(Screen.Search(screen)) }, Modifier.weight(1f)) { Choice(screen.from?.let(parts.saved::nameOf) ?: "Your location", Modifier.align(Alignment.CenterStart)) }
+                Piece(Corners.across(1, 2), { asking = true }) { Choice(words(screen.time, clock, parts.now())) }
+            }
+            when (val said = answer) {
+                Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.primary, 2.dp) }
+                Answer.NoLocation -> Note("Your phone can’t find where you are")
+                is Answer.TooFar -> Note("No stop is within 1 km of ${said.from?.let(parts.saved::nameOf) ?: "you"}")
+                is Answer.Found -> {
+                    said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
+                        Text(it.joinToString("\n"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
+                    }
+                    if (said.trips.isEmpty()) {
+                        Note(if (screen.time is Time.Arrive) "It’s too late to get there by ${clock.time(screen.time.at)}" else "Nothing goes there then")
+                    } else {
+                        TripList(said.trips, chosen, FLOATING + barHeight + bottomInset(), Modifier.weight(1f)) { chosen = if (chosen == it) null else it }
+                    }
                 }
             }
         }
-        val pick = chosen?.let { found?.trips?.getOrNull(it) }
-        AnimatedVisibility(pick != null, enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, exit = ExitTransition.None) {
-            MainButton("Go") {
-                if (pick == null) return@MainButton
-                parts.follower.start(Following(pick, screen.to, planner))
-                screens.setOff()
-                onGo()
+        AnimatedVisibility(pick != null, Modifier.align(Alignment.BottomCenter), slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it }) {
+            FloatingRow {
+                GoButton("Go") {
+                    if (pick == null) return@GoButton
+                    parts.follower.start(Following(pick, screen.to, planner))
+                    screens.setOff(pick.rides.firstOrNull()?.line)
+                    onGo()
+                }
             }
         }
     }
@@ -213,6 +222,7 @@ private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 24.dp,
 private fun TripList(
     trips: List<Itinerary>,
     chosen: Int?,
+    below: Dp,
     modifier: Modifier,
     onChoose: (Int) -> Unit,
 ) = BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -226,7 +236,7 @@ private fun TripList(
     Column {
         // Above a trip without times it would have nothing to measure.
         if (scale != null && timed.size == trips.size) Axis(scale, Modifier.padding(start = 28.dp, end = 28.dp, bottom = 4.dp))
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = below), verticalArrangement = Arrangement.spacedBy(SEAM)) {
             itemsIndexed(trips) { i, trip -> TripCard(trip, scale, Corners.down(i, trips.size), open = i == chosen) { onChoose(i) } }
         }
     }

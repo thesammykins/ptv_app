@@ -5,17 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -29,7 +28,8 @@ data class Corners(
 ) {
     constructor(all: Dp) : this(all, all, all, all)
 
-    fun shape() = RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+    /** No corner can be less than square. */
+    fun shape() = RoundedCornerShape(topStart.coerceAtLeast(0.dp), topEnd.coerceAtLeast(0.dp), bottomEnd.coerceAtLeast(0.dp), bottomStart.coerceAtLeast(0.dp))
 
     companion object {
         /** For the piece at [i] of a list of [count]. */
@@ -90,20 +90,25 @@ fun Modifier.springy(
     colour: Color,
     on: Boolean = false,
 ): Modifier {
-    val held by presses.collectIsPressedAsState()
-    val turn = animateFloatAsState(if (held || on) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corners")
+    val turn = rememberHeld(presses, on)
     return graphicsLayer {
-        shape = corners.toward(to, turn.value, this)
+        shape = corners.toward(Corners(to), turn.value).shape()
         clip = true
     }.background(colour)
 }
 
-/** The spring goes a little past its end, but no corner can be less than square. */
-private fun Corners.toward(
-    to: Dp,
-    turn: Float,
-    density: Density,
-) = with(density) {
-    fun at(from: Dp) = CornerSize((from + (to - from) * turn).coerceAtLeast(0.dp).toPx())
-    RoundedCornerShape(at(topStart), at(topEnd), at(bottomEnd), at(bottomStart))
+/** Springs to 1 while something is held, or for as long as it's [on]. */
+@Composable
+fun rememberHeld(
+    presses: InteractionSource,
+    on: Boolean = false,
+): State<Float> {
+    val held by presses.collectIsPressedAsState()
+    return animateFloatAsState(if (held || on) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corners")
 }
+
+/** Part of the way from one shape to another. A spring goes a little past its end. */
+fun Corners.toward(
+    to: Corners,
+    part: Float,
+) = Corners(topStart + (to.topStart - topStart) * part, topEnd + (to.topEnd - topEnd) * part, bottomEnd + (to.bottomEnd - bottomEnd) * part, bottomStart + (to.bottomStart - bottomStart) * part)

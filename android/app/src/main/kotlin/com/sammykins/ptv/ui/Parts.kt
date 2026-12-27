@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -37,9 +38,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import com.sammykins.ptv.planner.Line
 
 val Line.fill: Color get() = colour?.let { Color(0xFF000000 or it.toLong()) } ?: Color(0xFF5F6570)
+
+/** This line's colour for a stroke on [ground]. It's lighter where the ground is dark and it would get lost, such as the Lilydale line's navy. Signs and cards keep PTV's own. */
+fun Line.on(ground: Color): Color {
+    var colour = fill
+    if (ground.luminance() > 0.5f) return colour
+    val (hue, vivid, light) = FloatArray(3).also { ColorUtils.colorToHSL(fill.toArgb(), it) }
+    var more = light
+    // Each step is a little lighter and as vivid, where mixing in white would leave it grey.
+    while (colour.luminance() + 0.05f < 3 * (ground.luminance() + 0.05f)) {
+        more += 0.03f
+        colour = Color.hsl(hue, vivid, more.coerceAtMost(1f))
+    }
+    return colour
+}
 
 /** Black or white, whichever is easier to read on this colour. */
 val Color.ink: Color get() = if (1.05f / (luminance() + 0.05f) > (luminance() + 0.05f) / 0.05f) Color.White else Color.Black
@@ -50,12 +66,14 @@ fun LineChip(
     line: Line,
     modifier: Modifier = Modifier,
     small: Boolean = false,
+    /** Whether it's on the line's own colour. */
+    turned: Boolean = false,
 ) {
-    val ink = line.fill.ink
+    val ink = if (turned) line.fill else line.fill.ink
     Row(
         modifier
             .clip(RoundedCornerShape(if (small) 6.dp else 8.dp))
-            .background(line.fill)
+            .background(if (turned) line.fill.ink else line.fill)
             .padding(start = if (small) 5.dp else 6.dp, end = if (small) 7.dp else 8.dp, top = if (small) 2.dp else 3.dp, bottom = if (small) 2.dp else 3.dp),
         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -80,9 +98,11 @@ fun LineAnd(
     line: Line,
     modifier: Modifier = Modifier,
     small: Boolean = false,
+    turned: Boolean = false,
+    chipModifier: Modifier = Modifier,
     sign: @Composable () -> Unit,
 ) = Layout({
-    LineChip(line, small = small)
+    LineChip(line, chipModifier, small, turned)
     sign()
 }, modifier) { (chip, sign), room ->
     val loose = room.copy(minWidth = 0, minHeight = 0)

@@ -144,7 +144,7 @@ private fun Followed(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) { LineChip(line) }
-        Bell(line, on, onChange)
+        Bell(line, on, onChange = onChange)
     }
 }
 

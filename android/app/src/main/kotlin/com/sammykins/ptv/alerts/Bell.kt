@@ -24,13 +24,15 @@ import com.sammykins.ptv.ui.springy
 fun Bell(
     line: Line,
     on: Boolean,
+    modifier: Modifier = Modifier,
+    colour: Color = Color.Transparent,
     onChange: (Boolean) -> Unit,
 ) {
     val presses = rememberPresses()
     val colours = MaterialTheme.colorScheme
     Box(
-        Modifier
-            .springy(presses, Corners(24.dp), 16.dp, if (on) colours.secondaryContainer else Color.Transparent, on)
+        modifier
+            .springy(presses, Corners(24.dp), 16.dp, if (on) colours.secondaryContainer else colour, on)
             .toggleable(on, presses, LocalIndication.current, role = Role.Switch, onValueChange = onChange)
             .size(48.dp),
         Alignment.Center,
