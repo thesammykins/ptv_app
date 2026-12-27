@@ -35,8 +35,8 @@ import com.sammykins.ptv.ui.Clock
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.coat
 import com.sammykins.ptv.ui.counts
-import com.sammykins.ptv.ui.fill
 import com.sammykins.ptv.ui.ink
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.list
@@ -87,7 +87,8 @@ fun Strip(
     val (item, quiet, strong) = Triple(colours.item, colours.quiet, colours.onBackground)
     val over = colours.surfaceContainerHighest
     val wrong = colours.error
-    val fill = line.on(item)
+    val road = line.on(item)
+    val coat = line.coat
     val glyph = rememberVectorPainter(Glyphs.of(line.kind))
     val cross = rememberVectorPainter(Glyphs.Remove)
     val walk = way.walk()
@@ -101,7 +102,7 @@ fun Strip(
             val dot = 3.dp.toPx()
             drawLine(quiet, Offset(10.dp.toPx(), 14.dp.toPx()), Offset(far - 5.dp.toPx(), 14.dp.toPx()), dot, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(0f, dot * 2)))
         }
-        if (far < size.width) drawRoundRect(fill.copy(alpha = 0.34f).compositeOver(item), Offset(far, 12.dp.toPx()), Size(size.width - far, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
+        if (far < size.width) drawRoundRect(road.copy(alpha = 0.34f).compositeOver(item), Offset(far, 12.dp.toPx()), Size(size.width - far, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
         drawRoundRect(strong, Offset(0f, 4.dp.toPx()), Size(4.dp.toPx(), 20.dp.toPx()), CornerRadius(2.dp.toPx()))
         // The next one is on top of those behind it.
         clipRect(left = -6.dp.toPx(), top = -6.dp.toPx(), bottom = size.height + 6.dp.toPx()) {
@@ -110,8 +111,8 @@ fun Strip(
                 when {
                     due.gone != Gone.No -> mark(x(due.at), 24.dp.toPx(), over, wrong, item, cross)
                     missed -> mark(x(due.at), 24.dp.toPx(), over, quiet, item, glyph)
-                    due.late == null -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), item, strong, item, glyph, edge = fill)
-                    else -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), fill, fill.ink, item, glyph)
+                    due.late == null -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), item, strong, item, glyph, edge = coat.on(item))
+                    else -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), coat, coat.ink, item, glyph)
                 }
             }
         }
@@ -128,17 +129,15 @@ private fun DrawScope.mark(
     glyph: Painter,
     edge: Color? = null,
 ) {
-    val round = side / 3
-    val space = 3.dp.toPx()
-    val at = Offset(x, (size.height - side) / 2)
-    drawRoundRect(gap, at - Offset(space, space), Size(side + 2 * space, side + 2 * space), CornerRadius(round + space))
-    drawRoundRect(colour, at, Size(side, side), CornerRadius(round))
+    val middle = Offset(x + side / 2, size.height / 2)
+    drawCircle(gap, side / 2 + 3.dp.toPx(), middle)
+    drawCircle(colour, side / 2, middle)
     if (edge != null) {
         val wide = 2.dp.toPx()
-        drawRoundRect(edge, at + Offset(wide / 2, wide / 2), Size(side - wide, side - wide), CornerRadius(round - wide / 2), Stroke(wide))
+        drawCircle(edge, (side - wide) / 2, middle, style = Stroke(wide))
     }
     val inside = 13.dp.toPx()
-    translate(at.x + (side - inside) / 2, at.y + (side - inside) / 2) { with(glyph) { draw(Size(inside, inside), colorFilter = ColorFilter.tint(ink)) } }
+    translate(middle.x - inside / 2, middle.y - inside / 2) { with(glyph) { draw(Size(inside, inside), colorFilter = ColorFilter.tint(ink)) } }
 }
 
 /** What comes after the best one, for someone who can't see the strip. */

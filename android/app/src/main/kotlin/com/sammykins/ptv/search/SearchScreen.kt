@@ -1,5 +1,6 @@
 package com.sammykins.ptv.search
 
+import android.location.Location
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,8 @@ import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
 import com.sammykins.ptv.nearby.FIND
+import com.sammykins.ptv.planner.Here
+import com.sammykins.ptv.planner.Matches
 import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.saved.icon
@@ -54,19 +57,13 @@ import com.sammykins.ptv.ui.stopName
 import com.sammykins.ptv.ui.travels
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 
-/** What there is for what the rider typed. */
-private sealed interface Hits {
-    data object Looking : Hits
-
-    data class Found(
-        val places: List<Place>,
-    ) : Hits
-
-    data class None(
-        val why: String,
-    ) : Hits
-}
+/** An answer, and the text that it's an answer to. */
+private data class Said<T>(
+    val text: String,
+    val answer: T,
+)
 
 /** How long the rider has stopped typing before an address is looked up. */
 private const val PAUSE = 400L
@@ -75,20 +72,24 @@ private val GAPS = Regex("""[^\p{L}\p{N}]+""")
 
 private fun String.words() = lowercase().split(GAPS).filter { it.isNotEmpty() }
 
+/** How PTV and riders shorten the ends of streets. */
+private val SHORT =
+    mapOf("st" to "street", "rd" to "road", "av" to "avenue", "ave" to "avenue", "dr" to "drive", "pde" to "parade", "hwy" to "highway", "cr" to "crescent", "cres" to "crescent", "ct" to "court", "pl" to "place", "ln" to "lane", "bvd" to "boulevard", "gr" to "grove", "tce" to "terrace", "cl" to "close", "fwy" to "freeway", "sq" to "square")
+
 /** Whether each word that the rider typed starts one of these. */
 private fun String.fits(typed: String): Boolean {
     val words = words()
-    return typed.words().all { start -> words.any { it.startsWith(start) } }
+    return typed.words().all { start -> words.any { it.startsWith(start) || (SHORT[it] ?: it).startsWith(SHORT[start] ?: start) } }
 }
 
-/** Text that no stop matches goes here when the rider pauses, and nothing else that they type leaves the phone. */
-private suspend fun Addresses.look(text: String): Hits {
-    delay(PAUSE)
-    val found = find(text) ?: return Hits.None("No stop has that name, and addresses can’t be looked up now")
-    return if (found.isEmpty()) Hits.None("No stop or address has that name") else Hits.Found(found)
-}
+private fun Place.fits(typed: String) = "$name $suburb".fits(typed)
 
-/** Finds a place to go to or from. Saved places and the last few come first. */
+private fun Here.metresTo(place: Place) = FloatArray(1).also { Location.distanceBetween(lat, lon, place.lat, place.lon, it) }[0]
+
+/** Such as `300 m` or `4 km`. */
+private fun distance(metres: Float) = if (metres < 950) "${(metres / 100).roundToInt().coerceAtLeast(1) * 100} m" else "${(metres / 1_000).roundToInt()} km"
+
+/** Finds a place to go to or from. Saved places and the last few come first, and then stops and addresses alike, the nearest first. */
 @Composable
 fun SearchScreen(
     parts: Parts,
@@ -97,20 +98,20 @@ fun SearchScreen(
     screen: Screen.Search,
 ) {
     val typed = rememberTextFieldState()
-    var hits by remember { mutableStateOf<Hits>(Hits.Looking) }
+    var stops by remember { mutableStateOf<Said<Matches>?>(null) }
+    // Null inside when nothing can look them up now.
+    var addresses by remember { mutableStateOf<Said<List<Place>?>?>(null) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(planner) {
         snapshotFlow { typed.text.trim().toString() }.collectLatest { text ->
-            val stops = if (text.isEmpty()) null else parts.timetables.ask(planner) { find(text, screens.here) }?.places
-            if (stops?.isEmpty() == true) {
-                // The last addresses stay for as long as they fit.
-                val still = (hits as? Hits.Found)?.places.orEmpty().filter { it.spot != null && "${it.name} ${it.suburb}".fits(text) }
-                hits = if (still.isEmpty()) Hits.Looking else Hits.Found(still)
-                hits = parts.addresses.look(text)
-            } else {
-                hits = stops?.let(Hits::Found) ?: Hits.Looking
-            }
+            if (text.isEmpty()) return@collectLatest
+            val found = parts.timetables.ask(planner) { find(text, screens.here) } ?: return@collectLatest
+            stops = Said(text, found)
+            // A letter or two could be anything.
+            if (found.places.isNotEmpty() && text.length < 3) return@collectLatest
+            delay(PAUSE)
+            addresses = Said(text, parts.addresses.find(text))
         }
     }
     val choose = { place: Place? ->
@@ -131,9 +132,9 @@ fun SearchScreen(
     val to = screen.trips?.to
     val saved = parts.saved.places.filter { !it.place.isSame(to) && (text.isEmpty() || "${it.name} ${it.where}".fits(text)) }
     val recent = if (text.isEmpty()) parts.recents.places.filter { !it.isSame(to) && parts.saved.find(it) == null } else emptyList()
-    val found = if (text.isEmpty()) emptyList() else (hits as? Hits.Found)?.places.orEmpty().filter { place -> saved.none { it.place.isSame(place) } }
+    val found = if (text.isEmpty()) emptyList() else found(text, stops?.answer, addresses, screens.here).filter { place -> !place.isSame(to) && saved.none { it.place.isSame(place) } }
     val here = text.isEmpty() && to != null
-    val none = (hits as? Hits.None)?.takeIf { text.isNotEmpty() && saved.isEmpty() }
+    val looked = text.isNotEmpty() && stops?.text == text && addresses?.text == text
     Column(Modifier.fillMaxSize()) {
         TopBar(screens::back) {
             Field(
@@ -147,12 +148,26 @@ fun SearchScreen(
         val before = count - found.size - recent.size
         LazyColumn(Modifier.fillMaxSize().arrives(1), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(SEAM)) {
             if (here) item { PlaceRow(Glyphs.Here, "Your location", "", Corners.down(0, count)) { choose(null) } }
-            if (none != null) item { Text(none.why, Modifier.padding(12.dp), MaterialTheme.colorScheme.quiet, style = Type.body) }
+            if (looked && count == 0) item { Text(if (addresses?.answer == null) "No stop has that name, and addresses can’t be looked up now" else "No stop or address has that name", Modifier.padding(12.dp), MaterialTheme.colorScheme.quiet, style = Type.body) }
             itemsIndexed(saved, key = { _, it -> it.place.key }) { i, it -> PlaceRow(it.label.icon, it.name, it.where, Corners.down(before - saved.size + i, count)) { choose(it.place) } }
             itemsIndexed(recent, key = { _, it -> it.key }) { i, it -> PlaceRow(Glyphs.Recent, stopName(it.name), it.suburb, Corners.down(before + i, count), "Recent") { choose(it) } }
-            itemsIndexed(found, key = { _, it -> it.key }) { i, it -> PlaceRow(if (it.id.isEmpty()) Glyphs.Address else Glyphs.Stop, stopName(it.name), it.suburb, Corners.down(before + i, count)) { choose(it) } }
+            itemsIndexed(found, key = { _, it -> it.key }) { i, it -> PlaceRow(if (it.id.isEmpty()) Glyphs.Address else Glyphs.Stop, stopName(it.name), it.suburb, Corners.down(before + i, count), away = screens.here?.metresTo(it)?.let(::distance)) { choose(it) } }
         }
     }
+}
+
+/** The stops and addresses that fit. The last addresses stay for as long as they do. The phone also suggests some that don't, and they come last. */
+private fun found(
+    text: String,
+    stops: Matches?,
+    addresses: Said<List<Place>?>?,
+    here: Here?,
+): List<Place> {
+    val known = stops?.places.orEmpty()
+    val (fit, others) = addresses?.answer.orEmpty().partition { it.fits(text) }
+    val first = if (stops?.sure == true) known else emptyList()
+    val near = (known.drop(first.size) + fit).sortedBy { here?.metresTo(it) ?: 0f }
+    return first + near + if (addresses?.text == text) others else emptyList()
 }
 
 /** A rounded text field whose name shows until something is typed. */

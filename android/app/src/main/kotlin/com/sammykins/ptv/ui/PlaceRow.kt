@@ -16,10 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/** A place to choose, with where it is. [what] says aloud what the icon means, when that isn't in the words. */
+/** A place to choose, with where it is and how far [away]. [what] says aloud what the icon means, when that isn't in the words. */
 @Composable
 fun PlaceRow(
     icon: ImageVector,
@@ -27,6 +28,7 @@ fun PlaceRow(
     where: String,
     corners: Corners,
     what: String? = null,
+    away: String? = null,
     onClick: () -> Unit,
 ) {
     val presses = rememberPresses()
@@ -41,9 +43,13 @@ fun PlaceRow(
         Alignment.CenterVertically,
     ) {
         Icon(icon, what, Modifier.size(22.dp), MaterialTheme.colorScheme.quiet)
-        Column {
+        val large = LocalDensity.current.fontScale > LARGE
+        val distance = @Composable { if (away != null) Text(away, color = MaterialTheme.colorScheme.quiet, style = Type.small) }
+        Column(Modifier.weight(1f)) {
             Text(name, style = Type.body)
             if (where.isNotEmpty()) Text(where, color = MaterialTheme.colorScheme.quiet, style = Type.small)
+            if (large) distance()
         }
+        if (!large) distance()
     }
 }

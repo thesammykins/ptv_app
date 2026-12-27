@@ -18,7 +18,7 @@ interface Addresses {
     suspend fun find(text: String): List<Place>?
 }
 
-/** Asks the phone's own address search, which sends the text to whoever makes it. On most phones that is Google. */
+/** Asks the phone's own address search, which sends what the rider types to whoever makes it. On most phones that is Google. */
 class PhoneAddresses(
     context: Context,
 ) : Addresses {

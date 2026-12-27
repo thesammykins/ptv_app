@@ -69,7 +69,7 @@ fun LiveStops(
                     StopRow(call, i, last, colour, height, reach, what = what, note = "Stay on".takeIf { ride.stays.any { it.at == call.name } })
                 }
             }
-            if (along != null) VehicleMark(part.line, square = true)
+            if (along != null) VehicleMark(part.line)
         }) { all, room ->
             val placed = all.map { it.measure(room.copy(minHeight = 0, minWidth = 0)) }
             val rows = placed.take(ride.calls.size)

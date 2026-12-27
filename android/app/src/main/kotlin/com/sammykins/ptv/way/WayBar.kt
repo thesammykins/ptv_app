@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +34,7 @@ import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Type
-import com.sammykins.ptv.ui.fill
+import com.sammykins.ptv.ui.coat
 import com.sammykins.ptv.ui.ink
 import com.sammykins.ptv.ui.rememberPresses
 import com.sammykins.ptv.ui.springy
@@ -65,6 +66,6 @@ fun WayBar(
             Text(step.todo, color = ink, style = Type.field, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (step.brief.isNotEmpty()) Text(step.brief, color = ink, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        step.line?.let { Icon(Glyphs.of(it.kind), it.name, Modifier.clip(RoundedCornerShape(8.dp)).background(it.fill).padding(6.dp).size(14.dp), it.fill.ink) }
+        step.line?.let { Icon(Glyphs.of(it.kind), it.name, Modifier.clip(CircleShape).background(it.coat).padding(6.dp).size(16.dp), it.coat.ink) }
     }
 }

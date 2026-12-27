@@ -39,15 +39,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
+import com.sammykins.ptv.planner.Kind
 import com.sammykins.ptv.planner.Line
 
 val Line.fill: Color get() = colour?.let { Color(0xFF000000 or it.toLong()) } ?: Color(0xFF5F6570)
 
-/** This line's colour for a stroke on [ground]. It's lighter where the ground is dark and it would get lost, such as the Lilydale line's navy. Signs and cards keep PTV's own. */
-fun Line.on(ground: Color): Color {
-    var colour = fill
+/** PTV's colour for this kind of service, as on its signs, and for the vehicle wherever it's drawn. V/Line and its coaches have theirs as their own already. */
+val Line.coat: Color
+    get() =
+        when {
+            kind == Kind.Train && live -> Color(0xFF0072CE)
+            kind == Kind.Tram -> Color(0xFF78BE20)
+            kind == Kind.Bus -> Color(0xFFFF8200)
+            else -> fill
+        }
+
+/** This line's colour for a stroke on [ground]. Signs and cards keep PTV's own. */
+fun Line.on(ground: Color): Color = fill.on(ground)
+
+/** This colour, or a lighter one where [ground] is dark and it would get lost, such as the Lilydale line's navy. */
+fun Color.on(ground: Color): Color {
+    var colour = this
     if (ground.luminance() > 0.5f) return colour
-    val (hue, vivid, light) = FloatArray(3).also { ColorUtils.colorToHSL(fill.toArgb(), it) }
+    val (hue, vivid, light) = FloatArray(3).also { ColorUtils.colorToHSL(toArgb(), it) }
     var more = light
     // Each step is a little lighter and as vivid, where mixing in white would leave it grey.
     while (colour.luminance() + 0.05f < 3 * (ground.luminance() + 0.05f)) {
@@ -60,7 +74,7 @@ fun Line.on(ground: Color): Color {
 /** Black or white, whichever is easier to read on this colour. */
 val Color.ink: Color get() = if (1.05f / (luminance() + 0.05f) > (luminance() + 0.05f) / 0.05f) Color.White else Color.Black
 
-/** A line's name in its own colour, with what kind of vehicle it is. */
+/** A line's sign: the kind of service in a circle, then its name in its own colour. */
 @Composable
 fun LineChip(
     line: Line,
@@ -69,17 +83,22 @@ fun LineChip(
     /** Whether it's on the line's own colour. */
     turned: Boolean = false,
 ) {
-    val ink = if (turned) line.fill else line.fill.ink
-    Row(
-        modifier
-            .clip(RoundedCornerShape(if (small) 6.dp else 8.dp))
-            .background(if (turned) line.fill.ink else line.fill)
-            .padding(start = if (small) 5.dp else 6.dp, end = if (small) 7.dp else 8.dp, top = if (small) 2.dp else 3.dp, bottom = if (small) 2.dp else 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Glyphs.of(line.kind), line.kind.word(), Modifier.size(14.dp), tint = ink)
-        Text(line.name, color = ink, style = if (small) Type.small else Type.body, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val style = if (small) Type.small else Type.body
+    val space = if (small) 2.dp else 3.dp
+    val side = with(LocalDensity.current) { style.lineHeight.toDp() } + space * 2
+    val (coat, fill) = if (turned) line.fill.ink to line.fill.ink else line.coat to line.fill
+    val (mark, ink) = if (turned) line.fill to line.fill else coat.ink to fill.ink
+    Row(modifier, Arrangement.spacedBy(space), Alignment.CenterVertically) {
+        Box(Modifier.size(side).clip(CircleShape).background(coat), Alignment.Center) { Icon(Glyphs.of(line.kind), line.kind.word(), Modifier.size(side * 0.6f), mark) }
+        Text(
+            line.name,
+            Modifier.clip(RoundedCornerShape(7.dp)).background(fill).padding(horizontal = 7.dp, vertical = space),
+            ink,
+            style = style,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

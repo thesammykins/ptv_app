@@ -263,7 +263,7 @@ private fun Ground(
             if (room.wide) {
                 Rect(ROUND.value, above.value, size.width - sides.calculateEndPadding(LayoutDirection.Ltr).value, size.height - sides.calculateBottomPadding().value)
             } else {
-                Rect(0f, above.value, size.width, (above + last[0]).value)
+                Rect(0f, (above + if (last[0] == RIDE_MAP) GOAL else 0.dp).value, size.width, (above + last[0]).value)
             }
         CityMap(tiles, sights, size, clear, Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
     }
@@ -278,6 +278,9 @@ private fun Ground(
 }
 
 private val ROUND = 30.dp
+
+/** How much of the map above a ride is under where the trip ends and when. A place on the map is never closer than 40 dp to what covers it. */
+private val GOAL = 36.dp
 
 /** The last trip there was, so that what shows it can fade out after it ends. */
 @Composable

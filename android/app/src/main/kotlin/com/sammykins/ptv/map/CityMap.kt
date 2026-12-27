@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.Type
+import com.sammykins.ptv.ui.coat
 import com.sammykins.ptv.ui.ink
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.on
@@ -324,16 +325,11 @@ private fun Marker(
 @Composable
 private fun Rider() = Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White).padding(3.dp).clip(CircleShape).background(RIDER))
 
-/** A vehicle, on the map or on its list of stops, where it's [square]. */
+/** A vehicle, on the map or on its list of stops. */
 @Composable
-fun VehicleMark(
-    line: Line,
-    square: Boolean = false,
-) {
-    val (outside, inside) = if (square) RoundedCornerShape(14.dp) to RoundedCornerShape(11.dp) else CircleShape to CircleShape
-    val colour = line.on(MaterialTheme.colorScheme.item)
-    Box(Modifier.clip(outside).background(MaterialTheme.colorScheme.item).padding(3.dp).clip(inside).background(colour).size(if (square) 32.dp else 28.dp), Alignment.Center) {
-        Icon(Glyphs.of(line.kind), "The ${line.kind.word()} is here", Modifier.size(17.dp), colour.ink)
+fun VehicleMark(line: Line) {
+    Box(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.item).padding(3.dp).clip(CircleShape).background(line.coat).size(28.dp), Alignment.Center) {
+        Icon(Glyphs.of(line.kind), "The ${line.kind.word()} is here", Modifier.size(17.dp), line.coat.ink)
     }
 }
 
