@@ -1,16 +1,80 @@
 import MapKit
 import SwiftUI
 
-/// Finds a place to go to or from. Saved places and the last few come first.
+/// Finds where a trip starts, or where the rider's home or work is.
 struct SearchScreen: View {
     let parts: Parts
     let planner: Planner
     let screens: Screens
     let search: Search
+    @State private var typed = ""
+    @State private var isTyping = true
+
+    var body: some View {
+        PlaceList(parts: parts, planner: planner, search: search, not: search == .from ? screens.journey?.to : nil, typed: typed, onPick: pick)
+            .safeAreaBar(edge: .top) {
+                HStack(spacing: 10) {
+                    Button("Back", systemImage: "chevron.left") { screens.path.removeLast() }.labelStyle(.iconOnly).fontWeight(.semibold).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                    PlaceField(question: search.question, typed: $typed, isTyping: $isTyping)
+                }
+                .staysCompact().padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 4)
+            }
+            .toolbarVisibility(.hidden, for: .navigationBar)
+    }
+
+    private func pick(_ place: Place?) {
+        switch search {
+        case .to, .save:
+            guard let place else { return }
+            if case .save(let tag) = search { parts.saved.save(place, as: tag) }
+            screens.go(to: place)
+        case .from:
+            screens.journey?.from = place
+            screens.path.removeLast()
+        }
+    }
+}
+
+/// Where the rider types what they're looking for.
+struct PlaceField: View {
+    let question: String
+    @Binding var typed: String
+    @Binding var isTyping: Bool
+    /// Only brings the keyboard up. In a bar over a list, iOS 26 never says here that it is, so the field itself does.
+    @FocusState private var hasKeyboard: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(question, text: $typed, onEditingChanged: { isTyping = $0 }).focused($hasKeyboard).accessibilityLabel(question).autocorrectionDisabled().textInputAutocapitalization(.words).submitLabel(.search)
+            if !typed.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { typed = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 46).background(.fill.tertiary, in: .capsule)
+        .onChange(of: isTyping, initial: true) {
+            hasKeyboard = isTyping
+            // iOS 26 leaves up what it never knew was there.
+            if !isTyping { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        }
+    }
+}
+
+/// The places that fit what the rider typed. Saved places and the last few come first.
+struct PlaceList: View {
+    let parts: Parts
+    let planner: Planner
+    let search: Search
+    /// Where they're going already, which is no place to start from.
+    var not: Place?
+    let typed: String
+    /// Nil is where the rider is.
+    let onPick: (Place?) -> Void
     /// The stops that fit what the rider typed, and what that was.
     @State private var stops: (text: String, places: [Place])?
     @State private var addresses = Addresses()
+    /// The address that the rider picked, until Apple's maps say where it is.
+    @State private var picked: MKLocalSearchCompletion?
     @State private var isLost = false
+    @ScaledMetric(relativeTo: .body) private var symbol = 24
 
     private struct Row: Identifiable {
         let id: String
@@ -22,45 +86,45 @@ struct SearchScreen: View {
         var address: MKLocalSearchCompletion?
     }
 
-    private var text: String { screens.typed.trimmingCharacters(in: .whitespaces) }
+    private var text: String { typed.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
         let rows = rows
-        ScrollView {
-            VStack(spacing: 0) {
-                if let why = isLost ? "That address can’t be looked up now" : rows.isEmpty ? nothing : nil { Text(why).font(.subheadline).foregroundStyle(.secondary).padding(24).frame(maxWidth: .infinity, alignment: .leading) }
-                VStack(spacing: 0) {
-                    ForEach(rows) { row in
-                        Button { pick(row) } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(row.name)
-                                    if !row.detail.isEmpty { Text(row.detail).font(.footnote).foregroundStyle(.secondary) }
-                                }
-                                .multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 56).contentShape(.rect)
+        List {
+            if let why = isLost ? "That address can’t be looked up now" : rows.isEmpty ? nothing : nil { Text(why).foregroundStyle(.secondary).padding(.vertical, 12).plainRow() }
+            ForEach(rows) { row in
+                Button { if let address = row.address { (picked, isLost) = (address, false) } else { pick(row.place) } } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: symbol).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.name)
+                            if !row.detail.isEmpty { Text(row.detail).font(.subheadline).foregroundStyle(.secondary) }
                         }
-                        .buttonStyle(.plain)
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
                     }
+                    .frame(minHeight: 40).contentShape(.rect)
                 }
-                .background(Color.item, in: .rect(cornerRadius: corner))
+                .tint(.primary).plainRow()
             }
-            .padding(.horizontal, 16).padding(.bottom, 12)
         }
-        .scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
+        .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively)
         .task(id: text) { await look() }
+        // Going back in the meantime ends this.
+        .task(id: picked) {
+            guard let address = picked else { return }
+            let place = await address.place()
+            if Task.isCancelled { return }
+            if let place { pick(place) } else { (picked, isLost) = (nil, true) }
+        }
     }
 
     private var rows: [Row] {
-        let to = search.trips?.to
-        let saved = parts.saved.places.filter { !$0.place.isSame(to) && (text.isEmpty || "\($0.name) \($0.detail)".fits(text)) }
-        var all = text.isEmpty && to != nil ? [Row(id: "here", symbol: "location", name: "Your location", detail: "", place: nil)] : []
+        let saved = parts.saved.places.filter { !$0.place.isSame(not) && (text.isEmpty || "\($0.name) \($0.detail)".fits(text)) }
+        var all = text.isEmpty && search == .from ? [Row(id: "here", symbol: "location", name: "Your location", detail: "", place: nil)] : []
         all += saved.map { Row(id: "saved \($0.place.key)", symbol: $0.tag?.symbol ?? "star", name: $0.name, detail: $0.detail, place: $0.place) }
         if text.isEmpty {
-            all += parts.saved.recent.filter { !$0.isSame(to) && parts.saved.find($0) == nil }.map { Row(id: $0.key, symbol: "clock", name: stopName($0.name), detail: $0.suburb, place: $0) }
+            all += parts.saved.recent.filter { !$0.isSame(not) && parts.saved.find($0) == nil }.map { Row(id: $0.key, symbol: "clock", name: stopName($0.name), detail: $0.suburb, place: $0) }
         } else if let stops, !stops.places.isEmpty {
             all += stops.places.filter { place in !saved.contains { $0.place.isSame(place) } }.map { Row(id: $0.key, symbol: $0.railway ? "tram" : "signpost.right", name: stopName($0.name), detail: $0.suburb, place: $0) }
         } else if let said = addresses.said {
@@ -86,26 +150,9 @@ struct SearchScreen: View {
         if found.isEmpty, (try? await Task.sleep(for: .milliseconds(400))) != nil { addresses.look(for: text) }
     }
 
-    private func pick(_ row: Row) {
-        guard let address = row.address else { return withAnimation(.move) { pick(row.place) } }
-        Task {
-            let place = await address.place()
-            // They may have closed this, or picked something else, in the meantime.
-            guard screens.top == .search(search) else { return }
-            if let place { withAnimation(.move) { pick(place) } } else { isLost = true }
-        }
-    }
-
     private func pick(_ place: Place?) {
         if let place { parts.saved.went(to: place) }
-        if var trips = search.trips {
-            trips.from = place
-            screens.back()
-            screens.replace(.trips(trips))
-        } else if let place {
-            if let tag = search.save { parts.saved.save(place, as: tag) }
-            screens.replace(.trips(Journey(to: place)))
-        }
+        onPick(place)
     }
 }
 
@@ -114,21 +161,5 @@ private extension String {
     func fits(_ typed: String) -> Bool {
         let split = { (text: String) in text.lowercased().split { !$0.isLetter && !$0.isNumber } }, words = split(self)
         return split(typed).allSatisfy { start in words.contains { $0.hasPrefix(start) } }
-    }
-}
-
-/// Where the rider types, above the keyboard. The first screen's dock turns into it.
-struct SearchField: View {
-    @Bindable var screens: Screens
-    let question: String
-    @FocusState private var isTyping: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass").font(.title3.weight(.medium)).padding(.leading, 18).padding(.trailing, 8).accessibilityHidden(true)
-            TextField(question, text: $screens.typed).focused($isTyping).autocorrectionDisabled().textInputAutocapitalization(.words).submitLabel(.search).frame(minHeight: 56)
-            Button("Close", systemImage: "xmark") { withAnimation(.move) { screens.back() } }.labelStyle(.iconOnly).font(.body.weight(.semibold)).frame(width: 52, height: 56).contentShape(.rect).buttonStyle(.plain)
-        }
-        .glassEffect(.regular.interactive(), in: .capsule).onAppear { isTyping = true }
     }
 }

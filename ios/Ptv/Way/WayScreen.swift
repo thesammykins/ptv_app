@@ -4,68 +4,63 @@ import SwiftUI
 struct WayScreen: View {
     let parts: Parts
     let following: Following
-    let space: Namespace.ID?
-    let lastCount: CGFloat?
+    let screens: Screens
     let now: Int
     let clock: Clock
-    @Binding var sights: Sights?
+    @State private var showsOthers = false
     @Environment(\.isLarge) private var isLarge
-    @Environment(\.isTall) private var isTall
-    @State private var track: Track?
-    @State private var seen: Seen?
 
     private var trip: Itinerary { following.itinerary }
     private var ride: Riding? { trip.rides.first { now < $0.arrive } }
+    private var isOver: Bool { now >= trip.arrive && trip.bused == nil }
 
     var body: some View {
-        let step = following.step(at: now, clock: clock)
+        let step = following.step(at: now, clock: clock), line = step.line ?? (step.arrived ? trip.rides.last?.line : nil)
         ScrollViewReader { list in
-            HeadAndRest {
-                card(step)
-            } rest: {
-                VStack(spacing: 12) {
-                    if let ride { stops(ride) }
-                    if let ride, let next = trip.stages.firstIndex(of: .ride(ride)).map({ $0 + 1 }), next < trip.stages.count || trip.bused != nil {
-                        StageList(trip: trip, from: next, clock: clock).padding(.vertical, 8).background(Color.item, in: .rect(cornerRadius: corner))
-                    } else if ride == nil, let then = step.then {
-                        Text(then).font(.subheadline).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.item, in: .rect(cornerRadius: corner))
-                    }
+            HeadAndRest(screens: screens) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if isLarge, line != nil { Text(sign(step.toward)) }
+                    StepWords(step: step, isTitle: true)
+                    if isPartWay { goal }
+                    if !isOver, following.ways(now).count > 1 { Button("Other ways") { showsOthers = true }.fontWeight(.medium).buttonStyle(.bordered).buttonBorderShape(.capsule) }
                 }
-                .arrives()
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge)
+            } rest: {
+                if let ride { stops(ride) }
+                if let ride, let next = trip.stages.firstIndex(of: .ride(ride)).map({ $0 + 1 }), next < trip.stages.count || trip.bused != nil {
+                    StageList(trip: trip, from: next, clock: clock)
+                } else if ride == nil, let bused = trip.bused {
+                    StageList(trip: trip, from: trip.stages.count, clock: clock)
+                    if bused.after == nil, let then = step.then { Text(then).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge) }
+                }
             }
             // Keeps the vehicle in sight, with the stop that it has just left. Without room for both, what to do now matters more.
-            .onChange(of: ride?.along(now).map(Int.init), initial: true) { _, at in if isTall, let at { withAnimation(.slow) { list.scrollTo(StopRow.stop(max(0, at - 1)), anchor: .top) } } }
+            .onChange(of: ride?.along(now).map(Int.init), initial: true) { _, at in if !isLarge, let at { withAnimation(.move) { list.scrollTo(StopRow.stop(max(0, at - 1)), anchor: .top) } } }
         }
-        .task(id: ride?.keys) { await look() }
-        .onChange(of: now) { see() }
-    }
-
-    /// What to do now, in the colour of the line that it's about.
-    private func card(_ step: Step) -> some View {
-        let line = step.line ?? (step.arrived ? trip.rides.last?.line : nil), passage = line.map { Passage(line: $0.id, space: space, isHere: true) }
-        let words = VStack(alignment: .leading, spacing: 4) {
-            Text(step.todo).font(.title2.bold()).contentTransition(.opacity)
-            if let beside = step.beside, !beside.isEmpty { Text(beside).font(.body.weight(.medium)) }
-            ForEach([step.warning, step.thenWarning].compactMap(\.self), id: \.self) { Text($0).font(.subheadline.weight(.semibold)) }
-        }
-        let shown = line ?? Line(id: "walk", name: "", kind: .bus, replaces: false, trains: "", live: false, colour: 0x0064D2)
-        return Hero(line: shown, passage: passage) {
-            if let line = step.line { LineAnd(line: line, turned: true, passage: passage) { Text(sign(step.toward)).font(.callout) } }
-            let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                words.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).arrives(from: 0, after: 0.16)
-                if let count { Badge(count: count, paper: shown.ink, ink: shown.fill, passage: passage, grown: (lastCount ?? 0.8) / 0.8).staysCompact() }
+        .toolbar {
+            ToolbarItem(placement: .principal) { if let line { LineTitle(line: line, toward: isLarge ? nil : sign(step.toward)) } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(isOver ? "Done" : "End", role: isOver ? .confirm : .destructive) {
+                    if !isOver { screens.ended = following }
+                    parts.follower.stop()
+                }
+                .accessibilityLabel(isOver ? "Done" : "End trip")
             }
-            .frame(minHeight: 92).padding(.top, 6)
         }
-        .animation(.move, value: step)
+        .sheet(isPresented: $showsOthers) { OtherWays(following: following, now: now, clock: clock) { way in withAnimation(.move) { parts.follower.take(way) } } }
     }
 
-    /// What matters most to someone at this point of a trip, or nil when nobody has a number for it.
-    private var count: Count? {
-        if let ride { return now >= ride.depart ? .stops(ride.calls.count { $0.at > now }) : ride.counts(now) ? .minutes(minutes(to: ride.depart, from: now)) : .at(clock.time(ride.depart)) }
-        if case .walk(let from, let to)? = trip.stages.last, now < to { return .minutes(walkMinutes(to - max(now, from))) }
-        return trip.bused == nil ? .done : nil
+    /// Whether more comes after this ride. Until then the words say where the rider gets off, which is as good as there.
+    private var isPartWay: Bool { !isOver && trip.bused == nil && (ride == nil || trip.stages.last?.ride != ride || following.change != nil) }
+
+    /// Where the trip ends and when, after when it would have before it changed.
+    private var goal: some View {
+        HStack(spacing: 8) {
+            Text(following.destination).lineLimit(isLarge ? nil : 1)
+            if let was = following.change?.was, clock.time(was) != clock.time(trip.arrive) { Text(clock.time(was)).strikethrough().foregroundStyle(.secondary).accessibilityLabel("was \(clock.time(was))") }
+            Text(clock.on(trip.arrive, now: now)).fontWeight(.semibold)
+        }
+        .monospacedDigit().accessibilityElement(children: .combine)
     }
 
     private func stops(_ ride: Riding) -> some View {
@@ -73,31 +68,20 @@ struct WayScreen: View {
         return StopList(calls: ride.calls, colour: line.stroke, from: along ?? 0, to: Double(ride.calls.count - 1), off: ride.calls.count - 1, passed: along, clock: clock, stays: ride.stays.map(\.at)) { VehicleMark(line: line) }
             .animation(.move, value: along)
     }
+}
 
-    private func look() async {
-        guard let ride else { return see() }
-        track = try? await parts.timetables.ask(following.planner) { try await $0.track(ride.keys) }
-        while !Task.isCancelled {
-            if let found = try? await parts.timetables.ask(following.planner, { try await $0.seen(ride.keys) }), !Task.isCancelled { seen = found }
-            see()
-            try? await Task.sleep(for: .seconds(30))
-        }
-    }
+/// What to do now, when that is, and what could go wrong with it.
+struct StepWords: View {
+    let step: Step
+    /// Whether it's what the screen is about, and not one row of it.
+    var isTitle = false
 
-    private func see() {
-        let rider = parts.whereabouts.here, fresh = seen.flatMap { $0.isFresh(now) ? $0 : nil }
-        guard let ride, let track, !track.stops.isEmpty else {
-            // Nobody says where the buses that suddenly replace trains leave from.
-            let to = trip.bused == nil ? Here(lat: following.to.lat, lon: following.to.lon) : nil
-            if let line = trip.rides.last?.line ?? trip.bused?.line { sights = Sights(line: line, rider: rider, look: [to, rider].compactMap(\.self)) }
-            return
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(step.todo).font((isTitle ? Font.title2 : .title3).bold()).contentTransition(.opacity)
+            if !step.detail.isEmpty { Text(step.detail).foregroundStyle(.secondary).contentTransition(.numericText()) }
+            ForEach([step.warning, isTitle ? step.thenWarning : nil].compactMap(\.self), id: \.self) { Text($0).font(.subheadline.weight(.semibold)).foregroundStyle(Color.warning) }
         }
-        let line = ride.part(at: now).line
-        guard let along = ride.along(now) else {
-            let near = [rider, fresh?.spot].compactMap(\.self).filter { abs($0.lat - track.stops[0].lat) < 0.02 && abs($0.lon - track.stops[0].lon) < 0.025 }
-            return sights = Sights(line: line, track: track, ends: true, seen: fresh, rider: rider, look: [track.stops[0]] + near)
-        }
-        let next = min(Int(along) + 1, track.stops.count - 1)
-        sights = Sights(line: line, track: track, ends: true, seen: fresh, rider: fresh == nil ? rider : nil, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]])
+        .monospacedDigit().multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).animation(.move, value: step)
     }
 }

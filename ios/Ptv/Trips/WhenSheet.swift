@@ -34,7 +34,7 @@ struct WhenSheet: View {
             } label: { Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity) }
                 .buttonStyle(.glassProminent).controlSize(.extraLarge)
         }
-        .padding(.horizontal, 20).padding(.top, 28).presentationDetents([.height(400), .large]).presentationBackground(Color.ground)
+        .padding(.horizontal, 20).padding(.top, 28).presentationDetents([.height(400), .large])
     }
 
     /// The end of the last day that the timetable covers.

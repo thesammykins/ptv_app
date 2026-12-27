@@ -9,8 +9,11 @@ struct TripsScreen: View {
     let journey: Journey
     let now: Int
     let clock: Clock
+    @Binding var sights: Sights?
     @Environment(\.isLarge) private var isLarge
     @State private var answer = Answer.notYet
+    /// What that's an answer to.
+    @State private var asked: Journey?
     @State private var chosen: Int?
     @State private var asksWhen = false
 
@@ -25,8 +28,8 @@ struct TripsScreen: View {
 
     var body: some View {
         ScrollViewReader { list in
-            HeadAndRest {
-                head
+            HeadAndRest(screens: screens) {
+                ends
             } rest: {
                 VStack(alignment: .leading, spacing: 10) {
                     switch answer {
@@ -34,43 +37,38 @@ struct TripsScreen: View {
                     case .noLocation: note("Your phone can’t find where you are")
                     case .tooFar(let from): note("No stop is within 1 km of \(from.map(parts.saved.name) ?? "you")")
                     case .found(let trips, let lost):
-                        if !lost.isEmpty { Text(lost.map(words).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "\n")).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal, 16) }
+                        if !lost.isEmpty { Text(lost.map(words).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "\n")).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal, edge) }
                         if trips.isEmpty { note(nothing) } else { self.list(trips) }
                     }
                 }
             }
-            .onChange(of: chosen) { if let chosen { withAnimation(.move) { list.scrollTo(chosen) } } }
+            .onChange(of: chosen) { if let chosen { withAnimation(.move) { list.scrollTo(chosen, anchor: .top) } } }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: chosen == nil ? 0 : 64) }
-        .overlay(alignment: .bottom) {
-            if let chosen, case .found(let trips, _) = answer, trips.indices.contains(chosen) {
-                GoButton { withAnimation(.move) { go(trips[chosen]) } }.padding(.horizontal, edge).padding(.bottom, 4)
-            }
-        }
-        .task(id: journey) { await ask() }
-        .onChange(of: chosen != nil) { screens.isChoosing = chosen != nil }
-        .onDisappear { screens.isChoosing = false }
-        .sheet(isPresented: $asksWhen) { WhenSheet(time: journey.time, now: now, opened: opened) { time in screens.replace(.trips(Journey(from: journey.from, to: journey.to, time: time))) } }
+        .safeAreaBar(edge: .bottom) { if let trip, screens.height != .low { GoButton { go(trip) } } }
+        .navigationTitle(parts.saved.name(of: journey.to))
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { save } }
+        .task(id: journey) { if asked != journey { await ask() } }
+        .task(id: Shown(journey: journey, trip: trip ?? trips.first)) { await draw(trip ?? trips.first) }
+        .sheet(isPresented: $asksWhen) { WhenSheet(time: journey.time, now: now, opened: opened) { screens.journey?.time = $0 } }
     }
 
-    private var head: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(parts.saved.name(of: journey.to)).font(.title2.bold()).lineLimit(isLarge ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
-                save
-            }
-            // Beside the way back.
-            .padding(.leading, 60).frame(minHeight: 48)
-            (isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
-                Button { withAnimation(.move) { screens.open(.search(Search(trips: journey))) } } label: { Text(journey.from.map(parts.saved.name) ?? "Your location").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
-                Button(when) { asksWhen = true }.lineLimit(1)
-            }
-            .buttonStyle(Piece())
-        }
+    private var trips: [Itinerary] { if case .found(let trips, _) = answer { trips } else { [] } }
+
+    /// The one that the rider has opened.
+    private var trip: Itinerary? { chosen.flatMap { trips.indices.contains($0) ? trips[$0] : nil } }
+
+    private struct Shown: Hashable {
+        let journey: Journey
+        let trip: Itinerary?
     }
 
-    private struct Piece: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View { configuration.label.padding(.horizontal, 16).frame(minHeight: 48).background(Color.item, in: .capsule).opacity(configuration.isPressed ? 0.6 : 1) }
+    /// Where it starts and when, which the rider can change.
+    private var ends: some View {
+        (isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
+            Button { screens.path.append(.search(.from)) } label: { Text(journey.from.map(parts.saved.name) ?? "Your location").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
+            Button(when) { asksWhen = true }.lineLimit(1)
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).tint(.primary).padding(.horizontal, edge)
     }
 
     /// Keeps the place as home, as work or by its own name, or forgets it.
@@ -91,7 +89,7 @@ struct TripsScreen: View {
                     Button(stopName(journey.to.name), systemImage: "star") { parts.saved.save(journey.to, as: nil) }
                 }
             }
-        } label: { Label(saved.map { "Saved as \($0.name)" } ?? "Save this place", systemImage: saved == nil ? "star" : "star.fill").labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44) }
+        } label: { Label(saved.map { "Saved as \($0.name)" } ?? "Save this place", systemImage: saved == nil ? "star" : "star.fill").labelStyle(.iconOnly) }
     }
 
     private var when: String {
@@ -107,19 +105,18 @@ struct TripsScreen: View {
 
     private var nothing: String { if case .arrive(let at) = journey.time { "It’s too late to get there by \(clock.time(at))" } else { "Nothing goes there then" } }
 
-    private func note(_ text: String) -> some View { Text(text).font(.subheadline).foregroundStyle(.secondary).padding(16) }
+    private func note(_ text: String) -> some View { Text(text).foregroundStyle(.secondary).padding(.horizontal, edge).padding(.vertical, 12) }
 
     private func list(_ trips: [Itinerary]) -> some View {
         let timed = trips.filter { $0.bused == nil }, scale = timed.isEmpty ? nil : Scale(over: timed)
         return VStack(spacing: 6) {
             // Above a trip without times it would have nothing to measure.
-            if let scale, timed.count == trips.count { TimeAxis(scale: scale, clock: clock).staysCompact().padding(.horizontal, 16) }
+            if let scale, timed.count == trips.count { TimeAxis(scale: scale, clock: clock).staysCompact().padding(.horizontal, edge) }
             VStack(spacing: 0) {
                 ForEach(Array(trips.enumerated()), id: \.offset) { i, trip in
                     card(trip, scale, isOpen: i == chosen) { chosen = i == chosen ? nil : i }.id(i)
                 }
             }
-            .background(Color.item).clipShape(.rect(cornerRadius: corner))
         }
     }
 
@@ -128,9 +125,9 @@ struct TripsScreen: View {
             Button { withAnimation(.move, act) } label: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let bused = trip.bused { self.bused(trip, bused) } else if let scale {
-                        HStack(alignment: .firstTextBaseline) {
+                        WordsAndCount(alignment: .firstTextBaseline) {
                             Text("\(clock.time(trip.depart)) – \(clock.time(trip.arrive))").font(.title3.weight(.semibold))
-                            Spacer()
+                        } count: {
                             Text(length(trip.depart, trip.arrive)).font(.subheadline).foregroundStyle(.secondary)
                         }
                         .monospacedDigit()
@@ -139,12 +136,11 @@ struct TripsScreen: View {
                         if !warnings.isEmpty { Text(warnings.joined(separator: "\n")).font(.footnote).foregroundStyle(Color.warning) }
                     }
                 }
-                .multilineTextAlignment(.leading).padding(.horizontal, 16).padding(.vertical, 12).contentShape(.rect)
+                .multilineTextAlignment(.leading).padding(.horizontal, edge).padding(.vertical, 12).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityHint(isOpen ? "Hides the steps" : "Shows the steps").accessibilityAddTraits(isOpen ? .isSelected : [])
             if isOpen { StageList(trip: trip, clock: clock).padding(.bottom, 8).transition(.opacity) }
         }
-        .background(isOpen ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear))
     }
 
     /// The way on buses that suddenly replace trains. Only the rides before them have times.
@@ -155,7 +151,7 @@ struct TripsScreen: View {
             HStack(alignment: .firstTextBaseline) { Text("Replacement bus").font(.title3.weight(.semibold)); Spacer(); Text("No set times").font(.footnote).foregroundStyle(.secondary) }
             VStack(alignment: .leading) { Text("Replacement bus").font(.title3.weight(.semibold)); Text("No set times").font(.footnote).foregroundStyle(.secondary) }
         }
-        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in LineAnd(line: part.0, passage: nil) { Text(part.1).font(.subheadline) } }
+        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in LineAnd(line: part.0) { Text(part.1).font(.subheadline) } }
         Text([bused.notice.title, bused.notice.allow].compactMap(\.self).joined(separator: ". ")).font(.footnote).foregroundStyle(Color.warning)
     }
 
@@ -174,6 +170,7 @@ struct TripsScreen: View {
 
     private func ask() async {
         (answer, chosen) = (.notYet, nil)
+        defer { if !Task.isCancelled { asked = journey } }
         if journey.from == nil {
             if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() }
             // A phone can take a few seconds to find where it is.
@@ -191,8 +188,24 @@ struct TripsScreen: View {
         } catch {}
     }
 
+    /// Shows the way there on the map. Until there's a trip, that's its two ends.
+    private func draw(_ trip: Itinerary?) async {
+        let rider = parts.whereabouts.here, from = journey.from?.at ?? rider, about = "trips \(journey.from?.key ?? "") \(journey.to.key)"
+        let ends = [from, journey.to.at].compactMap(\.self)
+        if sights?.about != about { sights = Sights(about: about, rider: rider, start: journey.from, goal: journey.to, look: ends) }
+        guard let trip else { return }
+        var routes: [Sights.Route] = [], look = ends
+        for ride in trip.rides {
+            guard let track = try? await parts.timetables.ask(planner, { try await $0.track(ride.keys) }) else { continue }
+            if Task.isCancelled { return }
+            routes.append(Sights.Route(line: ride.line, path: track.ride))
+            look += track.stops
+        }
+        sights = Sights(about: about, routes: routes, rider: rider, start: journey.from, goal: journey.to, look: look)
+    }
+
     private func go(_ trip: Itinerary) {
         parts.follower.start(Following(itinerary: trip, to: journey.to, planner: planner))
-        screens.setOff(on: trip.rides.first?.line)
+        screens.setOff()
     }
 }

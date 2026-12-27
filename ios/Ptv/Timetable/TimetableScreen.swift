@@ -11,7 +11,7 @@ struct TimetableScreen: View {
         GeometryReader { room in
             ScrollView {
                 // The top stays where it is when what's below it changes.
-                content.buttonBorderShape(.roundedRectangle(radius: corner)).controlSize(.large).frame(maxWidth: 440, alignment: .leading)
+                content.buttonBorderShape(.capsule).controlSize(.large).frame(maxWidth: 440, alignment: .leading)
                     .padding(24).padding(.top, room.size.height * (isLarge ? 0.05 : 0.32)).frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)

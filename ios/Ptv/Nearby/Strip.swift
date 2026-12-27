@@ -29,7 +29,7 @@ struct Axis: View {
                 if minutes == span { text.frame(width: room.size.width, height: room.size.height, alignment: .trailing) } else { text.position(x: room.size.width * CGFloat(minutes) / CGFloat(span), y: room.size.height / 2) }
             }
         }
-        .frame(height: height).font(.footnote).foregroundStyle(.quiet).accessibilityHidden(true)
+        .frame(height: height).font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
     }
 }
 
@@ -48,13 +48,13 @@ struct Strip: View {
             ZStack(alignment: .leading) {
                 if way.walk > 0 {
                     Path { $0.move(to: .init(x: 10, y: 14)); $0.addLine(to: .init(x: far - 5, y: 14)) }
-                        .stroke(.quiet, style: .init(lineWidth: 3, lineCap: .round, dash: [0, 6]))
+                        .stroke(.secondary, style: .init(lineWidth: 3, lineCap: .round, dash: [0, 6]))
                 }
                 if far < wide { Capsule().fill(line.stroke.opacity(0.34)).frame(width: wide - far, height: 4).offset(x: far) }
                 Capsule().fill(.primary).frame(width: 4, height: 20)
                 // The next one is on top of those behind it.
                 ForEach(way.ahead(now).filter { $0.at - now < span * 60 }.reversed(), id: \.ride) { due in
-                    mark(due, isBest: due == best).offset(x: x(due.at)).animation(.slow, value: due.at - now)
+                    mark(due, isBest: due == best).offset(x: x(due.at)).animation(.move, value: due.at - now)
                 }
             }
             .frame(height: 28)
@@ -68,11 +68,11 @@ struct Strip: View {
     private func mark(_ due: Due, isBest: Bool) -> some View {
         let missed = due.at - now < way.walk * 60, off = due.gone != .no, side: CGFloat = isBest ? 28 : 24, plain = off || missed
         return Circle()
-            .fill(plain ? AnyShapeStyle(.fill) : due.late == nil ? AnyShapeStyle(Color.item) : AnyShapeStyle(line.fill))
-            .strokeBorder(due.late == nil && !plain ? line.stroke : .clear, lineWidth: 2)
+            .fill(plain ? AnyShapeStyle(.fill) : due.late == nil ? AnyShapeStyle(Color.item) : AnyShapeStyle(line.coat))
+            .strokeBorder(due.late == nil && !plain ? line.coatStroke : .clear, lineWidth: 2)
             .overlay {
                 (off ? Image(systemName: "xmark") : line.kind.glyph).resizable().scaledToFit().frame(width: off ? 9 : 14, height: off ? 9 : 14)
-                    .foregroundStyle(off ? AnyShapeStyle(.red) : missed ? AnyShapeStyle(.quiet) : due.late == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(line.ink))
+                    .foregroundStyle(off ? AnyShapeStyle(.red) : missed ? AnyShapeStyle(.secondary) : due.late == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(line.coatInk))
             }
             .frame(width: side, height: side)
             // A gap keeps it apart from the one behind.
@@ -86,8 +86,4 @@ struct Strip: View {
         let soon = running.filter { $0.at >= now && $0.at < best?.at ?? 0 }.map(say), later = running.filter { $0.at > best?.at ?? .max }.map(say)
         return [way.walk > 0 ? "\(way.walk) min walk" : nil, soon.isEmpty ? nil : "too soon to walk to: \(list(soon))", later.isEmpty ? nil : "then \(list(later))"].compactMap(\.self).joined(separator: ", ")
     }
-}
-
-extension ShapeStyle where Self == Color {
-    static var quiet: Color { .secondary }
 }

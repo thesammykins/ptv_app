@@ -14,17 +14,15 @@ struct StopList<Mark: View>: View {
     var stays: [String] = []
     var onPick: ((Int) -> Void)?
     @ViewBuilder let mark: Mark
-    @ScaledMetric(relativeTo: .subheadline) private var row = 44
-    @ScaledMetric(relativeTo: .footnote) private var time = 40
-
+    @ScaledMetric(relativeTo: .body) private var row = 42
     @Environment(\.isLarge) private var isLarge
     @Environment(\.isHuge) private var isHuge
 
     /// Large names need a second line, and huge ones a third.
     private var tall: CGFloat { isHuge ? row * 1.45 : isLarge ? row * 1.3 : row }
 
-    /// How far across the middle of the line is.
-    private var middle: CGFloat { 16 + time + 10 + 10 }
+    /// How wide the line's own column is.
+    private let rail: CGFloat = 20
 
     var body: some View {
         // A replacement bus says which stations it leaves out, and that takes a row of its own.
@@ -36,37 +34,37 @@ struct StopList<Mark: View>: View {
                 switch row {
                 case .stop(let i): stop(i)
                 case .missed(let i):
-                    Text("Doesn’t stop at \(list(calls[i].misses.map(shortName), and: "or"))").font(.footnote).foregroundStyle(.quiet).lineLimit(2)
-                        .frame(maxWidth: .infinity, minHeight: tall, maxHeight: tall, alignment: .leading).padding(.leading, middle + 20).padding(.trailing, 16)
+                    Text("Doesn’t stop at \(list(calls[i].misses.map(shortName), and: "or"))").font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        .frame(maxWidth: .infinity, minHeight: tall, maxHeight: tall, alignment: .leading).padding(.leading, rail + 12)
                 }
             }
         }
         .background(alignment: .topLeading) {
             if calls.count > 1 {
                 ZStack(alignment: .topLeading) {
-                    rail(y(0), y(Double(calls.count - 1))).opacity(0.28)
-                    rail(y(from), y(to))
+                    line(y(0), y(Double(calls.count - 1))).opacity(0.28)
+                    line(y(from), y(to))
                 }
             }
         }
-        .overlay(alignment: .topLeading) { if let passed { mark.frame(width: 32, height: 32).offset(x: middle - 16, y: y(passed) - 16) } }
-        .padding(.vertical, 6)
-        .background(Color.item, in: .rect(cornerRadius: corner))
+        .overlay(alignment: .topLeading) { if let passed { mark.frame(width: 32, height: 32).offset(x: rail / 2 - 16, y: y(passed) - 16) } }
+        .padding(.horizontal, edge)
     }
 
-    private func rail(_ from: CGFloat, _ to: CGFloat) -> some View { Rectangle().fill(colour).frame(width: 6, height: max(0, to - from)).offset(x: middle - 3, y: from) }
+    private func line(_ from: CGFloat, _ to: CGFloat) -> some View { Rectangle().fill(colour).frame(width: 5, height: max(0, to - from)).offset(x: rail / 2 - 2.5, y: from) }
 
     @ViewBuilder private func stop(_ i: Int) -> some View {
         let call = calls[i], ends = i == off, over = Double(i) <= (passed ?? -1) && !ends || i > off ?? .max || call.passes
-        let row = HStack(spacing: 10) {
-            Text(call.passes ? "" : clock.time(call.at)).font(.footnote).foregroundStyle(ends || i == 0 && !over ? .primary : .secondary).frame(width: time, alignment: .leading)
-            dot(ends, over: over).frame(width: 20)
-            Text(stopName(call.name)).font(.subheadline).strikethrough(call.passes).lineLimit(isLarge ? 3 : 1).minimumScaleFactor(isLarge ? 0.6 : 1).foregroundStyle(over ? .secondary : .primary)
+        let row = HStack(spacing: 12) {
+            dot(ends, over: over).frame(width: rail)
+            Text(stopName(call.name)).strikethrough(call.passes).lineLimit(isLarge ? 3 : 1).minimumScaleFactor(isLarge ? 0.6 : 0.8).foregroundStyle(over ? .secondary : .primary)
             Spacer(minLength: 0)
-            if call.passes { Text("Won’t stop").font(.footnote).foregroundStyle(.red) } else if stays.contains(call.name) { Text("Stay on").font(.footnote).foregroundStyle(.quiet) }
+            if call.passes { Text("Won’t stop").font(.footnote).foregroundStyle(.red) } else {
+                if stays.contains(call.name) { Text("Stay on").font(.footnote).foregroundStyle(.secondary) }
+                Text(clock.time(call.at)).font(isLarge ? .footnote : .body).foregroundStyle(ends ? .primary : .secondary)
+            }
         }
-        .fontWeight(ends ? .bold : .regular).monospacedDigit()
-        .padding(.horizontal, 16).frame(height: tall).contentShape(.rect)
+        .fontWeight(ends ? .semibold : .regular).monospacedDigit().frame(height: tall).contentShape(.rect)
         if let onPick, i > 0, !call.passes {
             Button { onPick(i) } label: { row }.buttonStyle(.plain).accessibilityAddTraits(ends ? .isSelected : []).sensoryFeedback(.selection, trigger: ends)
         } else {
@@ -74,10 +72,10 @@ struct StopList<Mark: View>: View {
         }
     }
 
-    @ViewBuilder private func dot(_ ends: Bool, over: Bool) -> some View {
+    private func dot(_ ends: Bool, over: Bool) -> some View {
         ZStack {
             Circle().fill(Color.item).stroke(colour.mix(with: .item, by: over ? 0.6 : 0), lineWidth: 3).frame(width: 9, height: 9)
-            RoundedRectangle(cornerRadius: 6).fill(Color.primary).stroke(Color.item, lineWidth: 2.5).frame(width: 18, height: 18).scaleEffect(ends ? 1 : 0.01).opacity(ends ? 1 : 0)
+            Circle().fill(Color(.label)).stroke(Color.item, lineWidth: 2.5).frame(width: 18, height: 18).scaleEffect(ends ? 1 : 0.01).opacity(ends ? 1 : 0)
         }
     }
 }

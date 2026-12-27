@@ -4,8 +4,6 @@ struct Step: Hashable {
     var line: Line?
     var toward = ""
     var detail = ""
-    /// What goes under `todo` on the screen, where a count beside it says the rest.
-    var beside: String?
     var warning: String?
     var then: String?
     var thenWarning: String?
@@ -57,7 +55,7 @@ private extension Itinerary {
     func boarding(_ bused: Bused) -> Step {
         let next = bused.after.flatMap { Itinerary($0).rides.first }
         let then = next.map { "Then the \($0.line.name) \($0.line.kind.word) from \(shortName(bused.to))" } ?? bused.notice.advice
-        return Step(todo: "Take the replacement bus", line: bused.line, toward: shortName(bused.to), detail: "No set times", beside: "No set times", warning: bused.notice.allow, then: then)
+        return Step(todo: "Take the replacement bus", line: bused.line, toward: shortName(bused.to), detail: "No set times", warning: bused.notice.allow, then: then)
     }
 
     /// Before a ride, wherever the rider is.
@@ -69,9 +67,9 @@ private extension Itinerary {
         case let late? where abs(late) >= 60: "The \(clock.time(ride.due)) leaves at \(clock.time(ride.depart))"
         case _?: "The \(clock.time(ride.due)) leaves in \(left) min"
         }
-        let place = ride.line.replaces ? ride.place.replacing(/^the\ /, with: "") : "from \(ride.place)"
-        let beside = [ride.counts(now) ? clock.time(ride.depart) : nil, from ? place : nil].compactMap(\.self).joined(separator: " ").upperFirst
-        return Step(todo: todo, line: ride.line, toward: ride.toward, detail: leaves, beside: beside, warning: ride.trouble(clock) ?? Ptv.late(ride.late),
+        // Someone who hasn't set out yet needs to know where to.
+        let place = !from || ride.line.replaces && ride.street.isEmpty ? "" : " from \(ride.line.replaces ? ride.street : ride.place)"
+        return Step(todo: todo, line: ride.line, toward: ride.toward, detail: leaves + place, warning: ride.trouble(clock) ?? Ptv.late(ride.late),
                     then: "Then \(some(ride.calls.count - 1, "stop")) to \(shortName(ride.to.name)), \(clock.time(ride.arrive))")
     }
 
@@ -81,12 +79,11 @@ private extension Itinerary {
         let (then, thenWarning) = after(i, clock)
         let warning = Ptv.late(ride.late).map { "The \(clock.time(ride.due)) left \($0)" }
         let ending = ride.arrive - now <= ready
-        var step = Step(todo: "", line: part.line, toward: part.toward, beside: clock.time(ride.arrive), warning: warning, then: then, thenWarning: thenWarning)
+        var step = Step(todo: "", line: part.line, toward: part.toward, warning: warning, then: then, thenWarning: thenWarning)
         if let stay = ride.stays.first(where: { $0.at == left.first?.name }), left.count > 1, !ending {
             let becomes = stay.becomes.map { "It becomes the \($0.name) \($0.kind.word)" }
             step.todo = "Stay on at \(shortName(stay.at))"
             step.detail = [becomes, "\(some(left.count, "stop")) to \(to)"].compactMap(\.self).joined(separator: ", ")
-            step.beside = becomes ?? step.beside
             return step
         }
         let next = left.count < 2

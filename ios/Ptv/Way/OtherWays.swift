@@ -29,13 +29,13 @@ struct OtherWays: View {
                             Spacer(minLength: 0)
                             if on { Image(systemName: "checkmark").fontWeight(.semibold) }
                         }
-                        .multilineTextAlignment(.leading).padding(.horizontal, 18).padding(.vertical, 14).frame(minHeight: 72).contentShape(.rect)
+                        .multilineTextAlignment(.leading).padding(.horizontal, edge).padding(.vertical, 14).frame(minHeight: 72).contentShape(.rect)
                     }
                     .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .background(Color.item, in: .rect(cornerRadius: corner)).padding(.horizontal, 16).padding(.top, 24)
+            .padding(.top, 20)
         }
-        .presentationDetents([.medium, .large]).presentationBackground(Color.ground)
+        .presentationDetents([.medium, .large])
     }
 }

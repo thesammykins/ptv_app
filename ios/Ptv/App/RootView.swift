@@ -30,7 +30,7 @@ struct RootView: View {
         }
         .task(id: Attempt(number: tries, isShown: phase != .background, connection: parts.internet.changes, allowed: parts.timetables.allowed)) {
             // A trip that can still be brought back needs the timetable it came from.
-            if phase != .background { await parts.timetables.refresh(parts.internet, isBusy: parts.follower.current != nil || screens.ended != nil || screens.top != .near) }
+            if phase != .background { await parts.timetables.refresh(parts.internet, isBusy: parts.follower.current != nil || screens.ended != nil || !screens.path.isEmpty) }
         }
         .task {
             while !Task.isCancelled {
@@ -49,59 +49,55 @@ private struct Attempt: Hashable {
     let allowed: Loaded?
 }
 
-/// How wide the screens are when the map is beside them.
-private let pane: CGFloat = 344
-
-/// One map behind every screen, the sheet that the screens are on, and what floats over both.
+/// The map, and the sheet that everything else is on. In a wide window the sheet is beside the map, as in Apple's own Maps.
 private struct Rooms: View {
     let parts: Parts
     let planner: Planner
     let opened: Opened
-    let screens: Screens
+    @Bindable var screens: Screens
     let now: Int
     let clock: Clock
-    @Namespace private var names
-    @Environment(\.accessibilityReduceMotion) private var isStill
     @Environment(\.isLarge) private var isLarge
     @State private var window: Window?
     @State private var sights: Sights?
-    /// How high the last map was, so that it doesn't jump while the sheet covers it.
-    @State private var lastMap: CGFloat = 214
-    @State private var floats: CGFloat = 0
+    @State private var aims = 0
     @State private var showsSettings = false
-    @State private var showsOthers = false
+    @ScaledMetric(relativeTo: .body) private var field = 46
 
     private struct Window: Equatable {
         let size: CGSize
         let sides: EdgeInsets
     }
 
-    private var space: Namespace.ID? { isStill ? nil : names }
     private var following: Following? { parts.follower.current }
-    /// Whether the map goes beside the screens. Large text needs all the room there is.
-    private var isWide: Bool { !isLarge && window?.size.width ?? 0 >= 600 }
+    private var isWide: Bool { window?.size.width ?? 0 >= 600 }
+    /// How wide the sheet is beside the map. Large text needs more.
+    private var pane: CGFloat { isLarge ? min(560, (window?.size.width ?? 0) * 0.6) : 375 }
 
     var body: some View {
-        // Everything is over a view of its own, because a screen that goes on behind the keyboard would push the others up.
-        Color.clear.overlay(alignment: .topLeading) {
-            if let window {
-                let isTall = !isLarge && window.size.height >= 640, hasMap = isWide || isTall, stacks = isTall && !isWide, map = stacks ? screens.top.map : 0
-                ZStack(alignment: .topLeading) {
-                    if hasMap { Ground(sights: sights, covered: covered(window)).ignoresSafeArea() }
-                    sheet(window, map)
-                    pages { screen in screen.isSearch ? 10 : screen.isTrips ? 4 : stacks && screen.map > 0 ? screen.map + 10 : 68 }.frame(maxWidth: isWide ? pane : .infinity).environment(\.isTall, isTall).environment(\.isWide, isWide)
-                }
-            }
+        ZStack {
+            Ground(sights: sights, covered: covered, aims: aims).ignoresSafeArea()
+            Color.clear.onGeometryChange(for: Window.self) { Window(size: $0.size, sides: $0.safeAreaInsets) } action: { window = $0 }.ignoresSafeArea(.keyboard)
         }
-        .background { Color.clear.onGeometryChange(for: Window.self) { Window(size: $0.size, sides: $0.safeAreaInsets) } action: { window = $0 }.ignoresSafeArea(.keyboard) }
-        .overlay(alignment: .top) { tools }
-        .overlay(alignment: .bottomLeading) { floating }
-        .overlay(alignment: .leading) { if screens.top != .near { swipe } }
-        .sheet(isPresented: $showsSettings) { SettingsSheet(parts: parts, opened: opened) { place in withAnimation(.move) { screens.open(.trips(Journey(to: place))) } } }
-        .sheet(isPresented: $showsOthers) { if let following { OtherWays(following: following, now: now, clock: clock) { way in withAnimation(.move) { parts.follower.take(way) } } } }
+        .background { looks }
+        .overlay(alignment: .topTrailing) { tools }
+        .overlay(alignment: .topLeading) {
+            if isWide { stack.frame(width: pane).clipShape(.rect(cornerRadius: 34)).glassEffect(.regular, in: .rect(cornerRadius: 34)).padding(.leading, 10).padding(.vertical, 6) }
+        }
+        .sheet(isPresented: Binding { window != nil && !isWide } set: { _ in }) {
+            stack.presentationDetents(Set(Height.allCases.map(detent)), selection: Binding { detent(screens.height) } set: { chosen in screens.height = Height.allCases.first { detent($0) == chosen } ?? .half })
+                .presentationBackgroundInteraction(.enabled(upThrough: Self.half)).interactiveDismissDisabled()
+        }
         .task(id: following == nil) {
             while parts.follower.current != nil, !Task.isCancelled {
                 await parts.follower.refresh()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        // It goes on behind the other screens, because a line that's open gets its times from here too.
+        .task(id: [parts.whereabouts.here.hashValue, parts.keys.live.hashValue, ObjectIdentifier(planner).hashValue]) {
+            while let here = parts.whereabouts.here, !Task.isCancelled {
+                if let lines = try? await parts.timetables.ask(planner, { try await $0.near(Near(lat: here.lat, lon: here.lon, now: parts.now())) }) { withAnimation(.move) { screens.nearby = lines } }
                 try? await Task.sleep(for: .seconds(30))
             }
         }
@@ -111,153 +107,60 @@ private struct Rooms: View {
         }
         // Lines from the last timetable mean nothing to this one.
         .onChange(of: ObjectIdentifier(planner)) { screens.nearby = nil }
-        .onChange(of: following == nil) { if following == nil, screens.top == .way { withAnimation(.move) { screens.back() } } }
-        .task(id: screens.top.map) {
-            if screens.top.map > 0 { return lastMap = screens.top.map }
-            // The last line stays on the map until the sheet has covered it.
-            if !isWide, (try? await Task.sleep(for: .seconds(0.7))) != nil { sights = nil }
-        }
+        .onChange(of: following == nil) { if following == nil, screens.top == .way { screens.path = [] } }
         .sensoryFeedback(.success, trigger: following?.to.key) { $1 != nil }
     }
 
-    private func covered(_ window: Window) -> EdgeInsets {
-        if isWide { return EdgeInsets(top: window.sides.top, leading: window.sides.leading + pane, bottom: window.sides.bottom, trailing: window.sides.trailing) }
-        return EdgeInsets(top: window.sides.top + 44, leading: 0, bottom: window.size.height + window.sides.bottom - lastMap, trailing: 0)
-    }
+    private static let half = PresentationDetent.fraction(0.52)
 
-    private func sheet(_ window: Window, _ map: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            UnevenRoundedRectangle(topLeadingRadius: map > 0 ? 30 : 0, bottomTrailingRadius: isWide ? 30 : 0, topTrailingRadius: map > 0 || isWide ? 30 : 0)
-                .fill(Color.ground)
-                .padding(.top, map > 0 ? window.sides.top + map : 0)
-                .frame(maxWidth: isWide ? window.sides.leading + pane : .infinity)
-            if isWide { Spacer(minLength: 0) }
-        }
-        .ignoresSafeArea().animation(isStill ? nil : .slow, value: map)
-    }
-
-    /// A screen keeps its own place while it goes, so that what it shares with the next one has somewhere to come from.
-    private func pages(above: @escaping (Screen) -> CGFloat) -> some View {
-        ZStack(alignment: .top) {
-            NearbyScreen(parts: parts, planner: planner, screens: screens, space: space, now: now, clock: clock, sights: $sights) { showsSettings = true }
-                .safeAreaPadding(.bottom, floats).padding(.top, 10).ignoresSafeArea(.keyboard)
-                .allowsHitTesting(screens.top == .near).accessibilityHidden(screens.top != .near)
-            Group {
-                switch screens.top {
-                case .near: EmptyView()
-                case .line(let near, let way): LineScreen(parts: parts, planner: planner, screens: screens, near: screens.latest(near), at: way, space: space, now: now, clock: clock, sights: $sights).padding(.top, above(screens.top)).transition(.stays)
-                case .way: if let following { WayScreen(parts: parts, following: following, space: space, lastCount: screens.lastCount, now: now, clock: clock, sights: $sights).padding(.top, above(.way)).transition(screens.lastCount == nil && !isStill ? .comes : .stays) }
-                case .search(let search): SearchScreen(parts: parts, planner: planner, screens: screens, search: search).padding(.top, above(screens.top)).transition(.opacity)
-                case .trips(let journey): TripsScreen(parts: parts, planner: planner, opened: opened, screens: screens, journey: journey, now: now, clock: clock).padding(.top, above(screens.top)).transition(isStill ? .opacity : .comes)
-                }
-            }
-            .safeAreaPadding(.bottom, floats)
+    private func detent(_ height: Height) -> PresentationDetent {
+        switch height {
+        case .low: .height(low)
+        case .half: Self.half
+        case .full: .large
         }
     }
 
-    /// The way back, and where the trip under way ends.
-    private var tools: some View {
-        HStack(spacing: 16) {
-            if screens.top != .near, !screens.top.isSearch {
-                Button("Back", systemImage: "chevron.left") { withAnimation(.move) { screens.back() } }
-                    .labelStyle(.iconOnly).font(.title3.weight(.semibold)).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                    .transition(.opacity)
-            }
-            Spacer(minLength: 0)
-            if screens.top == .way, let following, isPartWay(following) { Goal(name: following.destination, at: following.itinerary.arrive, was: following.change?.was, now: now, clock: clock).transition(.opacity) }
+    /// Room for the field alone, or for the bar at the top of a screen and what matters most on it.
+    private var low: CGFloat { min(field, 72) + 38 + (screens.top == nil ? 0 : max(0, screens.head - 14)) }
+
+    /// What the sheet hides of the map. A full one hides it all, so the map stays as it was.
+    private var covered: EdgeInsets {
+        guard let window else { return EdgeInsets() }
+        if isWide { return EdgeInsets(top: window.sides.top, leading: window.sides.leading + 10 + pane, bottom: window.sides.bottom, trailing: window.sides.trailing) }
+        return EdgeInsets(top: window.sides.top, leading: 0, bottom: screens.height == .low ? low + 6 : (window.size.height + window.sides.bottom) * 0.52, trailing: 0)
+    }
+
+    /// A trip under way matters more than what else leaves near the rider. The other screens say for themselves what to show.
+    @ViewBuilder private var looks: some View {
+        if screens.top == nil || screens.top == .way {
+            if let following { RideSights(parts: parts, following: following, now: now, sights: $sights) } else { NearSights(parts: parts, planner: planner, screens: screens, sights: $sights) }
         }
-        .staysCompact().padding(.horizontal, edge).padding(.top, 4)
     }
 
-    /// Whether more comes after this ride. Until then the card says where the rider gets off, which is as good as there.
-    private func isPartWay(_ following: Following) -> Bool {
-        let trip = following.itinerary, ride = trip.rides.first { now < $0.arrive }
-        return now < trip.arrive && trip.bused == nil && (ride == nil || trip.stages.last?.ride != ride || following.change != nil)
-    }
-
-    @ViewBuilder private var floating: some View {
-        let isLow = (window?.sides.bottom ?? 0) > 0
-        GlassEffectContainer(spacing: 8) {
-            VStack(spacing: 8) {
-                if let ended = screens.ended, !screens.isChoosing {
-                    HStack {
-                        Text("Trip ended").font(.body.weight(.medium))
-                        Spacer()
-                        Button("Undo") {
-                            withAnimation(.move) {
-                                screens.ended = nil
-                                parts.follower.start(ended)
-                                screens.openWay(on: ended.itinerary.rides.first { now < $0.arrive }?.line)
-                            }
+    private var stack: some View {
+        NavigationStack(path: $screens.path) {
+            NearbyScreen(parts: parts, planner: planner, screens: screens, now: now, clock: clock) { showsSettings = true }.onSheet()
+                .navigationDestination(for: Screen.self) { screen in
+                    Group {
+                        switch screen {
+                        case .line(let near): LineScreen(parts: parts, planner: planner, screens: screens, near: screens.latest(near), at: screens.ways[near.line.id] ?? 0, now: now, clock: clock, sights: $sights)
+                        case .way: if let following { WayScreen(parts: parts, following: following, screens: screens, now: now, clock: clock) }
+                        case .search(let search): SearchScreen(parts: parts, planner: planner, screens: screens, search: search)
+                        case .trips: if let journey = screens.journey { TripsScreen(parts: parts, planner: planner, opened: opened, screens: screens, journey: journey, now: now, clock: clock, sights: $sights) }
                         }
-                        .fontWeight(.semibold)
                     }
-                    .padding(.horizontal, 20).frame(minHeight: 56).glassEffect(.regular, in: .capsule).transition(.opacity)
+                    .onSheet()
                 }
-                if let following, !screens.isChoosing, screens.top != .way, !screens.top.isSearch {
-                    WayBar(following: following, now: now, clock: clock) { line in withAnimation(.move) { screens.openWay(on: line) } }
-                }
-                switch screens.top {
-                case .near: Dock(saved: parts.saved, screens: screens) { showsSettings = true }.glassEffectID("find", in: names)
-                case .search(let search): SearchField(screens: screens, question: search.question).glassEffectID("find", in: names)
-                case .way: if let following { ending(following) }
-                default: EmptyView()
-                }
-            }
         }
-        .padding(.horizontal, edge).padding(.bottom, isLow && !screens.top.isSearch ? -6 : 10)
-        .staysCompact().frame(maxWidth: isWide ? pane : .infinity)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { floats = $0 }
+        .sheet(isPresented: $showsSettings) { SettingsSheet(parts: parts, opened: opened) { screens.go(to: $0) } }
     }
 
-    private func ending(_ following: Following) -> some View {
-        let isOver = now >= following.itinerary.arrive && following.itinerary.bused == nil
-        return HStack(spacing: 8) {
-            Spacer()
-            if !isOver, following.ways(now).count > 1 { Button("Other ways") { showsOthers = true } }
-            Button(isOver ? "Done" : "End trip") {
-                withAnimation(.move) {
-                    if !isOver { screens.ended = following }
-                    parts.follower.stop()
-                }
-            }
+    private var tools: some View {
+        VStack(spacing: 0) {
+            Button("Settings", systemImage: "gearshape") { showsSettings = true }.frame(width: 48, height: 48).contentShape(.rect)
+            Button("Back to where I am", systemImage: "location") { if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() } else { aims += 1 } }.frame(width: 48, height: 48).contentShape(.rect)
         }
-        .fontWeight(.semibold).buttonStyle(.glass).controlSize(.large)
-    }
-
-    /// A swipe from the edge goes back, as it does everywhere else on an iPhone.
-    private var swipe: some View {
-        Color.clear.frame(width: 18).contentShape(.rect).ignoresSafeArea()
-            .gesture(DragGesture(minimumDistance: 12).onEnded { if $0.predictedEndTranslation.width > 100 { withAnimation(.move) { screens.back() } } })
-            .accessibilityHidden(true)
-    }
-}
-
-private extension Screen {
-    var isSearch: Bool { if case .search = self { true } else { false } }
-    var isTrips: Bool { if case .trips = self { true } else { false } }
-}
-
-private extension AnyTransition {
-    /// For a screen whose parts come from the last one, or in around them.
-    static var stays: AnyTransition { .asymmetric(insertion: .identity, removal: .goes) }
-    static var comes: AnyTransition { .asymmetric(insertion: .opacity.combined(with: .offset(x: 32)), removal: .goes) }
-}
-
-/// Where the trip ends and when, after when it would have before the trip changed.
-private struct Goal: View {
-    let name: String
-    let at: Int
-    let was: Int?
-    let now: Int
-    let clock: Clock
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(name).lineLimit(1)
-            if let was, clock.time(was) != clock.time(at) { Text(clock.time(was)).strikethrough().foregroundStyle(.secondary).accessibilityLabel("was \(clock.time(was))") }
-            Text(clock.on(at, now: now)).fontWeight(.semibold)
-        }
-        .font(.subheadline).monospacedDigit().padding(.horizontal, 18).frame(minHeight: 48).glassEffect(.regular, in: .capsule).accessibilityElement(children: .combine)
+        .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxxLarge).glassEffect(.regular.interactive(), in: .capsule).padding(.trailing, 14).padding(.top, 4)
     }
 }

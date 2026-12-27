@@ -1,25 +1,30 @@
-import CoreGraphics
 import Observation
+import SwiftUI
 
-/// What the app shows. The first screen is at the bottom, and going back takes one off.
+/// What's open in the sheet, over the first screen.
 enum Screen: Hashable {
-    case near
-    case line(NearbyLine, way: Int)
+    case line(NearbyLine)
     case search(Search)
-    case trips(Journey)
+    case trips
     case way
-
-    /// How much of the map shows above it.
-    var map: CGFloat { switch self { case .line: 214; case .way: 268; default: 0 } }
 }
 
-/// Finds where to go, or where `trips` should start. With `save`, the place that the rider picks is their home or their work.
-struct Search: Hashable {
-    var trips: Journey?
-    var save: Tag?
+/// What the rider is looking for a place for.
+enum Search: Hashable {
+    /// Where they're going.
+    case to
+    /// Where the trips on the screen should start.
+    case from
+    /// Their home or their work.
+    case save(Tag)
 
-    /// What to ask the rider.
-    var question: String { trips != nil ? "Where from?" : save.map { "Where’s \($0.name.lowercased())?" } ?? "Where to?" }
+    var question: String {
+        switch self {
+        case .to: "Where to?"
+        case .from: "Where from?"
+        case .save(let tag): "Where’s \(tag.name.lowercased())?"
+        }
+    }
 }
 
 /// Trips to look for. They start where the rider is when `from` is nil.
@@ -35,58 +40,50 @@ enum Time: Hashable {
     case arrive(Int)
 }
 
-/// The way back, and what the first screen keeps while another is on top.
+/// How high the sheet is.
+enum Height: CaseIterable { case low, half, full }
+
+/// The way back, how high the sheet is, and what the first screen keeps while another is on top.
 @MainActor @Observable final class Screens {
-    private(set) var all: [Screen] = [.near] { didSet { if all.last != oldValue.last { before = oldValue.last } } }
-    /// What was on top before.
-    private(set) var before: Screen?
+    /// What's open, with the last on top. The first screen is below them all.
+    var path: [Screen] = [] {
+        didSet {
+            if path == oldValue { return }
+            // Someone who's typing needs the room, and on everything else the map matters as much.
+            if case .search = path.last { height = .full } else { height = .half }
+        }
+    }
+    var height = Height.half
+    /// How much room the open screen needs for what matters most on it, which shows even when the sheet is low.
+    var head: CGFloat = 0
     var nearby: [NearbyLine]?
     /// Which way each line faces, by the line's ID.
     var ways: [String: Int] = [:]
-    /// The line that was opened last, or that the trip under way is on.
-    private var line: String?
-    /// The line whose row becomes the screen on top, or takes its place again. Other screens have nothing in common with a row.
-    var pivot: String? { switch top == .near ? before : top { case .line, .way: line; default: nil } }
-    /// What the rider is looking for.
-    var typed = ""
-    /// Whether a trip or a stop is picked. Its button then takes the place of the bar for the trip under way.
-    var isChoosing = false
+    /// The trips that `.trips` shows.
+    var journey: Journey?
     /// The trip that the rider ended, for as long as they can still bring it back.
     var ended: Following?
 
-    var top: Screen { all.last! }
-
-    /// How big the count was on the last screen, beside the ones on the first screen. Nil when it had none.
-    var lastCount: CGFloat? { switch before { case .line: 2; case .way: 0.8; case .near: 1; default: nil } }
+    var top: Screen? { path.last }
 
     /// The same line as the first screen has it now, which still looks every 30 seconds.
     func latest(_ near: NearbyLine) -> NearbyLine { nearby?.first { $0.line.id == near.line.id && !$0.ways.isEmpty } ?? near }
 
-    func open(_ screen: Screen) {
-        if case .line(let near, _) = screen { line = near.line.id }
-        if case .search = screen { typed = "" }
-        all.append(screen)
+    /// Shows the trips to a place, with the first screen behind them.
+    func go(to place: Place) {
+        journey = Journey(to: place)
+        path = [.trips]
     }
 
-    /// Opens a screen in place of the one on top.
-    func replace(_ screen: Screen) { all[all.count - 1] = screen }
-
-    /// Shows the trip that the rider has just started, with the first screen behind it.
-    func setOff(on line: Line?) {
-        self.line = line?.id
-        all = [.near, .way]
+    /// Shows the trip that the rider has just started. Going back from it goes to the first screen, but what's under it has to
+    /// stay until it's there, because an iPhone Duo leaves out the buttons of a screen that takes another's place.
+    func setOff() {
+        path.append(.way)
+        Task {
+            try? await Task.sleep(for: .seconds(0.7))
+            if path.count > 1, path.last == .way { withTransaction(\.disablesAnimations, true) { path = [.way] } }
+        }
     }
 
-    /// Shows the trip under way, on top of whatever is open. It's on this line now.
-    func openWay(on line: Line?) {
-        self.line = line?.id
-        all.append(.way)
-    }
-
-    func turn(_ near: NearbyLine, to way: Int) {
-        ways[near.line.id] = way
-        replace(.line(near, way: way))
-    }
-
-    func back() { if all.count > 1 { all.removeLast() } }
+    func turn(_ near: NearbyLine) { ways[near.line.id] = ((ways[near.line.id] ?? 0) + 1) % near.ways.count }
 }
