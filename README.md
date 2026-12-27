@@ -11,13 +11,15 @@ PTV publishes a new timetable about once a week. The app looks for one each day 
 | Folder | What it is |
 | --- | --- |
 | `android/` | The Android app, in Kotlin and Compose |
-| `ios/` | The app for iPhone and iPad, in Swift. It has the planner and no screens yet |
+| `ios/` | The app for iPhone and iPad, in Swift and SwiftUI |
 | `blood/bridge/` | The planner every app shares, with no platform code in it |
 | `blood/android/` | What connects the planner to Kotlin |
 | `blood/apple/` | What connects the planner to Swift |
 | `blood/pack/` | Makes the timetable that comes inside an app |
 
-The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips. Only Android has an app that you can use so far.
+The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips.
+
+The iPhone app is newer and does less. It has the lines near you, trips, saved places and following a trip while the app is open. It doesn't fetch newer timetables, follow a trip on the lock screen, send alerts or join a server yet, and it hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses.
 
 ## Build the Android app
 
@@ -31,3 +33,17 @@ cd android
 The first build downloads PTV's timetable. Later ones reuse it until you run `./gradlew :app:buildTimetable --rerun`, which gets the newest.
 
 It needs a 64-bit ARM phone with Android 12 or later. Blood can't build for x86-64 emulators yet.
+
+## Build the iPhone app
+
+You need a Mac with Xcode 27 or later, and the Blood compiler.
+
+```sh
+tools/install-blood.sh
+(cd blood && ~/.blood/bin/blood pkg fetch)
+open ios/Ptv.xcodeproj
+```
+
+Xcode builds the planner itself. The first build also downloads PTV's timetable. Later ones reuse it until you delete `ios/build/timetable`.
+
+It needs iOS 26 or later.

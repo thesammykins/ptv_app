@@ -16,7 +16,7 @@ struct Question: Encodable {
 }
 
 /// One step of making a timetable. Exactly one field is set.
-struct Step: Encodable {
+struct MakerStep: Encodable {
     var wanted: Wanted?
     var make: Make?
 }

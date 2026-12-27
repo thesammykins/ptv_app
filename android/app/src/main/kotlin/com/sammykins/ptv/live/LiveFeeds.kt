@@ -42,6 +42,9 @@ class LiveFeeds(
 
     private val heard = ConcurrentHashMap<String, Heard>()
 
+    /** Until when to leave a site alone, because it said nothing. An answer takes several feeds, and would wait for each. */
+    private val silent = ConcurrentHashMap<String, Long>()
+
     /**
      * The latest from this address, or null when it can't be had or the rider has no key for it. An address can end with
      * `?lines=` and the bus lines to hear about, but only a server can leave the others out. Waits for the internet.
@@ -55,11 +58,11 @@ class LiveFeeds(
         }
         if (timetable) {
             val key = timetableKey() ?: return null
-            return kept("$key $url", lasts) { answer { askTimetable(url.removePrefix(TIMETABLE_SITE), key) } }
+            return kept("$key $url", lasts) { answer(TIMETABLE_SITE) { askTimetable(url.removePrefix(TIMETABLE_SITE), key) } }
         }
         val key = key() ?: return null
         val whole = url.substringBefore(LINES)
-        return kept("$key $whole", if (whole.endsWith("/bus/trip-updates")) BUS else lasts) { answer { ask(whole, key) } }
+        return kept("$key $whole", if (whole.endsWith("/bus/trip-updates")) BUS else lasts) { answer(SITE) { ask(whole, key) } }
     }
 
     /** What it said the last time, or what [ask] gives now. After a failure, answers shouldn't wait for it again at once. */
@@ -76,12 +79,18 @@ class LiveFeeds(
         return feed
     }
 
-    private fun answer(ask: () -> Pair<Int, ByteArray?>): ByteArray? =
-        try {
+    private fun answer(
+        site: String,
+        ask: () -> Pair<Int, ByteArray?>,
+    ): ByteArray? {
+        if (clock() < (silent[site] ?: 0)) return null
+        return try {
             ask().takeIf { it.first == HttpURLConnection.HTTP_OK }?.second
         } catch (_: IOException) {
+            silent[site] = clock() + FAILED
             null
         }
+    }
 
     enum class Check { Works, Refused, Offline }
 

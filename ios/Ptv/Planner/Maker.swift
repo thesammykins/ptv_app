@@ -10,16 +10,16 @@ struct StuckError: LocalizedError {
 enum Maker {
     /// What to fetch next of PTV's `file`, which is `bytes` long, or nothing once there's enough.
     static func wanted(_ file: URL, bytes: Int, have: [Piece]) throws -> [Piece] {
-        try (take(Step(wanted: Wanted(file: file.path, bytes: bytes, have: have))) as Pieces).pieces
+        try (take(MakerStep(wanted: Wanted(file: file.path, bytes: bytes, have: have))) as Pieces).pieces
     }
 
     /// Saves the timetable `to` a file. The lines on a map stay with PTV, so they come from `lines`, which are other
     /// timetables with the one that counts most first.
     static func make(_ file: URL, have: [Piece], to: URL, lines: [URL], now: Int) throws -> Opened {
-        try take(Step(make: Make(file: file.path, have: have, to: to.path, lines: lines.map(\.path), now: now)))
+        try take(MakerStep(make: Make(file: file.path, have: have, to: to.path, lines: lines.map(\.path), now: now)))
     }
 
-    private static func take<Answer: Decodable>(_ step: Step) throws -> Answer {
+    private static func take<Answer: Decodable>(_ step: MakerStep) throws -> Answer {
         let desk = Desk(try JSONEncoder().encode(step))
         try Bridge.make(for: desk)
         guard let answer = desk.said else { throw PlannerError("the planner said nothing") }
