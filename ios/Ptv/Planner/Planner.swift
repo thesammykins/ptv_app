@@ -49,6 +49,9 @@ final class Planner: Sendable {
     /// The places `text` could mean. Of those that fit equally well, stations come first and then the nearest to `here`.
     func find(_ text: String, here: Here? = nil) async throws -> Matches { try await ask(Question(find: Find(text: text, here: here))) }
 
+    /// The middle of each of these suburbs, or nil for one that has no stops.
+    func middles(of suburbs: [String]) async throws -> [Here?] { try await (ask(Question(suburbs: Suburbs(names: suburbs))) as Middles).at }
+
     func near(_ near: Near) async throws -> [NearbyLine] { try await (ask(Question(near: near)) as Nearby).lines }
 
     /// A line that the rider follows, however far away it is. It has no ways when nothing leaves in the next day.
@@ -68,7 +71,7 @@ final class Planner: Sendable {
     func calls(_ ride: RideKey) async throws -> [Call] { try await (ask(Question(calls: ride)) as Calls).calls }
 
     /// The trip for someone at `here` who picked this service and where to get off it.
-    func board(_ ride: RideKey, here: Here?, now: Int) async throws -> Boarded { try await ask(Question(board: Board(ride: ride, here: here, now: now))) }
+    func board(_ ride: RideKey, here: Here?, now: Int, walked: Int?) async throws -> Boarded { try await ask(Question(board: Board(ride: ride, here: here, now: now, walked: walked))) }
 
     func plan(_ plan: Plan) async throws -> Trips {
         var plan = plan
@@ -77,8 +80,8 @@ final class Planner: Sendable {
     }
 
     /// How the trip that the rider is on to `place` is running, and `others` that they could change to.
-    func follow(_ trip: Trip, to place: Place, now: Int, others: [Trip]) async throws -> Followed {
-        try await ask(Question(follow: Follow(legs: trip.sent, to: place.id, there: place.spot, now: now, others: others.map(\.sent), shared: shared())))
+    func follow(_ trip: Trip, to place: Place, now: Int, others: [Trip], walked: [Walked]) async throws -> Followed {
+        try await ask(Question(follow: Follow(legs: trip.sent, to: place.id, there: place.spot, now: now, others: others.map(\.sent), shared: shared(), walked: walked)))
     }
 
     /// Where rides go on a map.

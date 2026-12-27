@@ -131,7 +131,8 @@ struct LineScreen: View {
     }
 
     private func see() {
-        guard let track, let stop = track.stops.first else { return }
+        // SwiftUI starts what calls this once more as `setOff` takes the screen away.
+        guard case .line = screens.top, let track, let stop = track.stops.first else { return }
         let rider = parts.whereabouts.here
         // The whole ride once they've said where they get off, and until then where they get on. A vehicle that's still a long way off would leave nothing else to see.
         let look = off == nil ? [stop] + [rider, seen?.spot].compactMap(\.self).filter { $0.isBeside(stop) } : track.stops
@@ -145,7 +146,10 @@ struct LineScreen: View {
         Task {
             defer { isGoing = false }
             let here = way.metres < far ? parts.whereabouts.here : nil
-            guard let trip = try? await parts.timetables.ask(planner, { try await $0.board(ride, here: here, now: parts.now()) }) else { return }
+            let boarded = try? await parts.streets.settled(within: 2, feet: { (said: Boarded) in said.trip.feet }) { walked in
+                try await parts.timetables.ask(planner) { try await $0.board(ride, here: here, now: parts.now(), walked: walked.first?.seconds) }
+            }
+            guard let trip = boarded else { return }
             parts.follower.start(Following(itinerary: Itinerary(trip.trip), to: trip.to, planner: planner))
             screens.setOff()
         }

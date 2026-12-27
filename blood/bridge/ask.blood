@@ -4,6 +4,7 @@ namespace ptvbridge
 @derive(std.Json)
 struct Question {
     find: Option<Find> = .None
+    suburbs: Option<Suburbs> = .None
     near: Option<Near> = .None
     calls: Option<RideKey> = .None
     board: Option<Board> = .None
@@ -35,6 +36,7 @@ fn opened(t: ptv.pack.Network) -> Opened {
 fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str needs { Phone } {
     let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return refused("the question can't be read") }
     if q.find is .Some(f) { return std.json.encode(find(t.net, f)) }
+    if q.suburbs is .Some(s) { return std.json.encode(middles(t.net, s)) }
     if q.near is .Some(n) { return near(mut t, zone, n) }
     if q.calls is .Some(k) { return calls(mut t, zone, k) }
     if q.board is .Some(b) { return board(mut t, zone, b) }

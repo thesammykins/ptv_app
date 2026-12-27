@@ -141,7 +141,7 @@ fun TripsScreen(
             when (val said = answer) {
                 Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.primary, 2.dp) }
                 Answer.NoLocation -> Note("Your phone can’t find where you are")
-                is Answer.TooFar -> Note("No stop is within 1 km of ${said.from?.let(parts.saved::nameOf) ?: "you"}")
+                is Answer.TooFar -> Note("No stop is within a 30 minute walk of ${said.from?.let(parts.saved::nameOf) ?: "you"}")
                 is Answer.Found -> {
                     said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
                         Text(it.joinToString("\n"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)

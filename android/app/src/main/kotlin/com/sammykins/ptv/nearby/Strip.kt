@@ -48,8 +48,11 @@ import kotlin.math.roundToInt
 /** How much of the future a strip shows, in minutes. */
 private const val SPAN = 30
 
-/** How long the walk to a stop takes, in minutes, or 0 when the rider is as good as there. */
-fun Way.walk(): Int = if (metres > 100) Math.ceilDiv(metres, 75) else 0
+/**
+ * How long the walk to a stop takes, in minutes, or 0 when the rider is as good as there. The streets make it a third longer
+ * than a straight line, which is what the planner goes by too.
+ */
+fun Way.walk(): Int = if (metres > 100) Math.ceilDiv(metres, 63) else 0
 
 /** What hasn't left yet, however it's running. */
 fun Way.ahead(now: Long): List<Due> = next.filter { it.at > now - 30 }

@@ -6,6 +6,8 @@ struct Board {
     ride: RideKey
     here: Option<Here> = .None
     now: i64
+    /// How long a map says that the walk to the stop takes, once the app has asked about the `foot` of the last answer.
+    walked: Option<u32> = .None
 }
 
 @derive(std.Json)
@@ -20,13 +22,22 @@ fn board(mut t: ptv.pack.Timetable, zone: time.TimeZone, b: Board) -> str needs 
     let calls = ptv.lookup.calls(t, r.trip)
     let .Some(to) = t.net.places.find_index({ p => p.stops.contains(calls[r.off].stop) }) else { return refused("that stop has no name") }
     let legs: Vec<ptv.plan.Leg> = []
-    if b.here is .Some(h) && t.net.stops[ptv.lookup.listed(t.net, calls[r.on].stop)].at is .Some(stop) {
-        let walk = ptv.place.walk_seconds(ptv.pack.distance(ptv.pack.Point { lat: h.lat, lon: h.lon }, stop)).to_i64()
-        legs.push(.Walk(ptv.plan.Walk { from: .None, to: .None, depart: r.depart - walk, arrive: r.depart }))
+    if b.here is .Some(h) {
+        // The way in that gets the rider to the platform first.
+        let best: Option<(u32, u64, u32)> = .None
+        for (door, inside) in doors_of(t, calls[r.on].stop, false) {
+            let .Some(p) = t.net.stops[door].at else { continue }
+            let outdoors = along_streets(ptv.pack.distance(point(h), p))
+            if best is .None || (best is .Some(least) && outdoors + inside < least.0) { best = .Some((outdoors + inside, door, inside)) }
+        }
+        if best is .Some((all, door, inside)) {
+            let walk = (if b.walked is .Some(real) { real + inside } else { all }).to_i64()
+            legs.push(.Walk(ptv.plan.Walk { from: .None, to: .Some(calls[r.on].stop), depart: r.depart - walk, arrive: r.depart, by: .Some(door) }))
+        }
     }
     legs.push(.Ride(r))
     let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: alerts(t, zone, [], b.now) }
     let buses = bus_lines_on(t, legs)
     news.heard.listen(mut t, zone, [ptv.lookup.route_of(t, r.trip).mode], { x => hear(x, buses) })
-    std.json.encode(Boarded { trip: trip(t, zone, news, news.about(t, zone, journey_of(legs))), to: place_row(t.net, to) })
+    std.json.encode(Boarded { trip: trip(t, zone, news, news.about(t, zone, journey_of(legs)), b.here, .None), to: place_row(t.net, to) })
 }

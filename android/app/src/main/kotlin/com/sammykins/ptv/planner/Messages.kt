@@ -369,7 +369,7 @@ data class Trips(
     val trips: List<Trip>,
     val bused: Bused? = null,
     val lost: List<Lost> = emptyList(),
-    /** "from" or "to" for an end that's more than a kilometre from any stop. */
+    /** "from" or "to" for an end that's more than half an hour's walk from any stop. */
     val far: String = "",
 )
 
@@ -402,7 +402,21 @@ data class Leg(
     val arrive: Long,
     /** Seconds on foot. */
     val walk: Long? = null,
+    /** Null for a walk that's too short for directions, or that stays inside a station. */
+    val foot: Foot? = null,
     val ride: Ride? = null,
+)
+
+/**
+ * The part of a walk that's along the street. [from] and [to] are stops, or null where the rider starts or where they're
+ * going.
+ */
+@Serializable
+data class Foot(
+    val from: Long? = null,
+    val to: Long? = null,
+    val start: Here,
+    val end: Here,
 )
 
 @Serializable
@@ -466,6 +480,7 @@ internal data class Follow(
 @Serializable
 internal data class FollowLeg(
     val walk: Long? = null,
+    val foot: Foot? = null,
     val ride: RideKey? = null,
 )
 

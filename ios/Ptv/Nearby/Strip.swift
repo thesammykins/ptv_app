@@ -4,8 +4,9 @@ import SwiftUI
 private let span = 30
 
 extension Way {
-    /// How long the walk to the stop takes, in minutes, or 0 when the rider is as good as there.
-    var walk: Int { metres > 100 ? (metres + 74) / 75 : 0 }
+    /// How long the walk to the stop takes, in minutes, or 0 when the rider is as good as there. The streets make it a third
+    /// longer than a straight line, which is what the planner goes by too until a map says.
+    var walk: Int { metres > 100 ? (metres + 62) / 63 : 0 }
 
     /// What hasn't left yet, however it's running.
     func ahead(_ now: Int) -> [Due] { next.filter { $0.at > now - 30 } }

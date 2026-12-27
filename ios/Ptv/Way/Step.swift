@@ -38,9 +38,9 @@ private extension Itinerary {
     func step(at now: Int, to destination: String, clock: Clock, sooner: Bool = false) -> Step {
         guard let i = stages.firstIndex(where: { now < $0.arrive }) else { return bused.map(boarding) ?? Step(todo: "You’re at \(destination)", arrived: true) }
         switch stages[i] {
-        case .walk(let from, let to):
+        case .walk(let from, let to, _):
             guard i + 1 < stages.count, let next = stages[i + 1].ride else {
-                return Step(todo: bused == nil ? "Walk to \(destination)" : "Walk to the replacement bus", detail: "\(walkMinutes(to - max(now, from))) min")
+                return Step(todo: bused == nil ? "Walk to \(destination)" : "Walk to the replacement bus", detail: "\(walkMinutes(to - max(now, from))) min" + (bused == nil ? ", \(clock.time(to))" : ""))
             }
             if now < from { return waiting(next, "Leave at \(clock.time(from))", now, clock, from: true) }
             return waiting(next, "Walk to \([elsewhere(next), next.place].compactMap(\.self).joined(separator: ", "))", now, clock)
@@ -96,7 +96,7 @@ private extension Itinerary {
     /// What follows the ride at `i`, and what could go wrong with it.
     func after(_ i: Int, _ clock: Clock) -> (String?, String?) {
         var walk: String?, n = i + 1
-        if n < stages.count, case .walk(let from, let to) = stages[n] {
+        if n < stages.count, case .walk(let from, let to, _) = stages[n] {
             walk = "walk \(walkMinutes(to - from)) min"
             n += 1
         }

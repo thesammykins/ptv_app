@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Puts the ride that the rider is on or waiting for on the map, and then where they walk to from it.
+/// Puts the walk or the ride that the rider is on or waiting for on the map, and the walks still to come.
 struct RideSights: View {
     let parts: Parts
     let following: Following
@@ -11,10 +11,15 @@ struct RideSights: View {
 
     private var trip: Itinerary { following.itinerary }
     private var ride: Riding? { trip.rides.first { now < $0.arrive } }
+    /// The walk that the rider is on, or will set out on.
+    private var foot: Foot? { trip.stages.first { now < $0.arrive }?.foot }
+    /// The walks that aren't over.
+    private var feet: [Foot] { trip.stages.filter { now < $0.arrive }.compactMap(\.foot) }
 
     var body: some View {
         Color.clear
             .task(id: ride?.keys) { await look() }
+            .task(id: feet) { await walk() }
             .onChange(of: now) { see() }
             .onChange(of: parts.whereabouts.here) { see() }
     }
@@ -30,23 +35,43 @@ struct RideSights: View {
         }
     }
 
+    /// Asks where the walks go, until there's an answer for each.
+    private func walk() async {
+        while !Task.isCancelled, await parts.streets.paths(feet, by: .now + 10).count < feet.count {
+            see()
+            try? await Task.sleep(for: .seconds(30))
+        }
+        see()
+    }
+
+    /// Where a walk goes. Without the street, it's a straight line.
+    private func path(_ foot: Foot) -> [Here] { parts.streets.path(foot)?.path ?? [foot.start, foot.end] }
+
+    /// What's left of a walk for a rider who is on it, or else all of it.
+    private func ahead(_ foot: Foot, _ rider: Here?) -> [Here] {
+        guard let rider, let walk = parts.streets.path(foot), let place = walk.place(of: rider) else { return path(foot) + [rider].compactMap(\.self).filter { $0.isBeside(foot.start) } }
+        return [rider] + walk.path[place.next...]
+    }
+
     private func see() {
-        let rider = parts.whereabouts.here, fresh = seen.flatMap { $0.isFresh(now) ? $0 : nil }
+        let rider = parts.whereabouts.here, fresh = seen.flatMap { $0.isFresh(now) ? $0 : nil }, walks = feet.map(path)
+        // Nobody says where the buses that suddenly replace trains leave from.
+        let goal = trip.bused == nil && (ride == nil || trip.stages.last?.foot != nil) ? following.to : nil
         guard let ride else {
-            // Nobody says where the buses that suddenly replace trains leave from.
-            let goal = trip.bused == nil ? following.to : nil, look = [goal?.at, rider].compactMap(\.self)
-            if !look.isEmpty { sights = Sights(about: "end", rider: rider, goal: goal, look: look) }
+            let look = foot.map { ahead($0, rider) } ?? [goal?.at, rider].compactMap(\.self)
+            if !look.isEmpty { sights = Sights(about: "end", walks: walks, rider: rider, goal: goal, look: look) }
             return
         }
         guard let track, !track.stops.isEmpty else { return }
         let line = ride.part(at: now).line
         guard let along = ride.along(now) else {
+            if let foot { return sights = Sights(about: "walk \(ride.keys)", walks: walks, line: line, track: track, ends: true, seen: fresh, rider: rider, goal: goal, look: ahead(foot, rider)) }
             // A vehicle that's still a long way off would leave nothing else to see.
             let near = [rider, fresh?.spot].compactMap(\.self).filter { $0.isBeside(track.stops[0]) }
-            return sights = Sights(about: "wait \(ride.keys)", line: line, track: track, ends: true, seen: fresh, rider: rider, look: [track.stops[0]] + near)
+            return sights = Sights(about: "wait \(ride.keys)", walks: walks, line: line, track: track, ends: true, seen: fresh, rider: rider, goal: goal, look: [track.stops[0]] + near)
         }
         let next = min(Int(along) + 1, track.stops.count - 1)
-        sights = Sights(about: "ride \(ride.keys)", line: line, track: track, ends: true, seen: fresh, rider: fresh == nil ? rider : nil, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]])
+        sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]])
     }
 }
 

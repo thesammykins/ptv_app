@@ -4,6 +4,8 @@ import SwiftUI
 struct StageList: View {
     let trip: Itinerary
     var from = 0
+    /// What to call where it ends.
+    let goal: String
     let clock: Clock
     @ScaledMetric(relativeTo: .footnote) private var time = 40
 
@@ -11,7 +13,7 @@ struct StageList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(trip.stages.enumerated()).dropFirst(from), id: \.offset) { i, stage in
                 switch stage {
-                case .walk(let from, let to): walk(from, to, i + 1 < trip.stages.count ? trip.stages[i + 1].ride : nil)
+                case .walk(let from, let to, _): walk(from, to, i + 1 < trip.stages.count ? trip.stages[i + 1].ride : nil)
                 case .ride(let ride): self.ride(ride, isAfterWalk: i > 0 && trip.stages[i - 1].ride == nil)
                 }
             }
@@ -23,11 +25,11 @@ struct StageList: View {
     }
 
     private func walk(_ from: Int, _ to: Int, _ next: Riding?) -> some View {
-        let place = next.map { " to " + [trip.elsewhere($0), $0.place.replacing("the bus on", with: "the replacement bus on")].compactMap(\.self).joined(separator: ", ") } ?? ""
+        let place = next.map { [trip.elsewhere($0), $0.place.replacing("the bus on", with: "the replacement bus on")].compactMap(\.self).joined(separator: ", ") } ?? (trip.bused == nil ? goal : "the replacement bus")
         return row(from, isQuiet: true) {
             Path { $0.move(to: .init(x: 4, y: 4)); $0.addLine(to: .init(x: 4, y: 400)) }.stroke(.secondary, style: .init(lineWidth: 2.5, lineCap: .round, dash: [0, 6]))
         } words: {
-            Text("Walk \(walkMinutes(to - from)) min\(place)").foregroundStyle(.secondary)
+            Text("Walk \(walkMinutes(to - from)) min to \(place)").foregroundStyle(.secondary)
             if let trouble = next?.trouble(clock) { Text(trouble).foregroundStyle(Color.warning) }
         }
     }

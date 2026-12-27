@@ -48,7 +48,7 @@ struct Switch: Hashable {
             return ("\(mine.key.off < ride.key.off ? "Get off at" : "Stay on to") \(shortName(mine.calls.last!.name))", rest)
         }
         guard let first = next.first, let i = way.stages.firstIndex(of: .ride(first)) else { return (rest, "") }
-        if i > 0, case .walk(let from, let to) = way.stages[i - 1] { return (rest, "\(walkMinutes(to - from)) min walk") }
+        if i > 0, case .walk(let from, let to, _) = way.stages[i - 1] { return (rest, "\(walkMinutes(to - from)) min walk") }
         return (rest, "From the same stop")
     }
 

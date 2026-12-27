@@ -45,7 +45,7 @@ struct TripBar: View {
     var body: some View {
         let rides = trip.rides.flatMap(\.parts)
         Canvas { canvas, room in
-            for case .walk(let from, let to) in trip.stages {
+            for case .walk(let from, let to, _) in trip.stages {
                 let path = Path { $0.move(to: .init(x: scale.x(from, room.width) + 2, y: 15)); $0.addLine(to: .init(x: scale.x(to, room.width) - 2, y: 15)) }
                 canvas.stroke(path, with: .style(.secondary), style: .init(lineWidth: 2.5, lineCap: .round, dash: [0, 6]))
             }

@@ -29,6 +29,7 @@ pub fn prepared() -> i32 { provide { Phone, std.sys.Host } { prepare() } }
 pub fn serve(pack: [u8]) -> i32 needs { Phone } {
     let t = ptv.pack.decode(pack) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => return 2 }
     let zone = ptv.clock.melbourne() catch { time.TzError { .. } => return 2 }
+    t.stretch_walks(WINDING)
     let open = std.json.encode(opened(t.net))
     if Phone.answer(open) < 0 { return 1 }
     loop {

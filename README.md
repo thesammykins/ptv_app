@@ -1,6 +1,6 @@
 # PTV app
 
-Apps for Victorian public transport that plan trips on the phone. They open on the lines leaving near you, with the next half hour of each on a strip that says which ones you can still walk to. They find trips to any stop, station or address, and follow the trip stop by stop and on a map while you travel, on the lock screen too.
+Apps for Victorian public transport that plan trips on the phone. They open on the lines leaving near you, with the next half hour of each on a strip that says which ones you can still walk to. They find trips between any two stops, stations or addresses, and follow the trip stop by stop and on a map while you travel, on the lock screen too.
 
 Nobody needs a server. A timetable comes inside the app, so it works offline from the start, apart from the streets on the map, which come from [OpenFreeMap](https://openfreemap.org). For live delays and cancellations, people add their own free Transport Victoria Open Data key. A second free key, for PTV's Timetable API, adds notices about buses and V/Line.
 
@@ -19,7 +19,7 @@ PTV publishes a new timetable about once a week. The apps look for one each day 
 
 The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips.
 
-The iPhone app is newer and does less. It has the lines near you, trips, saved places and following a trip while the app is open. It doesn't follow a trip on the lock screen, send alerts or join a server yet, and it hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses.
+The iPhone app is newer and does less. It has the lines near you, trips, saved places and following a trip while the app is open. It doesn't follow a trip on the lock screen, send alerts or join a server yet, and it hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses and the walks at either end of a trip, turn by turn.
 
 ## Build the Android app
 

@@ -45,3 +45,27 @@ fn place_row(t: ptv.pack.Network, place: u64) -> PlaceRow {
     let p = t.places[place]
     PlaceRow { id: p.id.clone(), name: p.name.clone(), suburb: if p.suburb is .Some(s) { t.suburbs[s].clone() } else { "" }, railway: p.railway, lat: p.at.lat, lon: p.at.lon }
 }
+
+/// Suburbs by name, to be told roughly how far away an address is that only its suburb is known of.
+@derive(std.Json)
+struct Suburbs { names: Vec<str> }
+
+/// The middle of the stops in each suburb, or `.None` for one with no stops or that nobody has heard of.
+@derive(std.Json)
+struct Middles { at: Vec<Option<Here>> }
+
+fn middles(t: ptv.pack.Network, s: Suburbs) -> Middles {
+    let all: Vec<(f64, f64, f64)> = [(0.0, 0.0, 0.0) for _ in 0..t.suburbs.len()]
+    for p in t.places {
+        let .Some(i) = p.suburb else { continue }
+        let (lat, lon, n) = all[i]
+        all[i] = (lat + p.at.lat, lon + p.at.lon, n + 1.0)
+    }
+    let at: Vec<Option<Here>> = []
+    for name in s.names {
+        let .Some(i) = t.suburbs.find_index({ x => x == name }) else { at.push(.None); continue }
+        let (lat, lon, n) = all[i]
+        at.push(if n > 0.0 { .Some(Here { lat: lat / n, lon: lon / n }) } else { .None })
+    }
+    Middles { at }
+}

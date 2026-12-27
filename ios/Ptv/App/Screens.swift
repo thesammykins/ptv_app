@@ -11,9 +11,9 @@ enum Screen: Hashable {
 
 /// What the rider is looking for a place for.
 enum Search: Hashable {
-    /// Where they're going.
+    /// Where they're going, for the trips on the screen.
     case to
-    /// Where the trips on the screen should start.
+    /// Where those start.
     case from
     /// Their home or their work.
     case save(Tag)
@@ -27,10 +27,10 @@ enum Search: Hashable {
     }
 }
 
-/// Trips to look for. They start where the rider is when `from` is nil.
+/// Trips to look for. Nil is where the rider is, and only one of the two can be.
 struct Journey: Hashable {
     var from: Place?
-    let to: Place
+    var to: Place?
     var time = Time.now
 }
 

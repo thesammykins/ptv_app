@@ -3,6 +3,7 @@
 /// One question. Exactly one field is set.
 struct Question: Encodable {
     var find: Find?
+    var suburbs: Suburbs?
     var near: Near?
     var calls: RideKey?
     var board: Board?
@@ -64,6 +65,15 @@ struct Opened: Codable, Hashable {
 struct Find: Encodable {
     let text: String
     let here: Here?
+}
+
+struct Suburbs: Encodable {
+    let names: [String]
+}
+
+/// The middle of the stops in each suburb, or nil for one with none.
+struct Middles: Decodable {
+    let at: [Here?]
 }
 
 struct Matches: Decodable, Hashable {
@@ -247,6 +257,8 @@ struct Board: Encodable {
     let ride: RideKey
     let here: Here?
     let now: Int
+    /// How long a map says that the walk in the last answer takes.
+    let walked: Int?
 }
 
 /// The trip on a service that the rider picked from a line, and `to` is where they get off.
@@ -265,6 +277,23 @@ struct Plan: Encodable, Hashable {
     var arrive: Int?
     var now: Int
     var shared = false
+    var walked: [Walked] = []
+}
+
+/// How long a map says that a walk takes, by the stops that its `Foot` gave.
+struct Walked: Encodable, Hashable {
+    let from: Int?
+    let to: Int?
+    let seconds: Int
+}
+
+/// The part of a walk that's along the street, for a map to be asked about. `from` and `to` are stops, or nil where the
+/// rider starts or where they're going.
+struct Foot: Codable, Hashable {
+    let from: Int?
+    let to: Int?
+    let start: Here
+    let end: Here
 }
 
 struct Here: Codable, Hashable {
@@ -303,8 +332,10 @@ struct Trips: Decodable, Hashable {
     let trips: [Trip]
     let bused: Bused?
     let lost: [Lost]
-    /// "from" or "to" for an end that's more than a kilometre from any stop.
+    /// "from" or "to" for an end that's more than half an hour's walk from any stop.
     let far: String
+
+    var feet: [Foot] { (trips + [bused?.first].compactMap(\.self)).flatMap(\.feet) }
 }
 
 struct Trip: Codable, Hashable {
@@ -314,7 +345,8 @@ struct Trip: Codable, Hashable {
     /// What is wrong on its lines right now, in a few words each.
     let trouble: [String]
 
-    var sent: [FollowLeg] { legs.map { FollowLeg(walk: $0.walk, ride: $0.ride?.key) } }
+    var sent: [FollowLeg] { legs.map { FollowLeg(walk: $0.walk, foot: $0.foot, ride: $0.ride?.key) } }
+    var feet: [Foot] { legs.compactMap(\.foot) }
 }
 
 /// A trip on the buses that replace trains when something breaks. PTV gives them no times.
@@ -335,6 +367,8 @@ struct Leg: Codable, Hashable {
     let arrive: Int
     /// Seconds on foot.
     let walk: Int?
+    /// Nil for a walk that's too short for directions, or that stays inside a station.
+    let foot: Foot?
     let ride: Ride?
 }
 
@@ -378,10 +412,12 @@ struct Follow: Encodable {
     let now: Int
     let others: [[FollowLeg]]
     let shared: Bool
+    let walked: [Walked]
 }
 
 struct FollowLeg: Encodable {
     let walk: Int?
+    let foot: Foot?
     let ride: RideKey?
 }
 

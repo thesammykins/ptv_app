@@ -1,8 +1,5 @@
 namespace ptvbridge
 
-/// How far the rider will walk to a first stop or from the last one, in metres.
-const WALK: f64 = 1_000.0
-
 @derive(std.Json)
 struct Plan {
     /// A place by ID, as `find` gives it, or anywhere else, such as where the rider is.
@@ -17,6 +14,8 @@ struct Plan {
     now: i64
     /// Whether the live feeds come from a server, which sends only the bus lines that it's asked for.
     shared: bool = false
+    /// How long some of the walks in earlier answers really take, by the `foot` that each had.
+    walked: Vec<Walked> = []
 }
 
 @derive(std.Json, Copy)
@@ -32,7 +31,7 @@ struct Trips {
     /// The way on the buses that suddenly replace trains. It comes before the others.
     bused: Option<BusedRow>
     lost: Vec<LostRow>
-    /// "from" or "to" for an end that's too far from any stop to walk.
+    /// "from" or "to" for an end that's more than half an hour's walk from any stop.
     far: str = ""
 }
 
@@ -65,6 +64,8 @@ struct LegRow {
     arrive: i64
     /// Seconds on foot, or `.None` on a ride.
     walk: Option<i64> = .None
+    /// The part of a walk that a map can say more about, or `.None` when it's too short or its end isn't known here.
+    foot: Option<Foot> = .None
     ride: Option<RideRow> = .None
 }
 
@@ -104,10 +105,10 @@ struct LostRow {
 
 fn plan(mut t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { Phone } {
     let when: ptv.plan.When = if p.leave is .Some(n) { .LeaveAt(n) } else if p.arrive is .Some(n) { .ArriveBy(n) } else { return refused("there was no time to plan for") }
-    let .Some(to) = ways_in(t.net, p.to, p.there) else { return refused("the destination isn't in this timetable") }
-    let .Some(from) = ways_in(t.net, p.from, p.here) else { return refused("the start isn't in this timetable") }
+    let .Some(to) = ways_in(t.net, p.to, p.there, p.walked, false) else { return refused("the destination isn't in this timetable") }
+    let .Some(from) = ways_in(t.net, p.from, p.here, p.walked, true) else { return refused("the start isn't in this timetable") }
     if from.is_empty() || to.is_empty() { return std.json.encode(Trips { trips: [], bused: .None, lost: [], far: if to.is_empty() { "to" } else { "from" } }) }
-    let q = ptv.plan.Query { from, to, when, on_request: false }
+    let q = ptv.plan.Query { from, to, when, on_request: false, measured: measured(t, p.walked) }
     let asked = p.leave ?? (p.arrive ?? 0)
     let soon = asked <= p.now + ptv.trips.NEWS_REACH && asked >= p.now - ptv.trips.NEWS_REACH
     let notices = if soon { alerts(t, zone, [], p.now) } else { [] }
@@ -128,10 +129,17 @@ fn plan(mut t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { 
         let known = buses.len()
         for c in all { add(mut buses, bus_lines_on(t, c.j.legs)) }
         if p.shared && soon && buses.len() > known && look < MOST_LOOKS { continue }
-        let trips = [trip(t, zone, news, c) for c in all]
+        let trips = [trip(t, zone, news, c, p.here, p.there) for c in all]
+        if all_the_way(p.walked) is .Some(seconds) {
+            for i in 0..trips.len() {
+                if trips[i].legs.len() != 1 || trips[i].legs[0].ride is .Some(_) { continue }
+                if p.arrive is .Some(_) { trips[i].depart = trips[i].arrive - seconds } else { trips[i].arrive = trips[i].depart + seconds }
+                trips[i].legs[0] = LegRow { depart: trips[i].depart, arrive: trips[i].arrive, walk: .Some(seconds), foot: trips[i].legs[0].foot }
+            }
+        }
         // Going by the time to be there, some have left already.
         trips.retain { x => x.depart >= p.now }
-        return std.json.encode(Trips { trips, bused: bused(t, zone, news, chosen.bused), lost: [lost(t, l) for l in chosen.lost] })
+        return std.json.encode(Trips { trips, bused: bused(t, zone, news, chosen.bused, p.here, p.there), lost: [lost(t, l) for l in chosen.lost] })
     }
     refused("there was no answer")
 }
@@ -144,15 +152,16 @@ fn add(mut to: Vec<str>, more: [str]) { for x in more { if !to.contains(x) { to.
 fn hear_if(soon: bool, f: ptv.realtime.Feed, buses: [str]) -> Option<ptv.realtime.Snapshot> needs { Phone } { if soon { hear(f, buses) } else { .None } }
 
 /// Where to get on or off for a place with this ID, or for anywhere `at`. `.None` when there's no such place.
-fn ways_in(t: ptv.pack.Network, id: str, at: Option<Here>) -> Option<Vec<ptv.plan.Access>> {
-    if at is .Some(h) { return .Some(ptv.place.around(t, ptv.pack.Point { lat: h.lat, lon: h.lon }, WALK)) }
+fn ways_in(t: ptv.pack.Network, id: str, at: Option<Here>, walked: [Walked], starts: bool) -> Option<Vec<ptv.plan.Access>> {
+    if at is .Some(h) { return .Some(stops_around(t, h, walked, starts)) }
     let .Some(place) = t.places.find_index({ p => p.id == id }) else { return .None }
     .Some(ptv.place.doors(t, place))
 }
 
 /// A trip at the times things are really expected to happen. The rider sets out for the first ride as
-/// late as it is, and walks on from each ride when it gets in.
-fn trip(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, c: ptv.trips.Choice) -> Trip {
+/// late as it is, and walks on from each ride when it gets in. `start` and `end` are the rider's own ends, when those
+/// aren't places that the timetable has.
+fn trip(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, c: ptv.trips.Choice, start: Option<Here>, end: Option<Here>) -> Trip {
     let trouble: Vec<str> = []
     for n in news.on(c) { if n.is_trouble() && n.is_here(t, c) && !trouble.contains(n.title) { trouble.push(n.title.clone()) } }
     let legs: Vec<LegRow> = []
@@ -167,7 +176,7 @@ fn trip(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, c:
                 }
                 let starts = ready ?? (w.depart + late)
                 let seconds = w.arrive - w.depart
-                legs.push(LegRow { depart: starts, arrive: starts + seconds, walk: .Some(seconds) })
+                legs.push(LegRow { depart: starts, arrive: starts + seconds, walk: .Some(seconds), foot: foot(t, w, start, end) })
                 if ready is .Some(_) { ready = .Some(starts + seconds) }
             }
             .Ride(r) => {
@@ -194,14 +203,14 @@ fn trip(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, c:
     Trip { depart: legs[0].depart, arrive: legs[legs.len() - 1].arrive, legs, trouble }
 }
 
-fn bused(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, found: Option<ptv.trips.Bused>) -> Option<BusedRow> {
+fn bused(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, found: Option<ptv.trips.Bused>, start: Option<Here>, end: Option<Here>) -> Option<BusedRow> {
     let .Some(b) = found else { return .None }
     let calls = ptv.lookup.calls(t, b.bus.trip)
     .Some(BusedRow {
-        first: if b.first is .Some(c) { .Some(trip(t, zone, news, c)) } else { .None }
+        first: if b.first is .Some(c) { .Some(trip(t, zone, news, c, start, .None)) } else { .None }
         line: LineRow { kind: "bus", replaces: true, ..line_row(t.net, ptv.lookup.route_of(t, b.bus.trip)) }
         from: stop_name(t.net, calls[b.bus.on].stop), to: stop_name(t.net, calls[b.bus.off].stop), notice: notice_row(news.notices[b.notice])
-        after: if b.after.is_empty() { .None } else { .Some(trip(t, zone, news, news.about(t, zone, journey_of(b.after)))) }
+        after: if b.after.is_empty() { .None } else { .Some(trip(t, zone, news, news.about(t, zone, journey_of(b.after)), .None, end)) }
     })
 }
 
@@ -228,14 +237,19 @@ struct Follow {
     others: Vec<Vec<FollowLeg>> = []
     /// As for `Plan.shared`.
     shared: bool = false
+    /// As for `Plan.walked`. Only walks to where they're going count.
+    walked: Vec<Walked> = []
 }
 
-@derive(std.Json, Copy)
+@derive(std.Json)
 struct FollowLeg {
     walk: Option<i64> = .None
+    /// What the walk had before, which it gets back.
+    foot: Option<Foot> = .None
     ride: Option<RideKey> = .None
 }
 
+/// How everything is running now.
 @derive(std.Json)
 struct Followed {
     trip: Trip
@@ -262,7 +276,7 @@ fn follow(mut t: ptv.pack.Timetable, zone: time.TimeZone, f: Follow) -> str need
     try {
         let mine = legs_of(t, zone, f.legs)?
         let others = [legs_of(t, zone, o)? for o in f.others]
-        let .Some(to) = ways_in(t.net, f.to, f.there) else { return refused("the destination isn't in this timetable") }
+        let .Some(to) = ways_in(t.net, f.to, f.there, f.walked, false) else { return refused("the destination isn't in this timetable") }
         let notices = alerts(t, zone, [], f.now)
         let modes: Vec<u64> = []
         let ends = [a.stop for a in to]
@@ -273,17 +287,24 @@ fn follow(mut t: ptv.pack.Timetable, zone: time.TimeZone, f: Follow) -> str need
         for look in 0..=MOST_LOOKS {
             let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: notices.clone() }
             news.heard.listen(mut t, zone, modes, { x => hear(x, buses) })
-            let now = trip(t, zone, news, news.about(t, zone, journey_of(mine)))
-            let then = [trip(t, zone, news, news.about(t, zone, journey_of(o))) for o in others]
+            let now = timed(t, zone, news, mine, f.legs)
+            let then = [timed(t, zone, news, others[i], f.others[i]) for i in 0..others.len()]
             // A timetable that ends tonight has nothing to say about tomorrow.
             let found = ptv.trips.rescue(mut t, zone, journey_of(mine), to, f.now, mut news, { x => hear(x, buses) }) catch { ptv.plan.NotCovered { .. } => Option.None<ptv.trips.Rescue> }
             let known = buses.len()
             if found is .Some(r) { for c in r.ways { add(mut buses, bus_lines_on(t, c.j.legs)) } }
             if f.shared && buses.len() > known && look < MOST_LOOKS { continue }
-            return std.json.encode(Followed { trip: now, others: then, rescue: if found is .Some(r) { .Some(rescue_row(t, zone, news, r)) } else { .None } })
+            return std.json.encode(Followed { trip: now, others: then, rescue: if found is .Some(r) { .Some(rescue_row(t, zone, news, r, f.there)) } else { .None } })
         }
         refused("there was no answer")
     } catch { Unknown { why } => refused(why) }
+}
+
+/// A trip that the app sent, as it's running now.
+fn timed(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, legs: [ptv.plan.Leg], sent: [FollowLeg]) -> Trip {
+    let now = trip(t, zone, news, news.about(t, zone, journey_of(legs)), .None, .None)
+    for i in 0..now.legs.len() { now.legs[i].foot = sent[i].foot }
+    now
 }
 
 /// Why a trip that the app sent makes no sense.
@@ -319,7 +340,7 @@ fn modes_of(t: ptv.pack.Timetable, legs: [ptv.plan.Leg]) -> Vec<u64> {
     out
 }
 
-fn rescue_row(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, r: ptv.trips.Rescue) -> RescueRow {
+fn rescue_row(t: ptv.pack.Timetable, zone: time.TimeZone, news: ptv.trips.Bulletin, r: ptv.trips.Rescue, end: Option<Here>) -> RescueRow {
     let (why, ride) = match r.why { .Cancelled(x) => ("cancelled", x), .PassesStop(x) => ("passes", x), .Suspended(x) => ("suspended", x), .Missed { next, .. } => ("missed", next), .TooLate { last, .. } => ("late", last) }
-    RescueRow { why, line: line_row(t.net, ptv.lookup.route_of(t, ride.trip)), at: ride.depart, last: r.last, ways: [trip(t, zone, news, c) for c in r.ways], bused: bused(t, zone, news, r.bused) }
+    RescueRow { why, line: line_row(t.net, ptv.lookup.route_of(t, ride.trip)), at: ride.depart, last: r.last, ways: [trip(t, zone, news, c, .None, end) for c in r.ways], bused: bused(t, zone, news, r.bused, .None, end) }
 }

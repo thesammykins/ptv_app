@@ -1,0 +1,154 @@
+namespace ptvbridge
+
+/// How much longer the streets make a walk than a straight line looks. Of 99 walks from an address to a stop, Apple's
+/// directions were a third longer than the straight line for half of them.
+const WINDING: f64 = 4.0 / 3.0
+
+/// How far the rider will walk to a first stop or from the last one, in metres.
+const WALK: f64 = 1_000.0
+
+/// How long they'll walk instead when no stop is that close, in seconds.
+const LONG_WALK: u32 = 1_800
+
+/// A walk shorter than this, in metres, needs no directions.
+const AS_GOOD_AS_THERE: f64 = 50.0
+
+/// The part of a walk that's along the street, for an app that can ask a map about it.
+@derive(std.Json, Copy)
+struct Foot {
+    /// Stops, or `.None` where the rider starts or where they're going.
+    from: Option<u64>
+    to: Option<u64>
+    start: Here
+    end: Here
+}
+
+/// How long a map says that the part of a walk along the street takes, with the stops that `Foot` gave.
+@derive(std.Json, Copy)
+struct Walked {
+    from: Option<u64> = .None
+    to: Option<u64> = .None
+    seconds: u32
+}
+
+fn point(h: Here) -> ptv.pack.Point { ptv.pack.Point { lat: h.lat, lon: h.lon } }
+
+fn along_streets(metres: f64) -> u32 { (ptv.place.walk_seconds(metres).to_f64() * WINDING).ceil().to_u32() }
+
+/// Every stop that the rider would walk to from here, or from to here when it's where they're going.
+fn stops_around(t: ptv.pack.Network, here: Here, walked: [Walked], starts: bool) -> Vec<ptv.plan.Access> {
+    let near = walks_around(t, here, WALK, walked, starts)
+    if !near.is_empty() { return near }
+    let far = walks_around(t, here, LONG_WALK.to_f64() * WALK / along_streets(WALK).to_f64(), walked, starts)
+    far.retain { a => a.seconds <= LONG_WALK }
+    far
+}
+
+fn walks_around(t: ptv.pack.Network, here: Here, metres: f64, walked: [Walked], starts: bool) -> Vec<ptv.plan.Access> {
+    let guessed = ptv.place.around(t, point(here), metres)
+    let out: Vec<ptv.plan.Access> = []
+    for a in guessed {
+        let seconds = (a.seconds.to_f64() * WINDING).ceil().to_u32()
+        if known(walked, a.stop, starts) is .Some(real) { seconds = real } else if t.stops[a.stop].parent is .Some(station) {
+            // The streets to one way into a station say something about those to the others.
+            for b in guessed {
+                if t.stops[b.stop].parent != .Some(station) || b.seconds == 0 { continue }
+                if known(walked, b.stop, starts) is .Some(real) { seconds = (a.seconds.to_f64() * real.to_f64() / b.seconds.to_f64()).ceil().to_u32(); break }
+            }
+        }
+        out.push(ptv.plan.Access { stop: a.stop, seconds, whole: true })
+    }
+    out
+}
+
+fn known(walked: [Walked], stop: u64, starts: bool) -> Option<u32> {
+    for w in walked { if (if starts { w.from is .None && w.to == .Some(stop) } else { w.to is .None && w.from == .Some(stop) }) { return .Some(w.seconds) } }
+    .None
+}
+
+/// How long the whole way takes on foot, when a map has said.
+fn all_the_way(walked: [Walked]) -> Option<i64> {
+    for w in walked { if w.from is .None && w.to is .None { return .Some(w.seconds.to_i64()) } }
+    .None
+}
+
+/// The walks between two stops, with what's inside a station at either end.
+fn measured(t: ptv.pack.Timetable, walked: [Walked]) -> Vec<ptv.plan.Measured> {
+    let out: Vec<ptv.plan.Measured> = []
+    for w in walked {
+        if w.from is .Some(a) && w.to is .Some(b) && a < t.net.stops.len() && b < t.net.stops.len() && outside(t, a, b) is .Some((_, _, inside)) { out.push(ptv.plan.Measured { from: a, to: b, seconds: w.seconds + inside }) }
+    }
+    out
+}
+
+/// Where a walk leaves the street and joins it. `start` and `end` are the rider's own ends, when somebody knows.
+fn foot(t: ptv.pack.Timetable, w: ptv.plan.Walk, start: Option<Here>, end: Option<Here>) -> Option<Foot> {
+    let (from, to, a, b) = match (w.from, w.to) {
+        (.Some(x), .Some(y)) => {
+            let .Some((leaves, enters, _)) = outside(t, x, y) else { return .None }
+            (w.from, w.to, spot(t.net, .Some(leaves)), spot(t.net, .Some(enters)))
+        }
+        (.None, .Some(_)) => (Option.None<u64>, w.by, start, spot(t.net, w.by))
+        (.Some(_), .None) => (w.by, Option.None<u64>, spot(t.net, w.by), end)
+        (.None, .None) => (Option.None<u64>, Option.None<u64>, start, end)
+    }
+    let .Some(a) = a else { return .None }
+    let .Some(b) = b else { return .None }
+    if ptv.pack.distance(point(a), point(b)) < AS_GOOD_AS_THERE { return .None }
+    .Some(Foot { from, to, start: a, end: b })
+}
+
+fn spot(t: ptv.pack.Network, stop: Option<u64>) -> Option<Here> {
+    if stop is .Some(s) && t.stops[s].at is .Some(p) { .Some(Here { lat: p.lat, lon: p.lon }) } else { .None }
+}
+
+/// Metro and V/Line each have a station of their own at places such as Southern Cross, with the same PTV number.
+fn same_station(a: ptv.pack.Stop, b: ptv.pack.Stop) -> bool {
+    a.parent is .Some(_) && b.parent is .Some(_) && (a.parent == b.parent || (a.number is .Some(_) && a.number == b.number))
+}
+
+/// Where someone walking between two stops comes out onto the street and leaves it again, and the seconds that they spend
+/// inside a station. `.None` when they never go outside.
+fn outside(t: ptv.pack.Timetable, from: u64, to: u64) -> Option<(u64, u64, u32)> {
+    if from == to || same_station(t.net.stops[from], t.net.stops[to]) { return .None }
+    let best: Option<(u32, u64, u64, u32)> = .None
+    let enters = doors_of(t, to, false)
+    for (a, out) in doors_of(t, from, true) {
+        for (b, back) in enters {
+            if t.net.stops[a].at is .Some(x) && t.net.stops[b].at is .Some(y) {
+                let all = out + back + along_streets(ptv.pack.distance(x, y))
+                if best is .Some(least) && least.0 <= all { continue }
+                best = .Some((all, a, b, out + back))
+            }
+        }
+    }
+    if best is .Some(b) { .Some((b.1, b.2, b.3)) } else { .None }
+}
+
+/// The ways from a stop to the street, or from the street to it, and how long each takes inside the station.
+fn doors_of(t: ptv.pack.Timetable, stop: u64, leaves: bool) -> Vec<(u64, u32)> {
+    if t.net.stops[stop].street { return [(stop, 0)] }
+    let .Some(station) = t.net.stops[stop].parent else { return [] }
+    let inside = [s for s in 0..t.net.stops.len() if t.net.stops[s].parent == .Some(station)]
+    let least: Map<u64, u32> = Map.new()
+    least.insert(stop, 0)
+    loop {
+        let shorter = false
+        for a in inside {
+            for w in t.walks_from[a].to_u64()..t.walks_from[a + 1].to_u64() {
+                let b = t.walk_to[w].to_u64()
+                if t.net.stops[b].parent != .Some(station) { continue }
+                let (x, y) = if leaves { (a, b) } else { (b, a) }
+                let .Some(there) = least.lookup(x) else { continue }
+                let seconds = there + t.walk_seconds[w]
+                if least.lookup(y) is .Some(before) && before <= seconds { continue }
+                least.insert(y, seconds)
+                shorter = true
+            }
+        }
+        if !shorter { break }
+    }
+    let out: Vec<(u64, u32)> = []
+    for s in inside { if t.net.stops[s].street && least.lookup(s) is .Some(seconds) { out.push((s, seconds)) } }
+    out
+}

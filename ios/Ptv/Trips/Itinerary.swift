@@ -43,7 +43,7 @@ struct Itinerary: Hashable {
         var out: [Stage] = []
         for leg in trip.legs {
             guard let ride = leg.ride else {
-                if leg.arrive - leg.depart >= shortestWalk { out.append(.walk(from: leg.depart, to: leg.arrive)) }
+                if leg.arrive - leg.depart >= shortestWalk { out.append(.walk(from: leg.depart, to: leg.arrive, foot: leg.foot)) }
                 continue
             }
             if ride.key.stay, case .ride(let last)? = out.last {
@@ -58,12 +58,13 @@ struct Itinerary: Hashable {
 }
 
 enum Stage: Hashable {
-    case walk(from: Int, to: Int)
+    case walk(from: Int, to: Int, foot: Foot?)
     case ride(Riding)
 
-    var depart: Int { switch self { case .walk(let from, _): from; case .ride(let ride): ride.depart } }
-    var arrive: Int { switch self { case .walk(_, let to): to; case .ride(let ride): ride.arrive } }
+    var depart: Int { switch self { case .walk(let from, _, _): from; case .ride(let ride): ride.depart } }
+    var arrive: Int { switch self { case .walk(_, let to, _): to; case .ride(let ride): ride.arrive } }
     var ride: Riding? { if case .ride(let ride) = self { ride } else { nil } }
+    var foot: Foot? { if case .walk(_, _, let foot) = self { foot } else { nil } }
 }
 
 /// One ride, for as long as the rider stays on board.

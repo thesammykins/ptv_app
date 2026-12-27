@@ -14,6 +14,8 @@ struct Sights: Equatable {
     let about: String
     /// Every line near the rider, or every ride of a trip. The first is on top.
     var routes: [Route] = []
+    /// Where the rider walks.
+    var walks: [[Here]] = []
     /// The line that a screen is about.
     var line: Line?
     /// All of that line, and the rider's part of it.
@@ -60,6 +62,9 @@ struct Ground: View {
                         }
                     }
                 }
+                ForEach(sights.walks.indices, id: \.self) { i in
+                    MapPolyline(coordinates: sights.walks[i].map(\.spot)).stroke(.blue, style: .init(lineWidth: 3.5, lineCap: .round, lineJoin: .round, dash: [0.1, 7]))
+                }
                 if let start = sights.start { Annotation("", coordinate: start.at.spot) { Circle().fill(Color.item).stroke(Color.primary, lineWidth: 3).frame(width: 13, height: 13) } }
                 if let goal = sights.goal { Marker(stopName(goal.name), coordinate: goal.at.spot) }
                 if let rider = sights.rider {
@@ -96,6 +101,9 @@ struct Ground: View {
 
 extension Here {
     var spot: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
+
+    /// In a straight line.
+    func metres(to other: Here) -> Double { MKMapPoint(spot).distance(to: MKMapPoint(other.spot)) }
 }
 
 extension Place {

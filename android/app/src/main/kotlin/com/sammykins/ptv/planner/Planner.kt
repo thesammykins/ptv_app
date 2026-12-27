@@ -117,7 +117,7 @@ class Planner(
     /** Where the vehicle for these rides was last seen, or null when nobody has said. */
     suspend fun seen(rides: List<RideKey>): Seen? = ask<Sighting>(Question(seen = Rides(rides))).seen
 
-    private fun Trip.sent() = legs.map { FollowLeg(it.walk, it.ride?.key) }
+    private fun Trip.sent() = legs.map { FollowLeg(it.walk, it.foot, it.ride?.key) }
 
     /** Finishes the question in hand and gives back the memory. */
     override fun close() = end(PlannerException("the planner is closed"))

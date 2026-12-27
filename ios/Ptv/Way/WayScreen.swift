@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What to do now, and every stop still to come. The trip carries on when the rider goes back.
+/// What to do now, and every turn or stop still to come. The trip carries on when the rider goes back.
 struct WayScreen: View {
     let parts: Parts
     let following: Following
@@ -12,6 +12,8 @@ struct WayScreen: View {
 
     private var trip: Itinerary { following.itinerary }
     private var ride: Riding? { trip.rides.first { now < $0.arrive } }
+    /// Which stage the rider is on or waiting for.
+    private var at: Int? { trip.stages.firstIndex { now < $0.arrive } }
     private var isOver: Bool { now >= trip.arrive && trip.bused == nil }
 
     var body: some View {
@@ -26,13 +28,7 @@ struct WayScreen: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge)
             } rest: {
-                if let ride { stops(ride) }
-                if let ride, let next = trip.stages.firstIndex(of: .ride(ride)).map({ $0 + 1 }), next < trip.stages.count || trip.bused != nil {
-                    StageList(trip: trip, from: next, clock: clock)
-                } else if ride == nil, let bused = trip.bused {
-                    StageList(trip: trip, from: trip.stages.count, clock: clock)
-                    if bused.after == nil, let then = step.then { Text(then).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge) }
-                }
+                rest(step)
             }
             // Keeps the vehicle in sight, with the stop that it has just left. Without room for both, what to do now matters more.
             .onChange(of: ride?.along(now).map(Int.init), initial: true) { _, at in if !isLarge, let at { withAnimation(.move) { list.scrollTo(StopRow.stop(max(0, at - 1)), anchor: .top) } } }
@@ -50,8 +46,8 @@ struct WayScreen: View {
         .sheet(isPresented: $showsOthers) { OtherWays(following: following, now: now, clock: clock) { way in withAnimation(.move) { parts.follower.take(way) } } }
     }
 
-    /// Whether more comes after this ride. Until then the words say where the rider gets off, which is as good as there.
-    private var isPartWay: Bool { !isOver && trip.bused == nil && (ride == nil || trip.stages.last?.ride != ride || following.change != nil) }
+    /// Whether more comes after this. Until then the words say where the rider gets off or walks to, and when.
+    private var isPartWay: Bool { !isOver && trip.bused == nil && (at.map { $0 + 1 < trip.stages.count } ?? false || following.change != nil) }
 
     /// Where the trip ends and when, after when it would have before it changed.
     private var goal: some View {
@@ -61,6 +57,28 @@ struct WayScreen: View {
             Text(clock.on(trip.arrive, now: now)).fontWeight(.semibold)
         }
         .monospacedDigit().accessibilityElement(children: .combine)
+    }
+
+    /// What the rider goes past now, and then the rest of the trip.
+    @ViewBuilder private func rest(_ step: Step) -> some View {
+        let walk = at.flatMap { trip.stages[$0].foot }.flatMap(parts.streets.path)
+        // A walk that has no turns shows the stops of the ride after it.
+        let last = walk != nil ? at! : ride.flatMap { trip.stages.firstIndex(of: .ride($0)) } ?? trip.stages.count - 1
+        if let walk { TurnList(walk: walk, goal: end(of: last), gone: gone(walk, trip.stages[last])) } else if let ride { stops(ride) }
+        if last + 1 < trip.stages.count || trip.bused != nil { StageList(trip: trip, from: last + 1, goal: following.destination, clock: clock) }
+        if ride == nil, let bused = trip.bused, bused.after == nil, let then = step.then { Text(then).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge) }
+    }
+
+    /// Where a walk goes.
+    private func end(of walk: Int) -> String {
+        if walk + 1 < trip.stages.count, let ride = trip.stages[walk + 1].ride { return stopName(ride.from.name) }
+        return trip.bused.map { stopName($0.from) } ?? following.destination
+    }
+
+    /// How much of a walk is behind the rider, in metres. Without their location, that goes by the time.
+    private func gone(_ walk: Footpath, _ stage: Stage) -> Double {
+        if let here = parts.whereabouts.here { return walk.place(of: here)?.metres ?? 0 }
+        return (walk.turns.last?.at ?? 0) * Double(now - stage.depart) / Double(max(1, stage.arrive - stage.depart))
     }
 
     private func stops(_ ride: Riding) -> some View {

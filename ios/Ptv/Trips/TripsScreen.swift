@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// What to call where the rider is.
+private let here = "Your location"
+
 /// Ways to get somewhere, drawn to one scale so that they're easy to compare.
 struct TripsScreen: View {
     let parts: Parts
@@ -10,12 +13,12 @@ struct TripsScreen: View {
     let now: Int
     let clock: Clock
     @Binding var sights: Sights?
-    @Environment(\.isLarge) private var isLarge
     @State private var answer = Answer.notYet
     /// What that's an answer to.
     @State private var asked: Journey?
     @State private var chosen: Int?
     @State private var asksWhen = false
+    @ScaledMetric(relativeTo: .body) private var symbol = 22
 
     /// What the planner said.
     private enum Answer {
@@ -35,7 +38,7 @@ struct TripsScreen: View {
                     switch answer {
                     case .notYet: ProgressView().frame(maxWidth: .infinity).padding(32)
                     case .noLocation: note("Your phone can’t find where you are")
-                    case .tooFar(let from): note("No stop is within 1 km of \(from.map(parts.saved.name) ?? "you")")
+                    case .tooFar(let from): note("No stop is within a 30 minute walk of \(from.map(parts.saved.name) ?? "you")")
                     case .found(let trips, let lost):
                         if !lost.isEmpty { Text(lost.map(words).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "\n")).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal, edge) }
                         if trips.isEmpty { note(nothing) } else { self.list(trips) }
@@ -45,8 +48,10 @@ struct TripsScreen: View {
             .onChange(of: chosen) { if let chosen { withAnimation(.move) { list.scrollTo(chosen, anchor: .top) } } }
         }
         .safeAreaBar(edge: .bottom) { if let trip, screens.height != .low { GoButton { go(trip) } } }
-        .navigationTitle(parts.saved.name(of: journey.to))
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { save } }
+        .toolbar {
+            ToolbarItem(placement: .principal) { Button(when) { asksWhen = true }.lineLimit(1).minimumScaleFactor(0.75).buttonStyle(.glass) }
+            if let to = journey.to { ToolbarItem(placement: .topBarTrailing) { save(to) } }
+        }
         .task(id: journey) { if asked != journey { await ask() } }
         .task(id: Shown(journey: journey, trip: trip ?? trips.first)) { await draw(trip ?? trips.first) }
         .sheet(isPresented: $asksWhen) { WhenSheet(time: journey.time, now: now, opened: opened) { screens.journey?.time = $0 } }
@@ -62,31 +67,45 @@ struct TripsScreen: View {
         let trip: Itinerary?
     }
 
-    /// Where it starts and when, which the rider can change.
+    /// Where it starts and where it ends, which the rider can change or swap.
     private var ends: some View {
-        (isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
-            Button { screens.path.append(.search(.from)) } label: { Text(journey.from.map(parts.saved.name) ?? "Your location").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
-            Button(when) { asksWhen = true }.lineLimit(1)
+        HStack(spacing: 10) {
+            VStack(spacing: 0) {
+                // They change places when they're swapped.
+                ForEach([(journey.from, Search.from), (journey.to, .to)], id: \.0?.key) { place, search in
+                    Button { screens.path.append(.search(search)) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: place.map(parts.saved.symbol) ?? "location").foregroundStyle(.secondary).frame(width: symbol)
+                            Text(place.map(parts.saved.name) ?? here).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("\(search == .from ? "From" : "To") \(place.map(parts.saved.name) ?? here)")
+                }
+            }
+            .background(.fill.tertiary, in: .rect(cornerRadius: 22))
+            Button("Swap", systemImage: "arrow.up.arrow.down") { withAnimation(.move) { screens.journey = Journey(from: journey.to, to: journey.from, time: journey.time) } }
+                .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).frame(width: 46, height: 46).background(.fill.tertiary, in: .circle).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
-        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).tint(.primary).padding(.horizontal, edge)
+        .staysCompact().padding(.horizontal, 16)
     }
 
     /// Keeps the place as home, as work or by its own name, or forgets it.
-    private var save: some View {
-        let saved = parts.saved.find(journey.to)
+    private func save(_ to: Place) -> some View {
+        let saved = parts.saved.find(to)
         return Menu {
             if saved != nil {
-                Button("Remove", systemImage: "star.slash", role: .destructive) { parts.saved.remove(journey.to) }
+                Button("Remove", systemImage: "star.slash", role: .destructive) { parts.saved.remove(to) }
             } else {
                 Section("Save as") {
                     ForEach(Tag.allCases, id: \.self) { tag in
-                        Button { parts.saved.save(journey.to, as: tag) } label: {
+                        Button { parts.saved.save(to, as: tag) } label: {
                             Text(tag.name)
                             if let before = parts.saved.places.first(where: { $0.tag == tag })?.place { Text("Now \(stopName(before.name))") }
                             Image(systemName: tag.symbol)
                         }
                     }
-                    Button(stopName(journey.to.name), systemImage: "star") { parts.saved.save(journey.to, as: nil) }
+                    Button(stopName(to.name), systemImage: "star") { parts.saved.save(to, as: nil) }
                 }
             }
         } label: { Label(saved.map { "Saved as \($0.name)" } ?? "Save this place", systemImage: saved == nil ? "star" : "star.fill").labelStyle(.iconOnly) }
@@ -139,7 +158,7 @@ struct TripsScreen: View {
                 .multilineTextAlignment(.leading).padding(.horizontal, edge).padding(.vertical, 12).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityHint(isOpen ? "Hides the steps" : "Shows the steps").accessibilityAddTraits(isOpen ? .isSelected : [])
-            if isOpen { StageList(trip: trip, clock: clock).padding(.bottom, 8).transition(.opacity) }
+            if isOpen { StageList(trip: trip, goal: journey.to.map(parts.saved.name) ?? "where you are", clock: clock).padding(.bottom, 8).transition(.opacity) }
         }
     }
 
@@ -171,18 +190,19 @@ struct TripsScreen: View {
     private func ask() async {
         (answer, chosen) = (.notYet, nil)
         defer { if !Task.isCancelled { asked = journey } }
-        if journey.from == nil {
+        if journey.from == nil || journey.to == nil {
             if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() }
             // A phone can take a few seconds to find where it is.
             for _ in 0..<50 where parts.whereabouts.here == nil && parts.whereabouts.leave != .refused { try? await Task.sleep(for: .milliseconds(200)) }
             if parts.whereabouts.here == nil { return answer = .noLocation }
         }
         let now = parts.now()
-        var plan = Plan(from: journey.from?.id ?? "", here: journey.from == nil ? parts.whereabouts.here : journey.from?.spot, to: journey.to.id, there: journey.to.spot, now: now)
+        let (from, to) = (journey.from, journey.to), rider = parts.whereabouts.here
+        var plan = Plan(from: from?.id ?? "", here: from == nil ? rider : from?.spot, to: to?.id ?? "", there: to == nil ? rider : to?.spot, now: now)
         switch journey.time { case .now: plan.leave = now; case .leave(let at): plan.leave = at; case .arrive(let at): plan.arrive = at }
         do {
-            let said = try await parts.timetables.ask(planner) { try await $0.plan(plan) }
-            withAnimation(.move) { answer = said.far.isEmpty ? .found((said.bused.map { [Itinerary($0, now: now)] } ?? []) + said.trips.map { Itinerary($0) }, said.lost) : .tooFar(said.far == "to" ? journey.to : journey.from) }
+            let said = try await parts.plan(plan, planner)
+            withAnimation(.move) { answer = said.far.isEmpty ? .found((said.bused.map { [Itinerary($0, now: now)] } ?? []) + said.trips.map { Itinerary($0) }, said.lost) : .tooFar(said.far == "to" ? to : from) }
         } catch is RefusedError {
             answer = .found([], [])
         } catch {}
@@ -190,22 +210,30 @@ struct TripsScreen: View {
 
     /// Shows the way there on the map. Until there's a trip, that's its two ends.
     private func draw(_ trip: Itinerary?) async {
-        let rider = parts.whereabouts.here, from = journey.from?.at ?? rider, about = "trips \(journey.from?.key ?? "") \(journey.to.key)"
-        let ends = [from, journey.to.at].compactMap(\.self)
+        // SwiftUI starts this once more as `setOff` takes the screen away.
+        guard screens.top == .trips else { return }
+        let rider = parts.whereabouts.here, about = "trips \(journey.from?.key ?? "") \(journey.to?.key ?? "")"
+        let ends = [journey.from?.at ?? rider, journey.to?.at ?? rider].compactMap(\.self)
         if sights?.about != about { sights = Sights(about: about, rider: rider, start: journey.from, goal: journey.to, look: ends) }
         guard let trip else { return }
-        var routes: [Sights.Route] = [], look = ends
+        let feet = trip.stages.compactMap(\.foot), paths = await parts.streets.paths(feet, by: .now + 4)
+        if Task.isCancelled { return }
+        // Without the street, it's a straight line.
+        let walks = feet.map { paths[$0]?.path ?? [$0.start, $0.end] }
+        var routes: [Sights.Route] = [], look = ends + walks.joined()
         for ride in trip.rides {
             guard let track = try? await parts.timetables.ask(planner, { try await $0.track(ride.keys) }) else { continue }
             if Task.isCancelled { return }
             routes.append(Sights.Route(line: ride.line, path: track.ride))
             look += track.stops
         }
-        sights = Sights(about: about, routes: routes, rider: rider, start: journey.from, goal: journey.to, look: look)
+        sights = Sights(about: about, routes: routes, walks: walks, rider: rider, start: journey.from, goal: journey.to, look: look)
     }
 
     private func go(_ trip: Itinerary) {
-        parts.follower.start(Following(itinerary: trip, to: journey.to, planner: planner))
+        let rider = parts.whereabouts.here
+        guard let to = journey.to ?? rider.map({ Place(id: "", name: here, suburb: "", railway: false, lat: $0.lat, lon: $0.lon) }) else { return }
+        parts.follower.start(Following(itinerary: trip, to: to, planner: planner))
         screens.setOff()
     }
 }

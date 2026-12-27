@@ -39,7 +39,7 @@ private extension Trip {
             if leg.arrive <= now && old.arrive <= now { return old }
             guard let ride = leg.ride, let was = old.ride, leg.depart <= now, old.depart <= now else { return leg }
             let calls = zip(ride.calls, was.calls).map { $0.at <= now && $1.at <= now ? $1 : $0 }
-            return Leg(depart: old.depart, arrive: leg.arrive, walk: nil, ride: Ride(key: ride.key, line: ride.line, toward: ride.toward, platform: ride.platform, street: ride.street, late: was.late, spare: ride.spare, gone: ride.gone, calls: calls))
+            return Leg(depart: old.depart, arrive: leg.arrive, walk: nil, foot: nil, ride: Ride(key: ride.key, line: ride.line, toward: ride.toward, platform: ride.platform, street: ride.street, late: was.late, spare: ride.spare, gone: ride.gone, calls: calls))
         }, trouble: trouble)
     }
 }
@@ -48,10 +48,12 @@ private extension Trip {
 @MainActor @Observable final class Follower {
     private(set) var current: Following?
     private let timetables: Timetables
+    private let streets: Streets
     private let now: () -> Int
 
-    init(_ timetables: Timetables, now: @escaping () -> Int) {
+    init(_ timetables: Timetables, _ streets: Streets, now: @escaping () -> Int) {
         self.timetables = timetables
+        self.streets = streets
         self.now = now
     }
 
@@ -69,7 +71,11 @@ private extension Trip {
         if now() > way.arrive + (way.bused == nil ? 300 : 3 * 3_600) { return stop() }
         // Someone who only has a replacement bus to take has nothing with a time.
         if way.rides.isEmpty { return }
-        guard let said = try? await timetables.ask(before.planner, { try await $0.follow(way.trip, to: before.to, now: self.now(), others: before.others) }) else {
+        // Another way there can end with a walk that this one didn't have.
+        let said = try? await streets.settled(within: 4, feet: { (said: Followed) in (said.rescue?.ways ?? []).flatMap(\.feet).filter { $0.to == nil } }) { walked in
+            try await timetables.ask(before.planner) { try await $0.follow(way.trip, to: before.to, now: self.now(), others: before.others, walked: walked) }
+        }
+        guard let said else {
             if !Task.isCancelled { stop() }
             return
         }
