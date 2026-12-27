@@ -11,11 +11,13 @@ PTV publishes a new timetable about once a week. The app looks for one each day 
 | Folder | What it is |
 | --- | --- |
 | `android/` | The Android app, in Kotlin and Compose |
+| `ios/` | The app for iPhone and iPad, in Swift. It has the planner and no screens yet |
 | `blood/bridge/` | The planner every app shares, with no platform code in it |
 | `blood/android/` | What connects the planner to Kotlin |
+| `blood/apple/` | What connects the planner to Swift |
 | `blood/pack/` | Makes the timetable that comes inside an app |
 
-The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips. Only Android has an app so far. The shared planner also builds for iPhone and iPad, and [AGENTS.md](AGENTS.md#adding-a-platform) says how to add an app for them.
+The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips. Only Android has an app that you can use so far.
 
 ## Build the Android app
 

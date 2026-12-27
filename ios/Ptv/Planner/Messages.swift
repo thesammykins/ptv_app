@@ -1,0 +1,406 @@
+// These match the types in `blood/bridge`. Times are Unix time, and are when things are really expected to happen.
+
+/// One question. Exactly one field is set.
+struct Question: Encodable {
+    var find: Find?
+    var near: Near?
+    var calls: RideKey?
+    var board: Board?
+    var plan: Plan?
+    var follow: Follow?
+    var track: Rides?
+    var seen: Rides?
+    var line: LineAt?
+    var watch: Watch?
+    var works: Works?
+}
+
+/// One step of making a timetable. Exactly one field is set.
+struct Step: Encodable {
+    var wanted: Wanted?
+    var make: Make?
+}
+
+struct Wanted: Encodable {
+    let file: String
+    let bytes: Int
+    let have: [Piece]
+}
+
+struct Pieces: Decodable {
+    let pieces: [Piece]
+}
+
+/// Some of a file's bytes, up to but not including `to`.
+struct Piece: Codable, Hashable {
+    let from: Int
+    let to: Int
+}
+
+struct Make: Encodable {
+    let file: String
+    let have: [Piece]
+    let to: String
+    let lines: [String]
+    let now: Int
+}
+
+struct Refused: Decodable {
+    let error: String
+}
+
+struct Stuck: Decodable {
+    let stuck: String
+}
+
+/// The timetable's days are counted from 1 January 1970.
+struct Opened: Codable, Hashable {
+    let firstDay: Int
+    let lastDay: Int
+    let builtAt: Int
+    let places: Int
+}
+
+struct Find: Encodable {
+    let text: String
+    let here: Here?
+}
+
+struct Matches: Decodable, Hashable {
+    /// Whether the words can only mean the one place.
+    let sure: Bool
+    let places: [Place]
+}
+
+struct Place: Codable, Hashable, Identifiable {
+    /// PTV's own stop number, which stays the same from one timetable to the next, or empty for an address.
+    let id: String
+    let name: String
+    /// Empty outside Victoria.
+    let suburb: String
+    let railway: Bool
+    let lat: Double
+    let lon: Double
+
+    /// Where it is, for an address. The planner knows where its own places are.
+    var spot: Here? { id.isEmpty ? Here(lat: lat, lon: lon) : nil }
+
+    /// Tells it apart from other places in a list.
+    var key: String { id.isEmpty ? "\(lat),\(lon) \(name)" : id }
+
+    func isSame(_ other: Place?) -> Bool { other.map { id == $0.id && (!id.isEmpty || (lat == $0.lat && lon == $0.lon)) } ?? false }
+}
+
+struct Line: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let kind: Kind
+    /// Whether it's the bus that stands in for the trains of this name.
+    let replaces: Bool
+    /// The `id` of the line that it is, or that it stands in for. It stays the same from one timetable to the next.
+    let trains: String
+    /// Whether its notices come with the live times. The others need the second key.
+    let live: Bool
+    /// `0xRRGGBB`, when PTV gives it one.
+    let colour: Int?
+}
+
+/// What riders call it. The buses that stand in for a train are buses.
+enum Kind: String, Codable {
+    case train, tram, bus, coach
+}
+
+/// Why a rider can't catch something.
+enum Gone: String, Codable {
+    case no = ""
+    case cancelled
+    /// It won't stop where the rider needs it to.
+    case passes
+    /// It stops where the rider is, and nowhere after.
+    case ends
+    /// Buses run instead on part of the way.
+    case suspended
+}
+
+/// One of PTV's notices.
+struct Notice: Codable, Hashable, Identifiable {
+    /// Stays the same while PTV changes the rest.
+    let id: String
+    /// What is wrong, in a few words. `text` can start with the same ones.
+    let title: String
+    let text: String
+    /// Whether it could spoil a trip now, and isn't work that PTV planned.
+    let trouble: Bool
+    /// Minutes that it says a trip could take on top.
+    let extra: Int?
+}
+
+/// One ride on one service. Every timetable numbers its trips differently, so don't save this.
+struct RideKey: Codable, Hashable {
+    let trip: Int
+    let day: Int
+    let on: Int
+    let off: Int
+    let stay: Bool
+}
+
+struct Near: Encodable {
+    let lat: Double
+    let lon: Double
+    let now: Int
+}
+
+struct Nearby: Decodable {
+    let lines: [NearbyLine]
+}
+
+struct NearbyLine: Decodable, Hashable {
+    let line: Line
+    let ways: [Way]
+    let notices: [Notice]
+}
+
+/// The line with this ID, from the closest of its stops wherever the rider is.
+struct LineAt: Encodable {
+    let id: String
+    let lat: Double
+    let lon: Double
+    let now: Int
+}
+
+/// The IDs of lines to look for trouble on.
+struct Watch: Encodable {
+    let lines: [String]
+    let now: Int
+}
+
+struct Troubles: Decodable {
+    let troubles: [Trouble]
+}
+
+/// A notice about trouble now, and which of the lines it's about.
+struct Trouble: Decodable, Hashable {
+    let notice: Notice
+    let lines: [String]
+}
+
+/// The IDs of lines whose trains buses may replace, from the day `first` on.
+struct Works: Encodable {
+    let lines: [String]
+    let first: Int
+}
+
+struct AllReplaced: Decodable {
+    let days: [Replaced]
+}
+
+/// A `day` when buses replace trains on part of a `line`, counted from 1 January 1970.
+struct Replaced: Decodable, Hashable {
+    let line: String
+    let day: Int
+    /// When the first bus leaves and the last gets in.
+    let from: Int
+    let until: Int
+    /// The stations at the ends of that part, or none when nobody can say.
+    let ends: [String]
+}
+
+/// One direction of a line, from the closest stop.
+struct Way: Decodable, Hashable {
+    let stop: String
+    let metres: Int
+    /// Every bus at each of a few times when these are replacement buses, because several leave together.
+    let next: [Due]
+    /// The street that replacement buses leave from, or empty when nobody knows.
+    let street: String
+    /// Where replacement buses go, the closest first.
+    let ends: [String]
+    /// Where the buses that suddenly replace trains go, or empty. They have no times, so `next` is empty.
+    let bus: String
+}
+
+struct Due: Decodable, Hashable {
+    let toward: String
+    let platform: String
+    let at: Int
+    /// Seconds late, or nil when only the timetable is known.
+    let late: Int?
+    let gone: Gone
+    /// From here to the end of its run.
+    let ride: RideKey
+}
+
+struct Calls: Decodable {
+    let calls: [Call]
+}
+
+struct Call: Codable, Hashable {
+    let name: String
+    let at: Int
+    /// Whether it won't stop here today.
+    let passes: Bool
+    /// The stations just before it where the trains stop and this replacement bus doesn't.
+    let misses: [String]
+}
+
+struct Board: Encodable {
+    let ride: RideKey
+    let here: Here?
+    let now: Int
+}
+
+/// The trip on a service that the rider picked from a line, and `to` is where they get off.
+struct Boarded: Decodable, Hashable {
+    let trip: Trip
+    let to: Place
+}
+
+/// From a place by ID or from `here`, and to one by ID or to `there`. One of `leave` and `arrive` is set.
+struct Plan: Encodable, Hashable {
+    var from = ""
+    var here: Here?
+    var to = ""
+    var there: Here?
+    var leave: Int?
+    var arrive: Int?
+    var now: Int
+    var shared = false
+}
+
+struct Here: Codable, Hashable {
+    let lat: Double
+    let lon: Double
+}
+
+/// Rides that the rider makes without getting off.
+struct Rides: Encodable {
+    let rides: [RideKey]
+}
+
+/// Where rides go on a map.
+struct Track: Decodable, Hashable {
+    /// All of the line that the service follows.
+    let whole: [Here]
+    /// The part from where the rider gets on to where they get off.
+    let ride: [Here]
+    /// Each stop on the way.
+    let stops: [Here]
+}
+
+struct Sighting: Decodable {
+    let seen: Seen?
+}
+
+/// Where the vehicle was `at` one moment, usually a minute or two ago.
+struct Seen: Decodable, Hashable {
+    let lat: Double
+    let lon: Double
+    let at: Int
+}
+
+/// The best trip comes first, after the one on the buses that suddenly replace trains. `lost` has the trips that live news rules out.
+struct Trips: Decodable, Hashable {
+    let trips: [Trip]
+    let bused: Bused?
+    let lost: [Lost]
+    /// "from" or "to" for an end that's more than a kilometre from any stop.
+    let far: String
+}
+
+struct Trip: Codable, Hashable {
+    let depart: Int
+    let arrive: Int
+    let legs: [Leg]
+    /// What is wrong on its lines right now, in a few words each.
+    let trouble: [String]
+
+    var sent: [FollowLeg] { legs.map { FollowLeg(walk: $0.walk, ride: $0.ride?.key) } }
+}
+
+/// A trip on the buses that replace trains when something breaks. PTV gives them no times.
+struct Bused: Codable, Hashable {
+    /// The way to the bus, unless the rider is there already.
+    let first: Trip?
+    let line: Line
+    let from: String
+    let to: String
+    let notice: Notice
+    /// The rest of the way, with times that no longer count.
+    let after: Trip?
+}
+
+/// A walk or a ride.
+struct Leg: Codable, Hashable {
+    let depart: Int
+    let arrive: Int
+    /// Seconds on foot.
+    let walk: Int?
+    let ride: Ride?
+}
+
+struct Ride: Codable, Hashable {
+    let key: RideKey
+    let line: Line
+    let toward: String
+    let platform: String
+    /// The street that a replacement bus leaves from, or empty.
+    let street: String
+    /// Seconds late leaving, or nil when only the timetable is known.
+    let late: Int?
+    /// Seconds to spare after the last ride. Below zero means that this one will have left.
+    let spare: Int?
+    let gone: Gone
+    /// From getting on to getting off.
+    let calls: [Call]
+}
+
+struct Lost: Decodable, Hashable {
+    let depart: Int
+    let why: Why
+    /// The service to blame, and when the timetable has it leaving.
+    let kind: Kind
+    let at: Int
+    let late: Int
+    /// What the rider would miss.
+    let nextKind: String
+    let nextAt: Int
+}
+
+enum Why: String, Codable {
+    case cancelled, passes, suspended, missed
+    case tooLate = "late"
+}
+
+struct Follow: Encodable {
+    let legs: [FollowLeg]
+    let to: String
+    let there: Here?
+    let now: Int
+    let others: [[FollowLeg]]
+    let shared: Bool
+}
+
+struct FollowLeg: Encodable {
+    let walk: Int?
+    let ride: RideKey?
+}
+
+/// How a trip and the others that the rider could change to are running now.
+struct Followed: Decodable, Hashable {
+    let trip: Trip
+    let others: [Trip]
+    /// Set when the trip no longer works.
+    let rescue: Rescue?
+}
+
+/// Why a trip no longer works, and other ways there, best first. When the rider is on a ride, each starts with it.
+struct Rescue: Decodable, Hashable {
+    let why: Why
+    /// The service that they can't take, and when the timetable has it leaving.
+    let line: Line
+    let at: Int
+    /// Whether it's the last one that day.
+    let last: Bool
+    let ways: [Trip]
+    let bused: Bused?
+}

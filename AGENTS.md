@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Apps that plan public transport trips in Victoria on the phone. Each platform draws its own screens in its own language, and one Blood library answers questions about the timetable for all of them. Android is the only app so far. People supply their own keys for live data, or join a server that somebody else runs with theirs. The app has to work without one.
+Apps that plan public transport trips in Victoria on the phone. Each platform draws its own screens in its own language, and one Blood library answers questions about the timetable for all of them. Android is the only app that people have. The one for iPhone and iPad has its planner and no screens yet. People supply their own keys for live data, or join a server that somebody else runs with theirs. The app has to work without one.
 
 Sammy approved two designs: the [Android app prototype](https://ampcode.com/artifacts/visuals/android-app-prototype-2d93cf3c-6423-43ed-93d7-461bb3e5e84f) for what the screens do, and "Grouped" in the [Material Expressive pass](https://ampcode.com/artifacts/visuals/material-expressive-pass-c1b10eae-6b42-4112-b062-668ef2f3dcc7) for how they look and move. She then approved three more screens: "Own row" in [Replacement buses](https://ampcode.com/artifacts/visuals/replacement-buses-cdf810d4-9307-4c54-8edf-83b8087d12e4), "On the line" in [Line notices](https://ampcode.com/artifacts/visuals/line-notices-e2609ed3-f4a8-46d0-945d-2cf20f8b854c) and "Switch" in [Missed connection](https://ampcode.com/artifacts/visuals/missed-connection-4606cfe3-f4aa-4bc5-a78d-b98fc4f7972f). Then "Map and list" in [Live stop list](https://ampcode.com/artifacts/visuals/live-stop-list-7287d1c8-2cb2-4c0e-9a95-30fb39a26a08) and "First screen" in [Saved places and Settings](https://ampcode.com/artifacts/visuals/saved-places-and-settings-4bfe0862-399d-4ae2-bd53-e2536047b0ee). Then "Once it ends" in [Mobile data question](https://ampcode.com/artifacts/visuals/mobile-data-question-8ad74c0b-56da-46c2-93fb-b294d8b64041). Then "2 min before" in [Buzz before your stop](https://ampcode.com/artifacts/visuals/buzz-before-your-stop-f3e253d5-e13f-492a-b211-886ba17dd3cf) and "When I travel" in [Line alerts](https://ampcode.com/artifacts/visuals/line-alerts-117fc1e2-1c7f-4f21-a7ba-0e9876f2dfac), with delays buzzing as well as suspensions. Then "Own row" in [Joining a server](https://ampcode.com/artifacts/visuals/joining-a-server-7c8bb0bc-9fbb-4539-b1d8-315ee87d808d). The plan is the [Blood rebuild design](https://ampcode.com/artifacts/blood-rebuild-design-9b5f6a59-580e-406d-9a29-14cd71c91b36).
 
@@ -8,6 +8,8 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 
 - `blood/bridge` is the library that every platform shares: the questions and answers, and the four calls that a platform has to supply (`Phone` in `bridge.blood`). Nothing in it may name a platform. It takes `core` from `ptv_cli` at the commit in `blood/bridge/package.blood`. Anything `ptv` could use too, such as how trips are ranked, belongs in that `core` and not here.
 - `blood/android` is the Android half of the bridge. `jni.c` supplies the four calls through JNI, and `android.blood` exports what Android looks for.
+- `blood/apple` is the header that Swift reads for Apple platforms. `tools/planner-apple.sh OUT` builds the library for iPhones, iPads and their simulators as `OUT/PtvBridge.xcframework`, on a Mac.
+- `ios/Ptv/Planner` is the Swift side of the bridge, with the same `Planner` and `Maker` as Kotlin's. `Bridge.swift` supplies the four calls itself, with `@c`.
 - `blood/pack` makes the timetable that comes inside an app, through `tools/timetable.sh`. It takes the same `core` commit as the bridge.
 - `android/` is the Gradle project. `app/.../planner` is the Kotlin side. `Planner` answers questions, and `Maker` makes timetables.
 - The rest of `android/app/` has one folder per feature: `timetable` (the one inside the app, the daily jobs that make a newer one, and the connections they may use), `live` (keys and feeds), `server` (joining one, and asking it), `nearby`, `search`, `saved`, `settings`, `trips`, `alerts` (the lines that the rider follows, and the jobs that look after them), `map` (streets, and drawing them) and `way` (the trip under way, its map, and its notice). `ui` holds what several of them draw with. `Parts` in `PtvApp.kt` is everything that outlives a screen, and `Screens.kt` is the way back.
@@ -60,17 +62,17 @@ Sammy approved two designs: the [Android app prototype](https://ampcode.com/arti
 
 ## The bridge
 
-- One export, `ptvandroid_run` on Android and `ptvbridge_run` elsewhere, holds the timetable open on a thread of its own and asks Kotlin for each question. Questions and answers are JSON. The types in `blood/bridge/*.blood` and `Messages.kt` have to match.
+- One export, `ptvandroid_run` on Android and `ptvbridge_run` elsewhere, holds the timetable open on a thread of its own and asks the app for each question. Questions and answers are JSON. The types in `blood/bridge/*.blood`, `Messages.kt` and `Messages.swift` have to match. Blood writes every field, so Swift has no defaults for one that's missing.
 - C never keeps an address that Blood gave it. Blood frees a value after its last use, even while C still has the address ([717](https://github.com/anomalyco/blood/issues/717)), so `jni.c` copies everything within the call.
-- A trap ends the planner. Every waiting question fails with `PlannerException`, which names the line in Blood, and the app has to make a new `Planner`. Each trap leaks the open timetable, about 41 MB ([950](https://github.com/anomalyco/blood/issues/950)), so don't restart in a loop.
+- A trap ends the planner. Every waiting question fails with `PlannerException` (`PlannerError` in Swift), which names the line in Blood, and the app has to make a new `Planner`. Each trap leaks the open timetable, about 41 MB ([950](https://github.com/anomalyco/blood/issues/950)), so don't restart in a loop.
 - Blood hides every C symbol it doesn't export itself, which is why `JNI_OnLoad` is in `android.blood`. It also leaves out what a dependency exports, so `blood/android` exports the shared `serve` again.
 - On Android the library builds only for `arm64-v8a` ([335](https://github.com/anomalyco/blood/issues/335)).
 
 ## Adding a platform
 
-1. Give it a folder beside `android/`, such as `ios/` for an Xcode project that covers iPhone and iPad.
-2. Supply `ptvbridge_next`, `ptvbridge_hear`, `ptvbridge_take` and `ptvbridge_answer` in C or Swift, with the rules in `bridge.blood`. Then call `blood_thread_enter` and `ptvbridge_run` on a thread of its own.
-3. On Apple platforms, link the bridge as a static library, one per slice: `blood build ptvbridge --release --emit staticlib --target ios-arm64 -o libptvbridge.a`, and `ios-sim-arm64` for the simulator. A platform that needs exports of its own gets a package beside `blood/android`.
+1. Give it a folder beside `android/` and `ios/`.
+2. Supply `ptvbridge_next`, `ptvbridge_hear`, `ptvbridge_take` and `ptvbridge_answer` in C or Swift, with the rules in `bridge.blood`. Then call `blood_thread_enter` and `ptvbridge_run` on a thread of its own. iOS gives a second thread only 512 KB of stack, so `Planner.swift` asks for 4 MB.
+3. Link the bridge as `tools/planner-apple.sh` does for Apple platforms, or as Gradle does for Android. A platform that needs exports of its own gets a package beside `blood/android`.
 4. Read what the messages mean from the Blood types, and get the timetable the way Android does, with `ptvbridge_prepare`.
 
 ## Build and check
