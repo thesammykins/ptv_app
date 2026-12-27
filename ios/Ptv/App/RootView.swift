@@ -18,24 +18,20 @@ struct RootView: View {
         ZStack {
             Color.ground.ignoresSafeArea()
             switch parts.timetables.state {
-            case .opening: EmptyView()
             case .ready(let planner, let opened): Rooms(parts: parts, planner: planner, opened: opened, screens: screens, now: now, clock: clock)
-            case .ended(let opened): Text("The timetable ended on \(dayAndMonth(opened.lastDay))").font(.title2.bold()).padding(24)
-            case .broken:
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("The timetable didn’t open").font(.title2.bold())
-                    Button("Try again") {
+            case let state:
+                TimetableScreen(state: state) { parts.timetables.allowed = $0 } onRetry: { tries += 1 }
+                    .onAppear {
                         // What the screens hold belongs to the planner that stopped.
                         screens = Screens()
                         parts.follower.stop()
-                        tries += 1
                     }
-                    .buttonStyle(.glassProminent).controlSize(.large)
-                }
-                .padding(24)
             }
         }
-        .task(id: [tries, phase == .active ? 1 : 0]) { await parts.timetables.refresh() }
+        .task(id: Attempt(number: tries, isShown: phase != .background, connection: parts.internet.changes, allowed: parts.timetables.allowed)) {
+            // A trip that can still be brought back needs the timetable it came from.
+            if phase != .background { await parts.timetables.refresh(parts.internet, isBusy: parts.follower.current != nil || screens.ended != nil || screens.top != .near) }
+        }
         .task {
             while !Task.isCancelled {
                 now = parts.now()
@@ -43,6 +39,14 @@ struct RootView: View {
             }
         }
     }
+}
+
+/// What a try at getting the timetable goes by. Whenever that changes, it stops and another starts.
+private struct Attempt: Hashable {
+    let number: Int
+    let isShown: Bool
+    let connection: Int
+    let allowed: Loaded?
 }
 
 /// How wide the screens are when the map is beside them.
@@ -64,8 +68,6 @@ private struct Rooms: View {
     /// How high the last map was, so that it doesn't jump while the sheet covers it.
     @State private var lastMap: CGFloat = 214
     @State private var floats: CGFloat = 0
-    /// The trip that the rider ended, for as long as they can still bring it back.
-    @State private var ended: Following?
     @State private var showsSettings = false
     @State private var showsOthers = false
 
@@ -103,10 +105,12 @@ private struct Rooms: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
-        .task(id: ended) {
-            guard ended != nil, (try? await Task.sleep(for: .seconds(8))) != nil else { return }
-            withAnimation(.move) { ended = nil }
+        .task(id: screens.ended) {
+            guard screens.ended != nil, (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+            withAnimation(.move) { screens.ended = nil }
         }
+        // Lines from the last timetable mean nothing to this one.
+        .onChange(of: ObjectIdentifier(planner)) { screens.nearby = nil }
         .onChange(of: following == nil) { if following == nil, screens.top == .way { withAnimation(.move) { screens.back() } } }
         .task(id: screens.top.map) {
             if screens.top.map > 0 { return lastMap = screens.top.map }
@@ -175,13 +179,13 @@ private struct Rooms: View {
         let isLow = (window?.sides.bottom ?? 0) > 0
         GlassEffectContainer(spacing: 8) {
             VStack(spacing: 8) {
-                if let ended, !screens.isChoosing {
+                if let ended = screens.ended, !screens.isChoosing {
                     HStack {
                         Text("Trip ended").font(.body.weight(.medium))
                         Spacer()
                         Button("Undo") {
                             withAnimation(.move) {
-                                self.ended = nil
+                                screens.ended = nil
                                 parts.follower.start(ended)
                                 screens.openWay(on: ended.itinerary.rides.first { now < $0.arrive }?.line)
                             }
@@ -213,7 +217,7 @@ private struct Rooms: View {
             if !isOver, following.ways(now).count > 1 { Button("Other ways") { showsOthers = true } }
             Button(isOver ? "Done" : "End trip") {
                 withAnimation(.move) {
-                    if !isOver { ended = following }
+                    if !isOver { screens.ended = following }
                     parts.follower.stop()
                 }
             }

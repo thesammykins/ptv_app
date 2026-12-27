@@ -6,7 +6,7 @@ Nobody needs a server. A timetable comes inside the app, so it works offline fro
 
 Someone who does run a server, with [`ptv server`](https://github.com/thesammykins/ptv_cli/blob/main/docs/server.md), can invite other phones to it. It has one set of keys for all of them, sends only the bus lines that a phone asks about, and has the timetable ready made, which is 6 MB instead of 100. When it's down, each phone carries on by itself. With the free [ntfy](https://ntfy.sh) app as well, a server can tell a phone about trouble on its rider's lines within about a minute, instead of every 15.
 
-PTV publishes a new timetable about once a week. The app looks for one each day while the phone is charging on Wi-Fi, fetches the 100 MB it needs of PTV's 290 MB file, and makes its own timetable from that. In a timetable's last two weeks any Wi-Fi will do. If it ends before the phone has had either, opening the app fetches a new one straight away on Wi-Fi, and asks before using mobile data.
+PTV publishes a new timetable about once a week. The apps look for one each day while the phone is charging on Wi-Fi, fetch the 100 MB they need of PTV's 290 MB file, and make their own timetable from that. In a timetable's last two weeks any Wi-Fi will do. If it ends before the phone has had either, opening the app fetches a new one straight away on Wi-Fi, and asks before using mobile data.
 
 | Folder | What it is |
 | --- | --- |
@@ -19,7 +19,7 @@ PTV publishes a new timetable about once a week. The app looks for one each day 
 
 The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips.
 
-The iPhone app is newer and does less. It has the lines near you, trips, saved places and following a trip while the app is open. It doesn't fetch newer timetables, follow a trip on the lock screen, send alerts or join a server yet, and it hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses.
+The iPhone app is newer and does less. It has the lines near you, trips, saved places and following a trip while the app is open. It doesn't follow a trip on the lock screen, send alerts or join a server yet, and it hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses.
 
 ## Build the Android app
 

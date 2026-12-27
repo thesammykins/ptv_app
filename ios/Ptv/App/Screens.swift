@@ -51,6 +51,8 @@ enum Time: Hashable {
     var typed = ""
     /// Whether a trip or a stop is picked. Its button then takes the place of the bar for the trip under way.
     var isChoosing = false
+    /// The trip that the rider ended, for as long as they can still bring it back.
+    var ended: Following?
 
     var top: Screen { all.last! }
 
