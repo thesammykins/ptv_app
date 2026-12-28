@@ -113,11 +113,9 @@ actor Published {
         return (data, answer as! HTTPURLResponse)
     }
 
-    /// iOS keeps to this even when the phone changes to another connection halfway.
     private func request(over connection: Connection) -> URLRequest {
         var request = URLRequest(url: address)
-        request.allowsExpensiveNetworkAccess = connection == .paid
-        request.allowsConstrainedNetworkAccess = connection != .quiet
+        request.keep(to: connection)
         // iOS asks for gzip by itself, and then a piece isn't the bytes it asked for.
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         return request

@@ -7,6 +7,17 @@
 		<string>com.sammykins.ptv.lines</string>
 		<string>com.sammykins.ptv.timetable</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.sammykins.ptv</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>ptv</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIAppFonts</key>
 	<array>
 		<string>plex.ttf</string>

@@ -2,8 +2,8 @@ import CryptoKit
 import Foundation
 import Synchronization
 
-/// Transport Victoria's live feeds and PTV's Timetable API, asked with the rider's own keys. Each feed changes every 30
-/// seconds and allows about 24 questions a minute.
+/// Transport Victoria's live feeds and PTV's Timetable API. The rider's `server` asks for them if there is one, and otherwise
+/// the phone asks with the rider's own keys. Each feed changes every 30 seconds and allows about 24 questions a minute.
 final class LiveFeeds: Sendable {
     private struct Heard {
         let feed: Data?
@@ -13,6 +13,7 @@ final class LiveFeeds: Sendable {
     private static let site = "https://api.opendata.transport.vic.gov.au/opendata/public-transport/gtfs/realtime/v1"
     private static let timetableSite = "https://timetableapi.ptv.vic.gov.au"
     private let keys: Keys
+    private let server: Server
     private let from: String
     private let heard = Mutex<[String: Heard]>([:])
     /// Until when to leave a site alone, because it said nothing. An answer takes several feeds, and would wait for each.
@@ -25,8 +26,9 @@ final class LiveFeeds: Sendable {
         return URLSession(configuration: setup)
     }()
 
-    init(_ keys: Keys, from: String? = nil) {
+    init(_ keys: Keys, _ server: Server, from: String? = nil) {
         self.keys = keys
+        self.server = server
         self.from = from ?? Self.site
     }
 
@@ -34,14 +36,19 @@ final class LiveFeeds: Sendable {
     /// `?lines=` and the bus lines to hear about, but only a server can leave the others out. Waits for the internet, so
     /// only the planner's thread may ask.
     func latest(_ url: String) -> Data? {
-        if url.hasPrefix(Self.timetableSite) {
+        let isTimetable = url.hasPrefix(Self.timetableSite)
+        if let joined = server.joined {
+            let path = isTimetable ? "/v1/notices" : "/v1/live/" + url.dropFirst(Self.site.count + 1).replacing("/", with: "-", maxReplacements: 1)
+            if let said = kept("\(joined.key) \(path)", for: isTimetable ? .seconds(300) : .seconds(25), ask: { server.latest(path) }) { return said }
+        }
+        if isTimetable {
             guard let key = keys.timetable else { return nil }
-            return kept("\(key.id) \(url)", of: Self.timetableSite, for: .seconds(300)) { Self.signed(String(url.dropFirst(Self.timetableSite.count)), key) }
+            return kept("\(key.id) \(url)", for: .seconds(300)) { answer(of: Self.timetableSite, Self.signed(String(url.dropFirst(Self.timetableSite.count)), key)) }
         }
         guard let key = keys.live else { return nil }
         let whole = url.components(separatedBy: "?lines=")[0]
         // The whole feed of bus times is 14 times the size of the others.
-        return kept("\(key) \(whole)", of: Self.site, for: .seconds(whole.hasSuffix("/bus/trip-updates") ? 85 : 25)) { request(whole, key) }
+        return kept("\(key) \(whole)", for: .seconds(whole.hasSuffix("/bus/trip-updates") ? 85 : 25)) { answer(of: Self.site, request(whole, key)) }
     }
 
     enum Check { case works, refused, offline }
@@ -57,18 +64,23 @@ final class LiveFeeds: Sendable {
         return status == 200 ? .works : status == 401 || status == 403 ? .refused : .offline
     }
 
-    /// What it said the last time, or what it says now. After a failure, answers shouldn't wait for it again at once.
-    private func kept(_ name: String, of site: String, for lasts: Duration, ask: () -> URLRequest) -> Data? {
+    /// What it said the last time, or what `ask` gives now. After a failure, answers shouldn't wait for it again at once.
+    private func kept(_ name: String, for lasts: Duration, ask: () -> Data?) -> Data? {
         let now = ContinuousClock.now
         let before = heard.withLock { all in
             all = all.filter { $0.value.until > now }
             return all[name]
         }
         if let before { return before.feed }
-        if let until = silent.withLock({ $0[site] }), until > now { return nil }
-        let (status, feed) = wait(ask())
-        if status == 0 { silent.withLock { $0[site] = .now + .seconds(15) } }
+        let feed = ask()
         heard.withLock { $0[name] = Heard(feed: feed, until: .now + (feed == nil ? .seconds(15) : lasts)) }
+        return feed
+    }
+
+    private func answer(of site: String, _ request: URLRequest) -> Data? {
+        if let until = silent.withLock({ $0[site] }), until > .now { return nil }
+        let (status, feed) = wait(request)
+        if status == 0 { silent.withLock { $0[site] = .now + .seconds(15) } }
         return feed
     }
 

@@ -4,6 +4,7 @@ import Observation
 /// Everything that outlives a screen.
 @MainActor @Observable final class Parts {
     let keys = Keys()
+    let server: Server
     let saved: Saved
     let whereabouts: Whereabouts
     let internet = Internet()
@@ -16,19 +17,24 @@ import Observation
     let streets: Streets
     let now: () -> Int
 
-    init(feedsFrom: String? = nil, inside: URL = Bundle.main.resourceURL!, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.standard), follows: Follows = Follows(.standard), now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
-        let feeds = LiveFeeds(keys, from: feedsFrom)
+    init(feedsFrom: String? = nil, server: Server = Server(), inside: URL = Bundle.main.resourceURL!, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.standard), follows: Follows = Follows(.standard), now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
+        let feeds = LiveFeeds(keys, server, from: feedsFrom)
+        self.server = server
         self.feeds = feeds
         self.whereabouts = whereabouts
         self.saved = saved
         self.follows = follows
         self.now = now
-        timetables = Timetables(inside: inside, folder: .applicationSupportDirectory.appending(path: "timetable"), published: Published(published, folder: .cachesDirectory.appending(path: "timetable")), now: now) { Planner(pack: $0, hear: feeds.latest, shared: { false }) }
+        timetables = Timetables(inside: inside, folder: .applicationSupportDirectory.appending(path: "timetable"), published: Published(published, folder: .cachesDirectory.appending(path: "timetable")), server: server, now: now) { Planner(pack: $0, hear: feeds.latest, shared: { server.joined != nil }) }
         streets = Streets(internet)
         follower = Follower(timetables, streets, now: now)
         keeper = WayKeeper(follower, whereabouts, now: now)
         watcher = Watcher(follows, timetables, now: now)
     }
+
+    var hasLiveTimes: Bool { keys.live != nil || server.answering?.live == true }
+    /// About buses and V/Line. The others come with the live times.
+    var hasNotices: Bool { keys.timetable != nil || server.answering?.notices == true }
 
     /// Trips whose walks take as long as Apple's maps say.
     func plan(_ plan: Plan, _ planner: Planner) async throws -> Trips {

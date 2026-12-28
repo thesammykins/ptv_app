@@ -6,6 +6,7 @@ struct RootView: View {
     @State private var screens = Screens()
     @State private var now: Int
     @State private var tries = 0
+    @State private var invitation: Invitation?
     @Environment(\.scenePhase) private var phase
     private let clock = Clock()
 
@@ -18,7 +19,7 @@ struct RootView: View {
         ZStack {
             Color.ground.ignoresSafeArea()
             switch parts.timetables.state {
-            case .ready(let planner, let opened): Rooms(parts: parts, planner: planner, opened: opened, screens: screens, now: now, clock: clock)
+            case .ready(let planner, let opened): Rooms(parts: parts, planner: planner, opened: opened, screens: screens, invitation: $invitation, now: now, clock: clock)
             case let state:
                 TimetableScreen(state: state) { parts.timetables.allowed = $0 } onRetry: { tries += 1 }
                     .onAppear {
@@ -26,6 +27,8 @@ struct RootView: View {
                         screens = Screens()
                         parts.follower.stop()
                     }
+                    // The server may have the timetable that this phone is missing.
+                    .sheet(item: $invitation) { JoinSheet(server: parts.server, invitation: $0) { tries += 1 } }
             }
         }
         .task(id: Attempt(number: tries, isShown: phase != .background, connection: parts.internet.changes, allowed: parts.timetables.allowed)) {
@@ -39,6 +42,8 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+        // The page behind a server's invitation opens the app with this.
+        .onOpenURL { if let link = Invitation($0.absoluteString) { invitation = link } }
         .font(.plex(.body))
     }
 }
@@ -57,6 +62,7 @@ private struct Rooms: View {
     let planner: Planner
     let opened: Opened
     @Bindable var screens: Screens
+    @Binding var invitation: Invitation?
     let now: Int
     let clock: Clock
     @Environment(\.isLarge) private var isLarge
@@ -93,7 +99,7 @@ private struct Rooms: View {
         }
         .task(id: following == nil) { await parts.keeper.run() }
         // It goes on behind the other screens, because a line that's open gets its times from here too.
-        .task(id: [parts.whereabouts.here.hashValue, parts.keys.live.hashValue, ObjectIdentifier(planner).hashValue, (phase == .background).hashValue]) {
+        .task(id: [parts.whereabouts.here.hashValue, parts.keys.live.hashValue, parts.hasLiveTimes.hashValue, ObjectIdentifier(planner).hashValue, (phase == .background).hashValue]) {
             while phase != .background, let here = parts.whereabouts.here, !Task.isCancelled {
                 if let lines = try? await parts.timetables.ask(planner, { try await $0.near(Near(lat: here.lat, lon: here.lon, now: parts.now())) }) { withAnimation(.move) { screens.nearby = lines } }
                 try? await Task.sleep(for: .seconds(30))
@@ -176,7 +182,8 @@ private struct Rooms: View {
                     .onSheet()
                 }
         }
-        .sheet(isPresented: $showsSettings) { SettingsSheet(parts: parts, opened: opened, clock: clock) { screens.go(to: $0) } onLine: { screens.show(.followed($0, nil)) } }
+        .sheet(isPresented: $showsSettings) { SettingsSheet(parts: parts, opened: opened, clock: clock, invitation: $invitation) { screens.go(to: $0) } onLine: { screens.show(.followed($0, nil)) } }
+        .sheet(item: showsSettings ? .constant(nil) : $invitation) { JoinSheet(server: parts.server, invitation: $0) {} }
     }
 
     private var tools: some View {

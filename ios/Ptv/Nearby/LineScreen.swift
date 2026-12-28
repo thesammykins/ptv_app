@@ -58,7 +58,7 @@ struct LineScreen: View {
                     if let way, way.next.count > 1 || near.line.replaces { times(way) }
                 }
             } rest: {
-                if parts.follows.has(near.line), near.line.live ? parts.keys.live == nil : parts.keys.timetable == nil { Button("Add a key for alerts", action: onKeys).fontWeight(.medium).foregroundStyle(.tint).padding(.horizontal, edge) }
+                if parts.follows.has(near.line), !(near.line.live ? parts.hasLiveTimes : parts.hasNotices) { Button("Add a key for alerts", action: onKeys).fontWeight(.medium).foregroundStyle(.tint).padding(.horizontal, edge) }
                 // The buses' own words above say why they run.
                 if !near.line.replaces {
                     if let said { Slab(said: said) }

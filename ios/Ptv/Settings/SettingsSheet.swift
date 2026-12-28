@@ -5,6 +5,7 @@ struct SettingsSheet: View {
     let parts: Parts
     let opened: Opened
     let clock: Clock
+    @Binding var invitation: Invitation?
     let onGo: (Place) -> Void
     let onLine: (FollowedLine) -> Void
     /// A line stays here after a tap on its bell, for whoever didn't mean it.
@@ -13,8 +14,9 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
-    init(parts: Parts, opened: Opened, clock: Clock, onGo: @escaping (Place) -> Void, onLine: @escaping (FollowedLine) -> Void) {
+    init(parts: Parts, opened: Opened, clock: Clock, invitation: Binding<Invitation?>, onGo: @escaping (Place) -> Void, onLine: @escaping (FollowedLine) -> Void) {
         (self.parts, self.opened, self.clock, self.onGo, self.onLine) = (parts, opened, clock, onGo, onLine)
+        _invitation = invitation
         _followed = State(initialValue: parts.follows.lines)
     }
 
@@ -22,8 +24,9 @@ struct SettingsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink { LiveKeyPage(keys: parts.keys, feeds: parts.feeds) } label: { LabeledContent("Live times", value: parts.keys.live == nil ? "Add key" : "On") }
-                    NavigationLink { NoticesKeyPage(keys: parts.keys, feeds: parts.feeds) } label: { LabeledContent("Bus and V/Line notices", value: parts.keys.timetable == nil ? "Add key" : "On") }
+                    NavigationLink { ServerPage(parts: parts) { invitation = $0 } } label: { LabeledContent("Server", value: server) }
+                    NavigationLink { LiveKeyPage(keys: parts.keys, feeds: parts.feeds) } label: { LabeledContent("Live times", value: parts.hasLiveTimes ? "On" : "Add key") }
+                    NavigationLink { NoticesKeyPage(keys: parts.keys, feeds: parts.feeds) } label: { LabeledContent("Bus and V/Line notices", value: parts.hasNotices ? "On" : "Add key") }
                 }
                 if !followed.isEmpty {
                     Section {
@@ -70,6 +73,17 @@ struct SettingsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", image: .done) { dismiss() } } }
         }
         .sheet(isPresented: $asksWhen) { TravelSheet(follows: parts.follows) }
+        .sheet(item: $invitation) { JoinSheet(server: parts.server, invitation: $0) {} }
+        .task { await parts.server.check() }
+    }
+
+    private var server: String {
+        switch parts.server.joined?.standing {
+        case nil: "None"
+        case .answers: parts.server.joined!.host
+        case .silent: "Can’t reach it"
+        case .removed: "Removed"
+        }
     }
 }
 

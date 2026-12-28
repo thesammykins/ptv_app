@@ -80,7 +80,7 @@ struct NearbyScreen: View {
     }
 
     @ViewBuilder private var lines: some View {
-        if parts.keys.live == nil { link("Add live times", onSettings) }
+        if !parts.hasLiveTimes { link("Add live times", onSettings) }
         switch parts.whereabouts.leave {
         case .unasked: link("Show lines near me") { parts.whereabouts.ask() }
         case .refused: link("Show lines near me") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }

@@ -1,3 +1,4 @@
+import Foundation
 import Network
 import Observation
 
@@ -9,6 +10,14 @@ enum Connection: Hashable, Sendable {
     case free
     /// The rider's mobile data.
     case paid
+}
+
+extension URLRequest {
+    /// iOS holds to this even when the phone changes to another connection halfway.
+    mutating func keep(to connection: Connection) {
+        allowsExpensiveNetworkAccess = connection == .paid
+        allowsConstrainedNetworkAccess = connection != .quiet
+    }
 }
 
 /// The connection that the phone has now.

@@ -11,8 +11,11 @@ struct Origin: Codable, Hashable {
     var places = 0
 }
 
-/// The timetable on this phone. One comes with the app, in the folder `inside`, and `update` makes a newer one from what
-/// PTV publishes. `now` is the time, and `open` makes a planner.
+/// The one format that this version of the app can open, which is what the timetable inside it has.
+private struct Format: Decodable { let format: Int }
+
+/// The timetable on this phone. One comes with the app, in the folder `inside`, and `update` gets a newer one from the rider's
+/// `server`, or makes it from what PTV publishes. `now` is the time, and `open` makes a planner.
 @MainActor @Observable final class Timetables {
     enum State {
         case opening
@@ -36,6 +39,7 @@ struct Origin: Codable, Hashable {
     private let inside: URL
     private let folder: URL
     private let published: Published
+    private let server: Server
     private let now: () -> Int
     private let open: (URL) -> Planner
     /// The one that was opened last, whether or not it had ended.
@@ -43,8 +47,8 @@ struct Origin: Codable, Hashable {
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var making: Task<Void, any Error>?
 
-    init(inside: URL, folder: URL, published: Published, now: @escaping () -> Int, open: @escaping (URL) -> Planner) {
-        (self.inside, self.folder, self.published, self.now, self.open) = (inside, folder, published, now, open)
+    init(inside: URL, folder: URL, published: Published, server: Server, now: @escaping () -> Int, open: @escaping (URL) -> Planner) {
+        (self.inside, self.folder, self.published, self.server, self.now, self.open) = (inside, folder, published, server, now, open)
     }
 
     private var today: Int { day(of: now()) }
@@ -82,8 +86,8 @@ struct Origin: Codable, Hashable {
     /// Whether the timetable ends within two weeks, which is no time to wait for a charger.
     var endsSoon: Bool { newest.origin.lastDay <= today + 14 }
 
-    /// Makes a newer timetable if there is one, and never with mobile data. That fetches about 100 MB. `refresh` opens it the
-    /// next time that nobody is using the old one.
+    /// Gets a newer timetable if there is one, and never with mobile data. Without a server, that fetches about 100 MB.
+    /// `refresh` opens it the next time that nobody is using the old one.
     func update() async throws { try await update(over: .quiet) { _ in } }
 
     /// Fetches a timetable in place of one that has ended.
@@ -121,7 +125,9 @@ struct Origin: Codable, Hashable {
         try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
-    private func make(over connection: Connection, _ progress: @MainActor (Loaded) -> Void) async throws {
+    private func make(over connection: Connection, _ progress: @escaping @MainActor (Loaded) -> Void) async throws {
+        if try await borrow(over: connection, progress) { return await published.clear() }
+        try Task.checkCancellation()
         let version = try await published.newest(over: connection), (old, before) = newest
         if version.etag == before.etag || version.etag == refused { return }
         let made = folder.appending(path: "made")
@@ -133,12 +139,37 @@ struct Origin: Codable, Hashable {
             let within = inside.appending(path: "victoria.pack"), time = now()
             let opened = try await Maker.make(published.file, have: have, to: made, lines: old == within ? [old] : [old, within], now: time)
             guard opened.isBetter(than: before, on: today) else { throw RefusedError(errorDescription: "it covers the wrong days, or too few places") }
-            guard rename(made.path, pack.path) == 0 else { throw StuckError(errorDescription: "there’s nowhere to keep the timetable") }
-            try Self.encoder.encode(Origin(etag: version.etag, madeAt: time, lastDay: opened.lastDay, places: opened.places)).write(to: about, options: .atomic)
+            try keep(made, Origin(etag: version.etag, madeAt: time, lastDay: opened.lastDay, places: opened.places))
         } catch is RefusedError {
             refused = version.etag
         }
         await published.clear()
+    }
+
+    /// Takes the timetable that the server made, and says whether there's no need to ask PTV.
+    private func borrow(over connection: Connection, _ progress: @escaping @MainActor (Loaded) -> Void) async throws -> Bool {
+        let before = newest.origin, made = folder.appending(path: "made"), format = Self.read(inside.appending(path: "about.json"), as: Format.self)?.format
+        guard let format, server.joined != nil else { return false }
+        try createFolder()
+        defer { try? FileManager.default.removeItem(at: made) }
+        guard let etag = try await server.timetable(format: format, known: [before.etag, refused].compactMap(\.self), over: connection, allowed: allowed, to: made, progress: progress) else { return false }
+        // PTV may have a newer one that the server couldn't use.
+        if etag == before.etag { return !endsSoon }
+        if etag == refused { return false }
+        let planner = open(made), opened = try? await planner.opened()
+        planner.close()
+        // One that was made earlier came from an earlier file.
+        guard let opened, opened.builtAt > before.madeAt, opened.isBetter(than: before, on: today) else {
+            if opened != nil { refused = etag }
+            return false
+        }
+        try keep(made, Origin(etag: etag, madeAt: opened.builtAt, lastDay: opened.lastDay, places: opened.places))
+        return true
+    }
+
+    private func keep(_ made: URL, _ origin: Origin) throws {
+        guard rename(made.path, pack.path) == 0 else { throw StuckError(errorDescription: "there’s nowhere to keep the timetable") }
+        try Self.encoder.encode(origin).write(to: about, options: .atomic)
     }
 
     /// iOS copies this folder into backups unless told not to, and any phone can make its own.
@@ -199,7 +230,9 @@ struct Origin: Codable, Hashable {
     }
 
     /// Unknown when the phone died while writing it.
-    private static func read(_ about: URL) -> Origin { (try? Data(contentsOf: about)).flatMap { try? decoder.decode(Origin.self, from: $0) } ?? Origin() }
+    private static func read(_ about: URL) -> Origin { read(about, as: Origin.self) ?? Origin() }
+
+    private static func read<About: Decodable>(_ about: URL, as _: About.Type) -> About? { (try? Data(contentsOf: about)).flatMap { try? decoder.decode(About.self, from: $0) } }
 
     private static let decoder = {
         let decoder = JSONDecoder()
