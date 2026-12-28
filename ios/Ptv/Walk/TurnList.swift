@@ -40,7 +40,7 @@ struct TurnList: View {
                         Text(words.text).multilineTextAlignment(.leading)
                     }
                 } count: {
-                    if let next { Text(length(next.at - turn.at)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+                    if let next { Text(length(next.at - turn.at)).font(.plex(.subheadline)).foregroundStyle(.secondary) }
                 }
                 .foregroundStyle(next.map { $0.at < gone } ?? false ? .secondary : .primary)
                 .padding(.vertical, 5).frame(minHeight: 44).accessibilityElement(children: .combine)

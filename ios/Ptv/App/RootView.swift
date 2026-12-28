@@ -38,6 +38,7 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+        .font(.plex(.body))
     }
 }
 
@@ -158,8 +159,8 @@ private struct Rooms: View {
 
     private var tools: some View {
         VStack(spacing: 0) {
-            Button("Settings", systemImage: "gearshape") { showsSettings = true }.frame(width: 48, height: 48).contentShape(.rect)
-            Button("Back to where I am", systemImage: "location") { if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() } else { aims += 1 } }.frame(width: 48, height: 48).contentShape(.rect)
+            Button("Settings", image: .settings) { showsSettings = true }.frame(width: 48, height: 48).contentShape(.rect)
+            Button("Back to where I am", image: .here) { if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() } else { aims += 1 } }.frame(width: 48, height: 48).contentShape(.rect)
         }
         .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxxLarge).glassEffect(.regular.interactive(), in: .capsule).padding(.trailing, 14).padding(.top, 4)
     }

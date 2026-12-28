@@ -115,7 +115,7 @@ struct VehicleMark: View {
     let line: Line
 
     var body: some View {
-        Circle().fill(line.coat).stroke(Color.item, lineWidth: 3).overlay { line.kind.glyph.resizable().scaledToFit().padding(8).foregroundStyle(line.coatInk) }.accessibilityHidden(true)
+        Circle().fill(line.coat).stroke(Color.item, lineWidth: 3).overlay { line.glyph.resizable().scaledToFit().padding(6).foregroundStyle(line.coatInk) }.accessibilityHidden(true)
     }
 }
 

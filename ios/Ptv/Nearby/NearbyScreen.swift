@@ -37,13 +37,13 @@ struct NearbyScreen: View {
         HStack(spacing: 10) {
             PlaceField(question: Search.to.question, typed: $typed, isTyping: $isTyping)
             if isFinding {
-                Button("Close", systemImage: "xmark") { screens.height = .half }.labelStyle(.iconOnly).fontWeight(.semibold).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                Button("Close", image: .remove) { screens.height = .half }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
             } else {
-                Menu("Saved places", systemImage: "star") {
+                Menu("Saved places", image: .star) {
                     ForEach(Tag.allCases, id: \.self) { tag in
-                        Button(tag.name, systemImage: tag.symbol) { if let place = parts.saved.places.first(where: { $0.tag == tag })?.place { screens.go(to: place) } else { screens.path = [.search(.save(tag))] } }
+                        Button(tag.name, image: tag.symbol) { if let place = parts.saved.places.first(where: { $0.tag == tag })?.place { screens.go(to: place) } else { screens.path = [.search(.save(tag))] } }
                     }
-                    ForEach(parts.saved.places.filter { $0.tag == nil }, id: \.place.key) { saved in Button(saved.name, systemImage: "star") { screens.go(to: saved.place) } }
+                    ForEach(parts.saved.places.filter { $0.tag == nil }, id: \.place.key) { saved in Button(saved.name, image: .star) { screens.go(to: saved.place) } }
                 }
                 .labelStyle(.iconOnly).font(.title3).tint(.primary).frame(width: 46, height: 46).background(.fill.tertiary, in: .circle)
             }
@@ -66,7 +66,7 @@ struct NearbyScreen: View {
             .tint(.primary).plainRow().accessibilityHint("Goes back to your trip")
         } else if let ended = screens.ended {
             HStack {
-                Text("Trip ended").font(.title3.bold())
+                Text("Trip ended").font(.plex(.title3, .bold))
                 Spacer()
                 Button("Undo") {
                     screens.ended = nil
@@ -112,9 +112,9 @@ private struct LineRow: View {
         Button { screens.path = [.line(near)] } label: {
             VStack(alignment: .leading, spacing: 0) {
                 WordsAndCount {
-                    LineAnd(line: line) { Text(toward(way, due)).multilineTextAlignment(.leading) }
+                    LineAnd(line: line) { Name(text: toward(way, due)).multilineTextAlignment(.leading) }
                 } count: {
-                    if let due { Countdown(due: due, now: now, clock: clock) } else { Text("No set times").font(.subheadline.weight(.medium)) }
+                    if let due { Countdown(due: due, now: now, clock: clock) } else { Text("No set times").font(.plex(.subheadline, .medium)) }
                 }
                 .frame(minHeight: 40)
                 Group {
@@ -123,12 +123,12 @@ private struct LineRow: View {
                     if let gone = way.gone(now, best) { Text("\(clock.time(gone.at)) \(gone.gone.word)").foregroundStyle(.red).padding(.top, 4) }
                     if let trouble = near.trouble { Text(trouble.title).foregroundStyle(Color.warning).padding(.top, 4) }
                 }
-                .font(.footnote)
+                .font(.plex(.footnote))
             }
             .padding(.vertical, 4).contentShape(.rect)
         }
         .tint(.primary)
-        .swipeActions(edge: .trailing) { if near.ways.count > 1 { Button("Turn around", systemImage: "arrow.left.arrow.right") { withAnimation(.move) { screens.turn(near) } }.tint(.blue) } }
+        .swipeActions(edge: .trailing) { if near.ways.count > 1 { Button("Turn around", image: .turn) { withAnimation(.move) { screens.turn(near) } }.tint(.blue) } }
     }
 
     private func toward(_ way: Way, _ due: Due?) -> String { way.bus.isEmpty ? near.line.replaces ? list(way.ends.map(sign)) : due.map { sign($0.toward) } ?? "" : shortName(way.bus) }

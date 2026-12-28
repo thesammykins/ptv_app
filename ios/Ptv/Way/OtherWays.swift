@@ -20,14 +20,14 @@ struct OtherWays: View {
                         dismiss()
                     } label: {
                         HStack(spacing: 12) {
-                            if way.bused == nil { Text(clock.on(way.arrive, now: now)).font(.title3.bold()).monospacedDigit().frame(minWidth: time, alignment: .leading) }
+                            if way.bused == nil { Text(clock.on(way.arrive, now: now)).font(.plex(.title3, .bold)).frame(minWidth: time, alignment: .leading) }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(name)
-                                if !more.isEmpty { Text(more).font(.footnote).foregroundStyle(.secondary) }
-                                if let tight = way.tight { Text(tight.upperFirst).font(.footnote).foregroundStyle(Color.warning) }
+                                if !more.isEmpty { Text(more).font(.plex(.footnote)).foregroundStyle(.secondary) }
+                                if let tight = way.tight { Text(tight.upperFirst).font(.plex(.footnote)).foregroundStyle(Color.warning) }
                             }
                             Spacer(minLength: 0)
-                            if on { Image(systemName: "checkmark").fontWeight(.semibold) }
+                            if on { Image(.done) }
                         }
                         .multilineTextAlignment(.leading).padding(.horizontal, edge).padding(.vertical, 14).frame(minHeight: 72).contentShape(.rect)
                     }

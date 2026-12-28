@@ -21,7 +21,7 @@ struct WayScreen: View {
         ScrollViewReader { list in
             HeadAndRest(screens: screens) {
                 VStack(alignment: .leading, spacing: 10) {
-                    if isLarge, line != nil { Text(sign(step.toward)) }
+                    if let line, isLarge || line.isLong { Name(text: sign(step.toward)) }
                     StepWords(step: step, isTitle: true)
                     if isPartWay { goal }
                     if !isOver, following.ways(now).count > 1 { Button("Other ways") { showsOthers = true }.fontWeight(.medium).buttonStyle(.bordered).buttonBorderShape(.capsule) }
@@ -34,7 +34,7 @@ struct WayScreen: View {
             .onChange(of: ride?.along(now).map(Int.init), initial: true) { _, at in if !isLarge, let at { withAnimation(.move) { list.scrollTo(StopRow.stop(max(0, at - 1)), anchor: .top) } } }
         }
         .toolbar {
-            ToolbarItem(placement: .principal) { if let line { LineTitle(line: line, toward: isLarge ? nil : sign(step.toward)) } }
+            ToolbarItem(placement: .principal) { if let line { LineTitle(line: line, toward: isLarge || line.isLong ? nil : sign(step.toward)) } }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(isOver ? "Done" : "End", role: isOver ? .confirm : .destructive) {
                     if !isOver { screens.ended = following }
@@ -52,11 +52,11 @@ struct WayScreen: View {
     /// Where the trip ends and when, after when it would have before it changed.
     private var goal: some View {
         HStack(spacing: 8) {
-            Text(following.destination).lineLimit(isLarge ? nil : 1)
+            Name(text: following.destination, weight: .regular).lineLimit(isLarge ? nil : 1)
             if let was = following.change?.was, clock.time(was) != clock.time(trip.arrive) { Text(clock.time(was)).strikethrough().foregroundStyle(.secondary).accessibilityLabel("was \(clock.time(was))") }
             Text(clock.on(trip.arrive, now: now)).fontWeight(.semibold)
         }
-        .monospacedDigit().accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine)
     }
 
     /// What the rider goes past now, and then the rest of the trip.
@@ -96,10 +96,10 @@ struct StepWords: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(step.todo).font((isTitle ? Font.title2 : .title3).bold()).contentTransition(.opacity)
+            Text(step.todo).font(.plex(isTitle ? .title2 : .title3, .bold)).contentTransition(.opacity)
             if !step.detail.isEmpty { Text(step.detail).foregroundStyle(.secondary).contentTransition(.numericText()) }
-            ForEach([step.warning, isTitle ? step.thenWarning : nil].compactMap(\.self), id: \.self) { Text($0).font(.subheadline.weight(.semibold)).foregroundStyle(Color.warning) }
+            ForEach([step.warning, isTitle ? step.thenWarning : nil].compactMap(\.self), id: \.self) { Text($0).font(.plex(.subheadline, .semibold)).foregroundStyle(Color.warning) }
         }
-        .monospacedDigit().multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).animation(.move, value: step)
+        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).animation(.move, value: step)
     }
 }

@@ -40,8 +40,8 @@ struct SettingsSheet: View {
                     }
                 }
             }
-            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+            .barTitle("Settings")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", image: .done) { dismiss() } } }
         }
     }
 }
@@ -103,7 +103,7 @@ private struct KeyPage: View {
                 Section { Link("Get a free key", destination: URL(string: portal)!) }
             }
         }
-        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .barTitle(title)
         .toolbar { if !isSaved { ToolbarItem(placement: .confirmationAction) { Button(isChecking ? "Checking" : "Save", action: save).disabled(isChecking || words.contains("")) } } }
     }
 

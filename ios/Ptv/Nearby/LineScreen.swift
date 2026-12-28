@@ -35,7 +35,7 @@ struct LineScreen: View {
                 VStack(spacing: 10) {
                     WordsAndCount(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            if isLarge { Text(toward).font(.headline) }
+                            if isLarge || line.isLong { Name(text: toward) }
                             if let place { Text(place).foregroundStyle(.secondary) }
                             if let status { Text(status).foregroundStyle(due?.gone == .no ? AnyShapeStyle(Color.warning) : due == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red)) }
                         }
@@ -51,7 +51,7 @@ struct LineScreen: View {
                         Text(notice.title).fontWeight(.semibold).foregroundStyle(Color.warning)
                         if !notice.rest.isEmpty { Text(notice.rest) }
                     }
-                    .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge)
+                    .font(.plex(.subheadline)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge)
                 }
                 if let due, due.gone != .cancelled, !calls.isEmpty {
                     StopList(calls: calls, colour: line.stroke, from: 0, to: Double(off ?? calls.count - 1), off: off, clock: clock, onPick: due.gone == .no ? { i in withAnimation(.move) { (offAt, screens.height) = (i == off ? nil : calls[i].name, .half) } } : nil) {}
@@ -63,8 +63,8 @@ struct LineScreen: View {
         }
         .safeAreaBar(edge: .bottom) { if off != nil, screens.height != .low { GoButton(act: go).disabled(isGoing) } }
         .toolbar {
-            ToolbarItem(placement: .principal) { LineTitle(line: line, toward: isLarge ? nil : toward) }
-            if near.ways.count > 1 { ToolbarItem(placement: .topBarTrailing) { Button("Turn around", systemImage: "arrow.left.arrow.right") { withAnimation(.move) { screens.turn(near) } } } }
+            ToolbarItem(placement: .principal) { LineTitle(line: line, toward: isLarge || line.isLong ? nil : toward) }
+            if near.ways.count > 1 { ToolbarItem(placement: .topBarTrailing) { Button("Turn around", image: .turn) { withAnimation(.move) { screens.turn(near) } } } }
         }
         .onAppear { chosen = way.best(now)?.ride }
         .onChange(of: at) { (chosen, offAt) = (way.best(now)?.ride, nil) }
@@ -95,7 +95,7 @@ struct LineScreen: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(way.next, id: \.ride) { due in
-                    let on = due == self.due, button = Button { withAnimation(.move) { chosen = due.ride } } label: { Text(near.line.replaces ? "\(clock.time(due.at)) to \(sign(due.toward))" : clock.time(due.at)).monospacedDigit().strikethrough(due.gone != .no) }
+                    let on = due == self.due, button = Button { withAnimation(.move) { chosen = due.ride } } label: { Text(near.line.replaces ? "\(clock.time(due.at)) to \(sign(due.toward))" : clock.time(due.at)).strikethrough(due.gone != .no) }
                     Group { if on { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered).tint(.secondary) } }.accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
@@ -163,8 +163,8 @@ private struct Planned: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: $isOpen.animation(.move)) {
-            Text(notice.rest).font(.footnote).foregroundStyle(.secondary).padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
-        } label: { Text(notice.title).font(.subheadline).multilineTextAlignment(.leading) }
+            Text(notice.rest).font(.plex(.footnote)).foregroundStyle(.secondary).padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
+        } label: { Text(notice.title).font(.plex(.subheadline)).multilineTextAlignment(.leading) }
             .tint(.primary).padding(.horizontal, edge)
     }
 }

@@ -6,6 +6,10 @@
 	<array>
 		<string>com.sammykins.ptv.timetable</string>
 	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>plex.ttf</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

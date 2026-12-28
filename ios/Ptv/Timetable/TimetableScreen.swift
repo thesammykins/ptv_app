@@ -27,7 +27,7 @@ struct TimetableScreen: View {
                 progress(loaded)
                 // Once it's all here, there's nothing left to stop.
                 if let loaded, !isFree, loaded.have < loaded.most {
-                    Text("\(megabytes(loaded.have)) of \(megabytes(loaded.most)) MB").monospacedDigit().foregroundStyle(.secondary)
+                    Text("\(megabytes(loaded.have)) of \(megabytes(loaded.most)) MB").foregroundStyle(.secondary)
                     Button("Stop") { onAllow(nil) }.fontWeight(.medium).buttonStyle(.glass)
                 }
             case .ended(let day, let loaded):
@@ -46,7 +46,7 @@ struct TimetableScreen: View {
         }
     }
 
-    private func heading(_ text: String) -> some View { Text(text).font(.title2.bold()).fixedSize(horizontal: false, vertical: true) }
+    private func heading(_ text: String) -> some View { Text(text).font(.plex(.title2, .bold)).fixedSize(horizontal: false, vertical: true) }
 
     private func progress(_ loaded: Loaded?) -> some View { ProgressView(value: loaded.map { Double($0.have) / Double($0.most) } ?? 0).animation(.default, value: loaded) }
 

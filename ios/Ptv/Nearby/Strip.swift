@@ -30,7 +30,7 @@ struct Axis: View {
                 if minutes == span { text.frame(width: room.size.width, height: room.size.height, alignment: .trailing) } else { text.position(x: room.size.width * CGFloat(minutes) / CGFloat(span), y: room.size.height / 2) }
             }
         }
-        .frame(height: height).font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+        .frame(height: height).font(.plex(.footnote)).foregroundStyle(.secondary).accessibilityHidden(true)
     }
 }
 
@@ -72,7 +72,7 @@ struct Strip: View {
             .fill(plain ? AnyShapeStyle(.fill) : due.late == nil ? AnyShapeStyle(Color.item) : AnyShapeStyle(line.coat))
             .strokeBorder(due.late == nil && !plain ? line.coatStroke : .clear, lineWidth: 2)
             .overlay {
-                (off ? Image(systemName: "xmark") : line.kind.glyph).resizable().scaledToFit().frame(width: off ? 9 : 14, height: off ? 9 : 14)
+                (off ? Image(.remove) : line.glyph).resizable().scaledToFit().frame(width: side * 0.63, height: side * 0.63)
                     .foregroundStyle(off ? AnyShapeStyle(.red) : missed ? AnyShapeStyle(.secondary) : due.late == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(line.coatInk))
             }
             .frame(width: side, height: side)

@@ -28,7 +28,7 @@ struct TimeAxis: View {
     var body: some View {
         Canvas { canvas, room in
             for at in scale.marks {
-                let text = canvas.resolve(Text(clock.time(at)).font(.caption).foregroundStyle(.secondary)), wide = text.measure(in: room).width, x = scale.x(at, room.width)
+                let text = canvas.resolve(Text(clock.time(at)).font(.plex(.caption)).foregroundStyle(.secondary)), wide = text.measure(in: room).width, x = scale.x(at, room.width)
                 if x - wide / 2 >= 0, x + wide / 2 <= room.width { canvas.draw(text, at: .init(x: x, y: room.height / 2)) }
             }
         }
@@ -52,10 +52,10 @@ struct TripBar: View {
             for part in rides {
                 let x = scale.x(part.depart, room.width), wide = max(3, scale.x(part.arrive, room.width) - x - 1)
                 canvas.fill(Path(roundedRect: .init(x: x, y: 0, width: wide, height: 30), cornerRadius: min(9, wide / 2)), with: .color(part.line.fill))
-                if wide > 18 {
-                    var glyph = canvas.resolve(part.line.kind.glyph)
+                if wide > 19 {
+                    var glyph = canvas.resolve(part.line.glyph)
                     glyph.shading = .color(part.line.ink)
-                    canvas.draw(glyph, in: .init(x: x + (wide - 14) / 2, y: 8, width: 14, height: 14))
+                    canvas.draw(glyph, in: .init(x: x + (wide - 16) / 2, y: 7, width: 16, height: 16))
                 }
             }
             for (name, x) in names(rides, canvas, room) { canvas.draw(name, at: .init(x: x, y: 32), anchor: .topLeading) }
@@ -65,7 +65,7 @@ struct TripBar: View {
 
     /// Puts each name under its bar, and moves it over when the next one needs the room.
     private func names(_ rides: [Riding.Part], _ canvas: GraphicsContext, _ room: CGSize) -> [(GraphicsContext.ResolvedText, CGFloat)] {
-        let names = rides.map { canvas.resolve(Text($0.line.label).font(.caption)) }, wide = names.map { $0.measure(in: .init(width: 400, height: 100)).width }
+        let names = rides.map { canvas.resolve(Text($0.line.label).font(.plex(.caption))) }, wide = names.map { $0.measure(in: .init(width: 400, height: 100)).width }
         var at: [CGFloat] = []
         for i in rides.indices { at.append(max(scale.x(rides[i].depart, room.width), i == 0 ? 0 : at[i - 1] + wide[i - 1] + 8)) }
         var end = room.width

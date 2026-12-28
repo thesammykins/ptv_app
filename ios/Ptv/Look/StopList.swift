@@ -34,7 +34,7 @@ struct StopList<Mark: View>: View {
                 switch row {
                 case .stop(let i): stop(i)
                 case .missed(let i):
-                    Text("Doesn’t stop at \(list(calls[i].misses.map(shortName), and: "or"))").font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    Text("Doesn’t stop at \(list(calls[i].misses.map(shortName), and: "or"))").font(.plex(.footnote)).foregroundStyle(.secondary).lineLimit(2)
                         .frame(maxWidth: .infinity, minHeight: tall, maxHeight: tall, alignment: .leading).padding(.leading, rail + 12)
                 }
             }
@@ -57,14 +57,14 @@ struct StopList<Mark: View>: View {
         let call = calls[i], ends = i == off, over = Double(i) <= (passed ?? -1) && !ends || i > off ?? .max || call.passes
         let row = HStack(spacing: 12) {
             dot(ends, over: over).frame(width: rail)
-            Text(stopName(call.name)).strikethrough(call.passes).lineLimit(isLarge ? 3 : 1).minimumScaleFactor(isLarge ? 0.6 : 0.8).foregroundStyle(over ? .secondary : .primary)
+            Name(text: stopName(call.name), weight: ends ? .semibold : .regular).strikethrough(call.passes).lineLimit(isLarge ? 3 : 1).minimumScaleFactor(isLarge ? 0.6 : 0.8).foregroundStyle(over ? .secondary : .primary)
             Spacer(minLength: 0)
-            if call.passes { Text("Won’t stop").font(.footnote).foregroundStyle(.red) } else {
-                if stays.contains(call.name) { Text("Stay on").font(.footnote).foregroundStyle(.secondary) }
-                Text(clock.time(call.at)).font(isLarge ? .footnote : .body).foregroundStyle(ends ? .primary : .secondary)
+            if call.passes { Text("Won’t stop").font(.plex(.footnote)).foregroundStyle(.red) } else {
+                if stays.contains(call.name) { Text("Stay on").font(.plex(.footnote)).foregroundStyle(.secondary) }
+                Text(clock.time(call.at)).font(.plex(isLarge ? .footnote : .body)).foregroundStyle(ends ? .primary : .secondary)
             }
         }
-        .fontWeight(ends ? .semibold : .regular).monospacedDigit().frame(height: tall).contentShape(.rect)
+        .fontWeight(ends ? .semibold : .regular).frame(height: tall).contentShape(.rect)
         if let onPick, i > 0, !call.passes {
             Button { onPick(i) } label: { row }.buttonStyle(.plain).accessibilityAddTraits(ends ? .isSelected : []).sensoryFeedback(.selection, trigger: ends)
         } else {

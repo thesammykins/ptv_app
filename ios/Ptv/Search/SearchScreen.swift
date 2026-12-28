@@ -45,7 +45,7 @@ struct PlaceField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(.search).foregroundStyle(.secondary).accessibilityHidden(true)
             TextField(question, text: $typed, onEditingChanged: { isTyping = $0 }).focused($hasKeyboard).accessibilityLabel(question).autocorrectionDisabled().textInputAutocapitalization(.words).submitLabel(.search)
             if !typed.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { typed = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary) }
         }
@@ -81,7 +81,7 @@ struct PlaceList: View {
 
     private struct Row: Identifiable {
         let id: String
-        let symbol: String
+        let symbol: ImageResource
         let name: String
         let detail: String
         /// Nil is where the rider is, unless it's an address.
@@ -103,15 +103,15 @@ struct PlaceList: View {
                 ForEach(rows) { row in
                     Button { if let address = row.address { (picked, isLost) = (address, false) } else { pick(row.place) } } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: symbol).accessibilityHidden(true)
+                            Image(row.symbol).foregroundStyle(.secondary).frame(width: symbol).accessibilityHidden(true)
                             WordsAndCount {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(row.name)
-                                    if !row.detail.isEmpty { Text(row.detail).font(.subheadline).foregroundStyle(.secondary) }
+                                    if !row.detail.isEmpty { Text(row.detail).font(.plex(.subheadline)).foregroundStyle(.secondary) }
                                 }
                                 .multilineTextAlignment(.leading)
                             } count: {
-                                if let distance = row.distance { Text(distance).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+                                if let distance = row.distance { Text(distance).font(.plex(.subheadline)).foregroundStyle(.secondary) }
                             }
                         }
                         .frame(minHeight: 40).contentShape(.rect)
@@ -143,14 +143,14 @@ struct PlaceList: View {
 
     private var rows: [Row] {
         let saved = parts.saved.places.filter { !$0.place.isSame(not) && (text.isEmpty || "\($0.name) \($0.detail)".fits(text)) }
-        var all = text.isEmpty && search == .from && not != nil ? [Row(id: "here", symbol: "location", name: "Your location", detail: "", place: nil)] : []
+        var all = text.isEmpty && search == .from && not != nil ? [Row(id: "here", symbol: .here, name: "Your location", detail: "", place: nil)] : []
         all += saved.map { Row(id: "saved \($0.place.key)", symbol: parts.saved.symbol(of: $0.place), name: $0.name, detail: $0.detail, place: $0.place) }
-        if text.isEmpty { return all + parts.saved.recent.filter { !$0.isSame(not) && parts.saved.find($0) == nil }.map { Row(id: $0.key, symbol: "clock", name: stopName($0.name), detail: $0.suburb, place: $0) } }
+        if text.isEmpty { return all + parts.saved.recent.filter { !$0.isSame(not) && parts.saved.find($0) == nil }.map { Row(id: $0.key, symbol: .recent, name: stopName($0.name), detail: $0.suburb, place: $0) } }
         let here = parts.whereabouts.here
         let known = (stops?.said.places ?? []).filter { place in !place.isSame(not) && !saved.contains { $0.place.isSame(place) } }
             .map { place in Row(id: place.key, symbol: parts.saved.symbol(of: place), name: stopName(place.name), detail: place.suburb, place: place, away: here?.metres(to: place.at)) }
         let more = (addresses?.found ?? []).filter { address in !saved.contains { $0.place.id.isEmpty && $0.place.name == address.name && $0.place.suburb == address.suburb } }
-            .map { address in Row(id: "\(address.name), \(address.detail)", symbol: "mappin.and.ellipse", name: address.name, detail: address.detail, place: nil, address: address, away: address.suburb.flatMap { middles[$0] }.flatMap { here?.metres(to: $0) }) }
+            .map { address in Row(id: "\(address.name), \(address.detail)", symbol: .address, name: address.name, detail: address.detail, place: nil, address: address, away: address.suburb.flatMap { middles[$0] }.flatMap { here?.metres(to: $0) }) }
         // The last addresses stay for as long as they fit. Apple also suggests some that don't, and they come last.
         let fits = { (row: Row) in "\(row.name) \(row.detail)".fits(text) }
         let first = stops?.said.sure == true ? known : [], others = addresses?.text == text ? more.filter { !fits($0) } : []

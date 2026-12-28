@@ -40,7 +40,7 @@ struct TripsScreen: View {
                     case .noLocation: note("Your phone can’t find where you are")
                     case .tooFar(let from): note("No stop is within a 30 minute walk of \(from.map(parts.saved.name) ?? "you")")
                     case .found(let trips, let lost):
-                        if !lost.isEmpty { Text(lost.map(words).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "\n")).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal, edge) }
+                        if !lost.isEmpty { Text(lost.map(words).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "\n")).font(.plex(.footnote)).foregroundStyle(Color.warning).padding(.horizontal, edge) }
                         if trips.isEmpty { note(nothing) } else { self.list(trips) }
                     }
                 }
@@ -75,8 +75,8 @@ struct TripsScreen: View {
                 ForEach([(journey.from, Search.from), (journey.to, .to)], id: \.0?.key) { place, search in
                     Button { screens.path.append(.search(search)) } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: place.map(parts.saved.symbol) ?? "location").foregroundStyle(.secondary).frame(width: symbol)
-                            Text(place.map(parts.saved.name) ?? here).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            Image(place.map(parts.saved.symbol) ?? .here).foregroundStyle(.secondary).frame(width: symbol)
+                            Name(text: place.map(parts.saved.name) ?? here, weight: .regular).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
                     }
@@ -84,7 +84,7 @@ struct TripsScreen: View {
                 }
             }
             .background(.fill.tertiary, in: .rect(cornerRadius: 22))
-            Button("Swap", systemImage: "arrow.up.arrow.down") { withAnimation(.move) { screens.journey = Journey(from: journey.to, to: journey.from, time: journey.time) } }
+            Button("Swap", image: .swap) { withAnimation(.move) { screens.journey = Journey(from: journey.to, to: journey.from, time: journey.time) } }
                 .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).frame(width: 46, height: 46).background(.fill.tertiary, in: .circle).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .staysCompact().padding(.horizontal, 16)
@@ -95,20 +95,20 @@ struct TripsScreen: View {
         let saved = parts.saved.find(to)
         return Menu {
             if saved != nil {
-                Button("Remove", systemImage: "star.slash", role: .destructive) { parts.saved.remove(to) }
+                Button("Remove", image: .remove, role: .destructive) { parts.saved.remove(to) }
             } else {
                 Section("Save as") {
                     ForEach(Tag.allCases, id: \.self) { tag in
                         Button { parts.saved.save(to, as: tag) } label: {
                             Text(tag.name)
                             if let before = parts.saved.places.first(where: { $0.tag == tag })?.place { Text("Now \(stopName(before.name))") }
-                            Image(systemName: tag.symbol)
+                            Image(tag.symbol)
                         }
                     }
-                    Button(stopName(to.name), systemImage: "star") { parts.saved.save(to, as: nil) }
+                    Button(stopName(to.name), image: .star) { parts.saved.save(to, as: nil) }
                 }
             }
-        } label: { Label(saved.map { "Saved as \($0.name)" } ?? "Save this place", systemImage: saved == nil ? "star" : "star.fill").labelStyle(.iconOnly) }
+        } label: { Label(saved.map { "Saved as \($0.name)" } ?? "Save this place", image: saved == nil ? .star : .starred).labelStyle(.iconOnly) }
     }
 
     private var when: String {
@@ -145,14 +145,13 @@ struct TripsScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let bused = trip.bused { self.bused(trip, bused) } else if let scale {
                         WordsAndCount(alignment: .firstTextBaseline) {
-                            Text("\(clock.time(trip.depart)) – \(clock.time(trip.arrive))").font(.title3.weight(.semibold))
+                            Text("\(clock.time(trip.depart)) – \(clock.time(trip.arrive))").font(.plex(.title3, .semibold))
                         } count: {
-                            Text(length(trip.depart, trip.arrive)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(length(trip.depart, trip.arrive)).font(.plex(.subheadline)).foregroundStyle(.secondary)
                         }
-                        .monospacedDigit()
                         TripBar(trip: trip, scale: scale)
                         let warnings = [trip.warning].compactMap(\.self) + trip.trip.trouble
-                        if !warnings.isEmpty { Text(warnings.joined(separator: "\n")).font(.footnote).foregroundStyle(Color.warning) }
+                        if !warnings.isEmpty { Text(warnings.joined(separator: "\n")).font(.plex(.footnote)).foregroundStyle(Color.warning) }
                     }
                 }
                 .multilineTextAlignment(.leading).padding(.horizontal, edge).padding(.vertical, 12).contentShape(.rect)
@@ -167,11 +166,11 @@ struct TripsScreen: View {
         let after = bused.after.map { Itinerary($0).rides } ?? []
         let parts = trip.rides.map { ($0.line, "\(clock.time($0.depart)) to \(shortName($0.to.name))") } + [(bused.line, "\(shortName(bused.from)) to \(shortName(bused.to))")] + after.map { ($0.line, "\(shortName($0.from.name)) to \(shortName($0.to.name))") }
         ViewThatFits {
-            HStack(alignment: .firstTextBaseline) { Text("Replacement bus").font(.title3.weight(.semibold)); Spacer(); Text("No set times").font(.footnote).foregroundStyle(.secondary) }
-            VStack(alignment: .leading) { Text("Replacement bus").font(.title3.weight(.semibold)); Text("No set times").font(.footnote).foregroundStyle(.secondary) }
+            HStack(alignment: .firstTextBaseline) { Text("Replacement bus").font(.plex(.title3, .semibold)); Spacer(); Text("No set times").font(.plex(.footnote)).foregroundStyle(.secondary) }
+            VStack(alignment: .leading) { Text("Replacement bus").font(.plex(.title3, .semibold)); Text("No set times").font(.plex(.footnote)).foregroundStyle(.secondary) }
         }
-        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in LineAnd(line: part.0) { Text(part.1).font(.subheadline) } }
-        Text([bused.notice.title, bused.notice.allow].compactMap(\.self).joined(separator: ". ")).font(.footnote).foregroundStyle(Color.warning)
+        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in LineAnd(line: part.0) { Name(text: part.1, style: .subheadline) } }
+        Text([bused.notice.title, bused.notice.allow].compactMap(\.self).joined(separator: ". ")).font(.plex(.footnote)).foregroundStyle(Color.warning)
     }
 
     /// Says which trip won't work and why.

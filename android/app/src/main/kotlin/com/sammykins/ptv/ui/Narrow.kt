@@ -63,7 +63,7 @@ private class Fit(
     private fun fitted(room: Constraints): TextLayoutResult {
         val plain = lay(room)
         val narrowest = if (plain.whole <= room.maxWidth) return plain else lay(room, NARROWER.last())
-        if (narrowest.whole > room.maxWidth) return plain
+        if (narrowest.whole > room.maxWidth) return if (maxLines == 1) narrowest else plain
         // Every step takes about as much off, so the widest that fits is this one or the next.
         val step = (plain.whole - narrowest.whole) / NARROWER.size
         val first = ((plain.whole - room.maxWidth) / step).toInt() - 1

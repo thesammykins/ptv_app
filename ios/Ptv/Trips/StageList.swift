@@ -37,7 +37,7 @@ struct StageList: View {
     private func ride(_ ride: Riding, isAfterWalk: Bool) -> some View {
         let start = ride.line.replaces ? isAfterWalk ? "" : "Replacement bus, " : !ride.platform.isEmpty ? "\(ride.place.upperFirst), " : isAfterWalk ? "" : "\(street(ride.from.name)), "
         return row(ride.depart) { RoundedRectangle(cornerRadius: 4).fill(ride.line.stroke) } words: {
-            LineAnd(line: ride.line) { Text(sign(ride.toward)).font(.subheadline) }
+            LineAnd(line: ride.line) { Name(text: sign(ride.toward), style: .subheadline) }
             Text("\(start)\(some(ride.calls.count - 1, "stop")), off at \(shortName(ride.to.name)) \(clock.time(ride.arrive))").foregroundStyle(.secondary)
             ForEach(ride.stays, id: \.at) { stay in Text("Stay on at \(shortName(stay.at))" + (stay.becomes.map { ", where it becomes the \($0.name) \($0.kind.word)" } ?? "")) }
             // A walk before the ride has already said so.
@@ -48,18 +48,18 @@ struct StageList: View {
 
     private func loose(_ line: Line, _ toward: String, _ how: String) -> some View {
         row(nil) { RoundedRectangle(cornerRadius: 4).fill(line.stroke) } words: {
-            LineAnd(line: line) { Text(toward).font(.subheadline) }
+            LineAnd(line: line) { Name(text: toward, style: .subheadline) }
             Text(how).foregroundStyle(.secondary)
         }
     }
 
     private func row(_ at: Int?, isQuiet: Bool = false, @ViewBuilder rail: () -> some View, @ViewBuilder words: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(at.map(clock.time) ?? "").monospacedDigit().foregroundStyle(isQuiet ? .secondary : .primary).frame(width: time, alignment: .leading).padding(.top, 3)
+            Text(at.map(clock.time) ?? "").foregroundStyle(isQuiet ? .secondary : .primary).frame(width: time, alignment: .leading).padding(.top, 3)
             Color.clear.frame(width: 8).overlay(alignment: .top) { rail() }.clipped()
             VStack(alignment: .leading, spacing: 3) { words() }.multilineTextAlignment(.leading).padding(.top, 3).padding(.bottom, 10)
             Spacer(minLength: 0)
         }
-        .font(.footnote).frame(minHeight: 44, alignment: .top).fixedSize(horizontal: false, vertical: true).padding(.horizontal, edge).accessibilityElement(children: .combine)
+        .font(.plex(.footnote)).frame(minHeight: 44, alignment: .top).fixedSize(horizontal: false, vertical: true).padding(.horizontal, edge).accessibilityElement(children: .combine)
     }
 }

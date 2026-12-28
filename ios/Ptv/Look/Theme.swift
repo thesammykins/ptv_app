@@ -74,11 +74,12 @@ extension Line {
     var coat: Color { Color(service) }
     var coatInk: Color { service.ink }
     var coatStroke: Color { service.stroke }
-}
 
-extension Kind {
-    /// The vehicle, from the front or the side.
-    var glyph: Image { Image(self == .coach ? "bus" : rawValue) }
+    /// Whether its name leaves no room beside it for where it goes, such as "Skybus - Melbourne Airport - Melbourne City".
+    var isLong: Bool { name.count > 14 }
+
+    /// The vehicle, from the front. V/Line's trains have one of their own.
+    var glyph: Image { Image(kind == .train && !live ? .vline : ImageResource(name: kind.rawValue, bundle: .main)) }
 }
 
 extension EnvironmentValues {
@@ -96,8 +97,8 @@ struct LineChip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            line.kind.glyph.resizable().scaledToFit().padding(side * 0.22).frame(width: side, height: side).foregroundStyle(line.coatInk).background(line.coat, in: .circle)
-            Text(line.name).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 7).frame(minHeight: side).foregroundStyle(line.ink).background(line.fill, in: .rect(cornerRadius: 6))
+            line.glyph.resizable().scaledToFit().padding(side * 0.175).frame(width: side, height: side).foregroundStyle(line.coatInk).background(line.coat, in: .circle)
+            Text(line.name).font(.plex(.subheadline, .bold)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 8).frame(minHeight: side).foregroundStyle(line.ink).background(line.fill, in: .rect(cornerRadius: 6))
         }
         // A dark bar of glass would lighten what's in it, and PTV's colours have to stay as they are.
         .environment(\.backgroundMaterial, nil)
@@ -106,7 +107,7 @@ struct LineChip: View {
     }
 }
 
-/// A line and where it goes, which is below when the text is large.
+/// A line and where it goes, which is below when the text is large or the line's name is long.
 struct LineAnd<Sign: View>: View {
     let line: Line
     @ViewBuilder let sign: Sign
@@ -114,7 +115,7 @@ struct LineAnd<Sign: View>: View {
     @Environment(\.isHuge) private var isHuge
 
     var body: some View {
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        let layout = isLarge || line.isLong ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             // The words beside it have a second line to go on to.
             LineChip(line: line).layoutPriority(1)
@@ -132,7 +133,7 @@ struct LineTitle: View {
     var body: some View {
         HStack(spacing: 8) {
             LineChip(line: line).layoutPriority(1)
-            if let toward { Text(toward).font(.headline).lineLimit(1).minimumScaleFactor(0.75) }
+            if let toward { Name(text: toward).lineLimit(1).minimumScaleFactor(0.75) }
         }
     }
 }
@@ -168,12 +169,12 @@ struct Countdown: View {
         let left = minutes(to: due.at, from: now), counts = due.counts(now)
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(!counts ? clock.time(due.at) : left == 0 ? "Now" : "\(left)")
-                .font(counts ? .largeTitle.bold() : .title2.weight(.semibold))
+                .font(counts ? .plex(.largeTitle, .bold) : .plex(.title2, .semibold))
                 .strikethrough(due.gone != .no)
                 .contentTransition(.numericText(countsDown: true))
-            if counts, left > 0 { Text("min").font(.footnote.weight(.medium)) }
+            if counts, left > 0 { Text("min").font(.plex(.footnote, .medium)) }
         }
-        .monospacedDigit().lineLimit(1).fixedSize()
+        .lineLimit(1).fixedSize()
         .animation(.move, value: counts ? left : due.at)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(!counts ? clock.time(due.at) : left == 0 ? "Now" : "\(left) min")
@@ -214,7 +215,7 @@ struct GoButton: View {
     let act: () -> Void
 
     var body: some View {
-        Button(action: act) { Text("Go").font(.headline).frame(maxWidth: .infinity, minHeight: 34) }
+        Button(action: act) { Text("Go").font(.plex(.headline, .semibold)).frame(maxWidth: .infinity, minHeight: 34) }
             .buttonStyle(.glassProminent).buttonBorderShape(.capsule).padding(.horizontal, edge).padding(.bottom, 8).transition(.blurReplace)
     }
 }

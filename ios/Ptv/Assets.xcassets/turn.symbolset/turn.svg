@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <rect height="2200" id="artboard" style="fill:white;opacity:1" width="3300" x="0" y="0"/>
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.3.0</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="625.54" y2="625.54"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Ultralight-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="506.9" x2="506.9" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Ultralight-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="612.5" x2="612.5" y1="600.79" y2="720.12"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="1397" x2="1397" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="1502.6" x2="1502.6" y1="600.79" y2="720.12"/>
+  <line id="left-margin-Black-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="2880.6" x2="2880.6" y1="600.79" y2="720.12"/>
+  <line id="right-margin-Black-S" style="fill:none;stroke:#27AAE1;stroke-width:0.5;" x1="2986.2" x2="2986.2" y1="600.79" y2="720.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Black-S" transform="matrix(1 0 0 1 2880.6 696)">
+   <path d="M90.445 -52.83L65.022 -27.408L58.178 -34.252L71.915 -47.99L13.2 -47.99L13.2 -57.67L71.915 -57.67L58.178 -71.408L65.022 -78.252L90.445 -52.83ZM33.685 -20.27L92.4 -20.27L92.4 -10.59L33.685 -10.59L47.422 3.148L40.578 9.992L15.155 -15.43L40.578 -40.852L47.422 -34.008L33.685 -20.27Z"/>
+  </g>
+  <g id="Regular-S" transform="matrix(1 0 0 1 1397 696)">
+   <path d="M90.445 -52.83L65.022 -27.408L58.178 -34.252L71.915 -47.99L13.2 -47.99L13.2 -57.67L71.915 -57.67L58.178 -71.408L65.022 -78.252L90.445 -52.83ZM33.685 -20.27L92.4 -20.27L92.4 -10.59L33.685 -10.59L47.422 3.148L40.578 9.992L15.155 -15.43L40.578 -40.852L47.422 -34.008L33.685 -20.27Z"/>
+  </g>
+  <g id="Ultralight-S" transform="matrix(1 0 0 1 506.9 696)">
+   <path d="M90.445 -52.83L65.022 -27.408L58.178 -34.252L71.915 -47.99L13.2 -47.99L13.2 -57.67L71.915 -57.67L58.178 -71.408L65.022 -78.252L90.445 -52.83ZM33.685 -20.27L92.4 -20.27L92.4 -10.59L33.685 -10.59L47.422 3.148L40.578 9.992L15.155 -15.43L40.578 -40.852L47.422 -34.008L33.685 -20.27Z"/>
+  </g>
+ </g>
+</svg>
