@@ -1,33 +1,6 @@
 import Observation
 import UserNotifications
 
-/// What an alert says.
-struct Said: Codable, Hashable {
-    let title: String
-    let text: String
-}
-
-/// Something to tell the rider about `lines` that they follow.
-private struct News {
-    /// What they'll have heard about then.
-    let ids: [String]
-    let lines: [Line]
-    let said: Said
-
-    /// Work that PTV planned can wait until they look. They won't find it on the line's screen yet, so the alert takes its words there.
-    func notice(isPlanned: Bool) -> UNNotificationContent {
-        let notice = UNMutableNotificationContent()
-        // iOS cuts a subtitle off after one line of about this many letters.
-        let fits = said.title.count <= 36
-        notice.title = list(lines.map(\.spoken))
-        if fits { notice.subtitle = said.title }
-        notice.body = fits ? said.text : [said.title, said.text].filter { !$0.isEmpty }.joined(separator: said.title.hasSuffix(".") ? " " : ". ")
-        notice.userInfo = isPlanned ? ["line": lines[0].id, "title": said.title, "text": said.text] : ["line": lines[0].id]
-        if isPlanned { notice.interruptionLevel = .passive } else { notice.sound = .default }
-        return notice
-    }
-}
-
 /// Tells the rider what's wrong on the lines that they follow, and what PTV has planned for them. Someone has to look for
 /// trouble, and iOS lets the app do that when it likes. Planned works are in the timetable, so iOS holds those alerts itself.
 @MainActor @Observable final class Watcher: NSObject, UNUserNotificationCenterDelegate {
@@ -36,6 +9,8 @@ private struct News {
     private(set) var isAllowed = false
     /// A followed line that the rider tapped an alert about, until the app shows it.
     var tapped: Screen?
+    /// Whether the rider reads trouble somewhere else, which gets it from the server.
+    @ObservationIgnored var isCovered: () -> Bool = { false }
     private let timetables: Timetables
     let now: () -> Int
     private let clock = Clock()
@@ -66,19 +41,17 @@ private struct News {
 
     /// Looks for trouble on their lines, when they're travelling.
     func look() async {
-        guard !follows.lines.isEmpty, follows.travel.contains(now()), let found = await timetables.glance({ [ids = follows.lines.map(\.line.id), now = now()] in try await $0.watch(ids, now: now) }) else { return }
-        // One fault can be a notice for each line that it's on.
-        for (said, same) in Dictionary(grouping: found.filter { follows.isNew($0.notice.id) }, by: { Said(title: $0.notice.title, text: $0.notice.rest) }) {
-            let about = same.flatMap(\.lines), news = News(ids: same.map(\.notice.id), lines: follows.lines.map(\.line).filter { about.contains($0.id) }, said: said)
-            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: news.ids[0], content: news.notice(isPlanned: false), trigger: nil))
-            follows.hear(news.ids)
+        guard !follows.lines.isEmpty, follows.travel.contains(now()), !isCovered(), let found = await timetables.glance({ [ids = follows.lines.map(\.line.id), now = now()] in try await $0.watch(ids, now: now) }) else { return }
+        for news in LineNews.about(found.filter { follows.heard.isNew($0.notice.id) }, on: follows.lines.map(\.line)) {
+            try? await UNUserNotificationCenter.current().add(news.request())
+            follows.heard.add(news.ids)
         }
     }
 
     /// Has iOS say by itself which trains buses will replace, at 6 pm the evening before that first touches the rider's travel times.
     func plan() async {
         let now = now(), trains = follows.lines.map(\.line).filter { $0.kind == .train }, center = UNUserNotificationCenter.current()
-        follows.hear(follows.planned.filter { $0.value <= now }.map(\.key))
+        follows.heard.add(follows.planned.filter { $0.value <= now }.map(\.key))
         guard let days = isAllowed && !trains.isEmpty ? await timetables.glance({ try await $0.works(trains.map(\.id), from: day(of: now) - 1) }) : [] else { return }
         center.removePendingNotificationRequests(withIdentifiers: Array(follows.planned.keys))
         follows.planned = [:]
@@ -86,7 +59,7 @@ private struct News {
             let at: Int
             let said: Said
         }
-        let told = Dictionary(grouping: days.stretches.filter { follows.isNew($0.id) }) { works in
+        let told = Dictionary(grouping: days.stretches.filter { follows.heard.isNew($0.id) }) { works in
             works.touches(follows.travel, from: now).map { first in
                 let at = max(now, time(36, on: first - 1))
                 return Told(at: at, said: Said(title: "Buses replace trains", text: works.words(at: at, clock)))
@@ -95,9 +68,9 @@ private struct News {
         for case (let told?, let same) in told {
             // The rider has changed something since, and whoever stopped this starts it again.
             if Task.isCancelled { return }
-            let news = News(ids: same.map(\.id), lines: trains.filter { line in same.contains { $0.line == line.id } }, said: told.said)
-            if told.at > now { news.ids.forEach { follows.planned[$0] = told.at } } else { follows.hear(news.ids) }
-            try? await center.add(UNNotificationRequest(identifier: news.ids[0], content: news.notice(isPlanned: true), trigger: told.at > now ? UNTimeIntervalNotificationTrigger(timeInterval: Double(told.at - now), repeats: false) : nil))
+            let news = LineNews(ids: same.map(\.id), lines: trains.filter { line in same.contains { $0.line == line.id } }, said: told.said)
+            if told.at > now { news.ids.forEach { follows.planned[$0] = told.at } } else { follows.heard.add(news.ids) }
+            try? await center.add(news.request(isPlanned: true, after: told.at > now ? UNTimeIntervalNotificationTrigger(timeInterval: Double(told.at - now), repeats: false) : nil))
         }
     }
 
@@ -107,13 +80,8 @@ private struct News {
     }
 
     nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let info = response.notification.request.content.userInfo as? [String: String] ?? [:]
-        Task { @MainActor in if let line = follows.lines.first(where: { $0.line.id == info["line"] }) { tapped = .followed(line, info["title"].map { Said(title: $0, text: info["text"] ?? "") }) } }
+        let info = response.notification.request.content.userInfo, id = info["line"] as? String, said = (info["title"] as? String).map { Said(title: $0, text: info["text"] as? String ?? "") }
+        Task { @MainActor in if let line = follows.lines.first(where: { $0.line.id == id }) { tapped = .followed(line, said) } }
         done()
     }
-}
-
-private extension Line {
-    /// Such as `Belgrave`, or `Tram 86` where a number says too little by itself.
-    var spoken: String { kind == .train || !(name.first?.isNumber ?? false) ? name : "\(kind.word.upperFirst) \(name)" }
 }

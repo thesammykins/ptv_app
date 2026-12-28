@@ -44,7 +44,12 @@ private struct Member: View {
     var body: some View {
         Form {
             if let trouble { Section { Text(trouble) } }
-            if joined.standing != .removed { Section { Button("Add a phone") { isAdding = true } } }
+            if joined.standing != .removed {
+                Section {
+                    if joined.alerts { NavigationLink { AlertsPage(push: parts.push) } label: { LabeledContent("Alerts", value: alerts) } }
+                    Button("Add a phone") { isAdding = true }
+                }
+            }
             Section {
                 Button("Leave server", role: .destructive) {
                     Task { await parts.server.leave() }
@@ -54,8 +59,17 @@ private struct Member: View {
         }
         .barTitle(joined.host)
         .task { await parts.server.check() }
+        // The first alert can take a few seconds.
+        .task {
+            while !Task.isCancelled {
+                parts.push.check()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
         .sheet(isPresented: $isAdding) { AddPhone(server: parts.server) }
     }
+
+    private var alerts: String { parts.follows.lines.isEmpty ? "" : parts.push.reader == .ntfy && !parts.push.isRefused ? "In ntfy" : parts.push.isOn ? "Within a minute" : "When iOS allows" }
 
     private var trouble: String? {
         let instead = parts.keys.live == nil ? "Times are from the timetable." : "Your own key is giving live times."
@@ -64,6 +78,32 @@ private struct Member: View {
         case .silent: return "Can’t reach it. \(instead)"
         case .removed: return "This phone was removed. \(instead)"
         }
+    }
+}
+
+/// Picks where the rider reads alerts that come from the server.
+private struct AlertsPage: View {
+    @Bindable var push: Push
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Read them in", selection: $push.reader) {
+                    Text("This app").tag(Push.Reader.app)
+                    Text("ntfy").tag(Push.Reader.ntfy)
+                }
+                .pickerStyle(.inline).labelsHidden()
+            }
+            if push.isRefused {
+                Section { Text("This server is too old for ntfy") }
+            } else if push.reader == .ntfy {
+                Section {
+                    Button { UIPasteboard.general.string = push.topic } label: { LabeledContent { Text("Copy") } label: { Text(push.topic).foregroundStyle(Color.primary) } }
+                    Link("Get ntfy", destination: URL(string: "https://apps.apple.com/app/id1625396347")!)
+                } header: { Text("Add this topic in ntfy") } footer: { Text("ntfy can read these alerts, and so can anyone who knows the topic") }
+            }
+        }
+        .barTitle("Alerts")
     }
 }
 

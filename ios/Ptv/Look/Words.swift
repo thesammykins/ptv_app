@@ -86,11 +86,6 @@ struct Clock: Equatable {
 /// The day of a service that leaves then, as riders think of it.
 func tonight(_ at: Int) -> String { (4...16).contains(hour(at)) ? "today" : "tonight" }
 
-/// Such as `Reservoir, Epping and Mernda`.
-func list(_ items: [String], and: String = "and") -> String {
-    items.count < 2 ? items.joined() : items.dropLast().joined(separator: ", ") + " \(and) " + items.last!
-}
-
 func some(_ n: Int, _ what: String) -> String { n == 1 ? "1 \(what)" : "\(n) \(what)s" }
 
 /// Whole minutes to walk somewhere, and never none.
@@ -113,12 +108,6 @@ extension Line {
 }
 
 extension Notice {
-    /// What it says after its title.
-    var rest: String {
-        let more = text.hasPrefix(title) ? String(text.dropFirst(title.count)) : text
-        return String(more.drop { $0 == "." || $0 == " " }).upperFirst
-    }
-
     /// Such as `Allow up to 30 min extra`.
     var allow: String? { extra.map { "Allow up to \($0) min extra" } }
 
@@ -127,8 +116,6 @@ extension Notice {
 }
 
 extension String {
-    var upperFirst: String { prefix(1).uppercased() + dropFirst() }
-
     fileprivate func without(suffix: String) -> String { hasSuffix(suffix) ? String(dropLast(suffix.count)) : self }
 }
 

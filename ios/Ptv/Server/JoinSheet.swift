@@ -14,7 +14,7 @@ struct JoinSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Join \(invitation.host)?").font(.plex(.title2, .bold)).padding(.top, 32)
-                Text("Whoever runs it can see which lines you look up, so roughly where you go.").foregroundStyle(.secondary)
+                Text("Whoever runs it can see which lines you look up and when you travel, so roughly where you go.").foregroundStyle(.secondary)
                 if let problem { Text(problem).foregroundStyle(.red) }
                 VStack(spacing: 4) {
                     Button(action: join) { Text(isJoining ? "Joining" : "Join").font(.plex(.headline, .semibold)).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.glassProminent).disabled(isJoining)

@@ -113,19 +113,6 @@ enum Gone: String, Codable {
     case suspended
 }
 
-/// One of PTV's notices.
-struct Notice: Codable, Hashable, Identifiable {
-    /// Stays the same while PTV changes the rest.
-    let id: String
-    /// What is wrong, in a few words. `text` can start with the same ones.
-    let title: String
-    let text: String
-    /// Whether it could spoil a trip now, and isn't work that PTV planned.
-    let trouble: Bool
-    /// Minutes that it says a trip could take on top.
-    let extra: Int?
-}
-
 /// One ride on one service. Every timetable numbers its trips differently, so don't save this.
 struct RideKey: Codable, Hashable {
     let trip: Int
@@ -163,16 +150,6 @@ struct LineAt: Encodable {
 struct Watch: Encodable {
     let lines: [String]
     let now: Int
-}
-
-struct Troubles: Decodable {
-    let troubles: [Trouble]
-}
-
-/// A notice about trouble now, and which of the lines it's about.
-struct Trouble: Decodable, Hashable {
-    let notice: Notice
-    let lines: [String]
 }
 
 /// The IDs of lines whose trains buses may replace, from the day `first` on.

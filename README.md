@@ -4,7 +4,7 @@ Apps for Victorian public transport that plan trips on the phone. They open on t
 
 Nobody needs a server. A timetable comes inside the app, so it works offline from the start, apart from the streets on the map, which come from [OpenFreeMap](https://openfreemap.org). For live delays and cancellations, people add their own free Transport Victoria Open Data key. A second free key, for PTV's Timetable API, adds notices about buses and V/Line.
 
-Someone who does run a server, with [`ptv server`](https://github.com/thesammykins/ptv_cli/blob/main/docs/server.md), can invite other phones to it. It has one set of keys for all of them, sends only the bus lines that a phone asks about, and has the timetable ready made, which is 6 MB instead of 100. When it's down, each phone carries on by itself. With the free [ntfy](https://ntfy.sh) app as well, a server can tell a phone about trouble on its rider's lines within about a minute, instead of every 15.
+Someone who does run a server, with [`ptv server`](https://github.com/thesammykins/ptv_cli/blob/main/docs/server.md), can invite other phones to it. It has one set of keys for all of them, sends only the bus lines that a phone asks about, and has the timetable ready made, which is 6 MB instead of 100. When it's down, each phone carries on by itself. A server can also tell a phone about trouble on its rider's lines within about a minute, instead of every 15. On Android that takes the free [ntfy](https://ntfy.sh) app as well.
 
 PTV publishes a new timetable about once a week. The apps look for one each day while the phone is charging on Wi-Fi, fetch the 100 MB they need of PTV's 290 MB file, and make their own timetable from that. In a timetable's last two weeks any Wi-Fi will do. If it ends before the phone has had either, opening the app fetches a new one straight away on Wi-Fi, and asks before using mobile data.
 
@@ -19,7 +19,7 @@ PTV publishes a new timetable about once a week. The apps look for one each day 
 
 The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips.
 
-The iPhone app is newer and does less. It has the lines near you, trips, saved places, and following a trip on the lock screen with a buzz before your stop. It tells you the evening before when buses will replace trains on a line you follow. It also looks for sudden trouble while you travel, but only when iOS lets it, which can be hours apart. It can join a server, which doesn't make those alerts any sooner yet. It hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses and the walks at either end of a trip, turn by turn.
+The iPhone app is newer and does less. It has the lines near you, trips, saved places, and following a trip on the lock screen with a buzz before your stop. It tells you the evening before when buses will replace trains on a line you follow. It also looks for sudden trouble while you travel, but only when iOS lets it, which can be hours apart. A server can make those alerts come within about a minute, in this app or in ntfy. In this app they come through a relay that isn't running yet, because it needs a push key from Apple. It hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses and the walks at either end of a trip, turn by turn.
 
 ## Build the Android app
 

@@ -42,8 +42,12 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
-        // The page behind a server's invitation opens the app with this.
-        .onOpenURL { if let link = Invitation($0.absoluteString) { invitation = link } }
+        .task(id: parts.push.reason) { await parts.push.tell() }
+        // The page behind a server's invitation opens the app with one, and an alert in ntfy with the other.
+        .onOpenURL { link in
+            if let found = Invitation(link.absoluteString) { invitation = found }
+            if let line = parts.follows.lines.first(where: { link.absoluteString == "ptv://line?id=\($0.line.id)" }) { parts.watcher.tapped = .followed(line, nil) }
+        }
         .font(.plex(.body))
     }
 }

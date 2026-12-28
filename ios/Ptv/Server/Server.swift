@@ -121,6 +121,14 @@ struct Invited: Decodable, Hashable {
         return try? JSONDecoder().decode(Invited.self, from: said.body)
     }
 
+    /// Asks for alerts, or for no more of them, and says whether the server will do that. Nil when nobody can say.
+    func alert(_ alerts: Alerts?) async -> Bool? {
+        guard let me = joined else { return nil }
+        var question = request(alerts == nil ? "DELETE" : "PUT", me, "/v1/phones/me/alerts")
+        question.httpBody = alerts.flatMap { try? JSONEncoder().encode($0) }
+        return await send(question).flatMap { $0.status == 204 ? true : $0.status == 400 ? false : nil }
+    }
+
     /// Leaves even when the server can't be told.
     func leave() async {
         guard let me = joined else { return }
