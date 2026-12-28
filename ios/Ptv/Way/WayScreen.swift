@@ -8,6 +8,7 @@ struct WayScreen: View {
     let now: Int
     let clock: Clock
     @State private var showsOthers = false
+    @State private var hasOpened = false
     @Environment(\.isLarge) private var isLarge
 
     private var trip: Itinerary { following.itinerary }
@@ -31,7 +32,13 @@ struct WayScreen: View {
                 rest(step)
             }
             // Keeps the vehicle in sight, with the stop that it has just left. Without room for both, what to do now matters more.
-            .onChange(of: ride?.along(now).map(Int.init), initial: true) { _, at in if !isLarge, let at { withAnimation(.move) { list.scrollTo(StopRow.stop(max(0, at - 1)), anchor: .top) } } }
+            .task(id: ride?.along(now).map(Int.init)) {
+                guard !isLarge, let at = ride?.along(now) else { return }
+                // A screen that's still opening has nothing to scroll yet.
+                if !hasOpened { try? await Task.sleep(for: .milliseconds(300)) }
+                hasOpened = true
+                withAnimation(.move) { list.scrollTo(StopRow.stop(max(0, Int(at) - 1)), anchor: .top) }
+            }
         }
         .toolbar {
             ToolbarItem(placement: .principal) { if let line { LineTitle(line: line, toward: isLarge || line.isLong ? nil : sign(step.toward)) } }

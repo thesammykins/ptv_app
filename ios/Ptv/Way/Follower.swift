@@ -11,6 +11,9 @@ struct Following: Equatable {
 
     var destination: String { stopName(to.name) }
 
+    /// How long it stays after it has ended, in seconds. Nobody knows how long a replacement bus takes.
+    var lasts: Int { itinerary.bused == nil ? 300 : 3 * 3_600 }
+
     static func == (a: Following, b: Following) -> Bool { a.itinerary == b.itinerary && a.to == b.to && a.planner === b.planner && a.change == b.change }
 
     /// The other ways that they can still take, and this one.
@@ -68,7 +71,7 @@ private extension Trip {
     func refresh() async {
         guard let before = current else { return }
         let way = before.itinerary
-        if now() > way.arrive + (way.bused == nil ? 300 : 3 * 3_600) { return stop() }
+        if now() > way.arrive + before.lasts { return stop() }
         // Someone who only has a replacement bus to take has nothing with a time.
         if way.rides.isEmpty { return }
         // Another way there can end with a walk that this one didn't have.

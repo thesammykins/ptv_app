@@ -1,7 +1,7 @@
 import CoreLocation
 import Observation
 
-/// Where the rider is, while the app is open.
+/// Where the rider is, while the app is open. During a trip it goes on after that, because iOS then lets the app go on too.
 @MainActor @Observable final class Whereabouts: NSObject, CLLocationManagerDelegate {
     enum Leave { case unasked, given, refused }
 
@@ -9,12 +9,15 @@ import Observation
     /// Nil until the phone knows.
     private(set) var here: Here?
     private let manager = CLLocationManager()
+    /// Whether to go on while the app is out of sight.
+    var goesOn = false { didSet { if goesOn != oldValue { tune() } } }
+    /// Whether the app is in sight. When it isn't, nobody needs to know exactly.
+    var isSeen = true { didSet { if isSeen != oldValue { tune() } } }
 
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-        manager.distanceFilter = 20
+        tune()
     }
 
     /// Somewhere that the rider always is.
@@ -23,6 +26,17 @@ import Observation
         self.here = here
         leave = .given
     }
+
+    /// iOS stops an app that asks for less than this in the background, or only for longer moves.
+    private func tune() {
+        manager.allowsBackgroundLocationUpdates = goesOn
+        manager.pausesLocationUpdatesAutomatically = !goesOn
+        manager.desiredAccuracy = isSeen ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyHundredMeters
+        manager.distanceFilter = goesOn ? kCLDistanceFilterNone : Self.move
+    }
+
+    /// How far the rider has to move before it matters, in metres.
+    private static let move = 20.0
 
     func ask() { manager.requestWhenInUseAuthorization() }
 
@@ -36,7 +50,10 @@ import Observation
 
     nonisolated func locationManager(_: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let last = locations.last?.coordinate else { return }
-        MainActor.assumeIsolated { here = Here(lat: last.latitude, lon: last.longitude) }
+        MainActor.assumeIsolated {
+            let next = Here(lat: last.latitude, lon: last.longitude)
+            if isSeen, here.map({ $0.metres(to: next) >= Self.move }) ?? true { here = next }
+        }
     }
 
     nonisolated func locationManager(_: CLLocationManager, didFailWithError _: any Error) {}

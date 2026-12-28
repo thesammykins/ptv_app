@@ -9,6 +9,7 @@ import Observation
     let internet = Internet()
     let timetables: Timetables
     let follower: Follower
+    let keeper: WayKeeper
     let feeds: LiveFeeds
     let streets: Streets
     let now: () -> Int
@@ -22,6 +23,7 @@ import Observation
         timetables = Timetables(inside: inside, folder: .applicationSupportDirectory.appending(path: "timetable"), published: Published(published, folder: .cachesDirectory.appending(path: "timetable")), now: now) { Planner(pack: $0, hear: feeds.latest, shared: { false }) }
         streets = Streets(internet)
         follower = Follower(timetables, streets, now: now)
+        keeper = WayKeeper(follower, whereabouts, now: now)
     }
 
     /// Trips whose walks take as long as Apple's maps say.

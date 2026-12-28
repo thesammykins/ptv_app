@@ -25,12 +25,15 @@
 			projectRoot = "";
 			targets = (
 				A00000000000000000000006 /* Ptv */,
+				A00000000000000000000034 /* Card */,
 			);
 		};
 		A00000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
 				A00000000000000000000005 /* Ptv */,
+				A00000000000000000000032 /* Card */,
+				A00000000000000000000031 /* Shared */,
 				A00000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -38,6 +41,7 @@
 		A00000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				A00000000000000000000033 /* Card.appex */,
 				A00000000000000000000004 /* Ptv.app */,
 			);
 			name = Products;
@@ -55,6 +59,97 @@
 			path = Ptv;
 			sourceTree = "<group>";
 		};
+		A00000000000000000000032 /* Card */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Card;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000031 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000033 /* Card.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = Card.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		A00000000000000000000034 /* Card */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000038 /* Build configuration list for PBXNativeTarget "Card" */;
+			buildPhases = (
+				A00000000000000000000035 /* Sources */,
+				A00000000000000000000036 /* Frameworks */,
+				A00000000000000000000037 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A00000000000000000000032 /* Card */,
+				A00000000000000000000031 /* Shared */,
+			);
+			name = Card;
+			productName = Card;
+			productReference = A00000000000000000000033 /* Card.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A00000000000000000000035 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A00000000000000000000036 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A00000000000000000000037 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0000000000000000000003B /* Card */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A0000000000000000000003C /* Card.appex in Card */,
+			);
+			name = Card;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0000000000000000000003C /* Card.appex in Card */ = {
+			isa = PBXBuildFile;
+			fileRef = A00000000000000000000033 /* Card.appex */;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		A0000000000000000000003D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000034 /* Card */;
+			targetProxy = A0000000000000000000003E /* PBXContainerItemProxy */;
+		};
+		A0000000000000000000003E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000034;
+			remoteInfo = Card;
+		};
 		A00000000000000000000006 /* Ptv */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A00000000000000000000020 /* Build configuration list for PBXNativeTarget "Ptv" */;
@@ -64,13 +159,16 @@
 				A00000000000000000000009 /* Frameworks */,
 				A0000000000000000000000A /* Resources */,
 				A0000000000000000000000B /* Timetable */,
+				A0000000000000000000003B /* Card */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A0000000000000000000003D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A00000000000000000000005 /* Ptv */,
+				A00000000000000000000031 /* Shared */,
 			);
 			name = Ptv;
 			productName = Ptv;
@@ -191,7 +289,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PTV;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you, and to start your trips from there.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you, to start your trips from there, and to go on telling you when to get off while your iPhone is locked.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -214,7 +313,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PTV;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you, and to start your trips from there.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you, to start your trips from there, and to go on telling you when to get off while your iPhone is locked.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -224,6 +324,51 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../blood/apple";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A00000000000000000000038 /* Build configuration list for PBXNativeTarget "Card" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000039 /* Debug */,
+				A0000000000000000000003A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A00000000000000000000039 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Card-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.card;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A0000000000000000000003A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Card-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.card;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;

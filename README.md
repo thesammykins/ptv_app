@@ -19,7 +19,7 @@ PTV publishes a new timetable about once a week. The apps look for one each day 
 
 The planner is written in Blood and comes from the [`ptv` command](https://github.com/thesammykins/ptv_cli), so the apps and `ptv plan` choose the same trips.
 
-The iPhone app is newer and does less. It has the lines near you, trips, saved places and following a trip while the app is open. It doesn't follow a trip on the lock screen, send alerts or join a server yet, and it hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses and the walks at either end of a trip, turn by turn.
+The iPhone app is newer and does less. It has the lines near you, trips, saved places, and following a trip on the lock screen with a buzz before your stop. It doesn't send alerts about lines or join a server yet, and it hasn't been tried on a real iPhone. Its map comes from Apple instead of OpenFreeMap, and so do addresses and the walks at either end of a trip, turn by turn.
 
 ## Build the Android app
 

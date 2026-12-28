@@ -8,6 +8,9 @@ struct RideSights: View {
     @Binding var sights: Sights?
     @State private var track: Track?
     @State private var seen: Seen?
+    /// The ride that those two are about.
+    @State private var looked: [RideKey]?
+    @Environment(\.scenePhase) private var phase
 
     private var trip: Itinerary { following.itinerary }
     private var ride: Riding? { trip.rides.first { now < $0.arrive } }
@@ -18,16 +21,16 @@ struct RideSights: View {
 
     var body: some View {
         Color.clear
-            .task(id: ride?.keys) { await look() }
+            .task(id: Watched(ride: ride?.keys, isShown: phase != .background)) { if phase != .background { await look() } }
             .task(id: feet) { await walk() }
             .onChange(of: now) { see() }
             .onChange(of: parts.whereabouts.here) { see() }
     }
 
     private func look() async {
-        (track, seen) = (nil, nil)
+        if looked != ride?.keys || track == nil { (track, seen, looked) = (nil, nil, ride?.keys) }
         guard let ride else { return see() }
-        track = try? await parts.timetables.ask(following.planner) { try await $0.track(ride.keys) }
+        if track == nil { track = try? await parts.timetables.ask(following.planner) { try await $0.track(ride.keys) } }
         while !Task.isCancelled {
             if let found = try? await parts.timetables.ask(following.planner, { try await $0.seen(ride.keys) }), !Task.isCancelled { seen = found }
             see()
@@ -73,6 +76,12 @@ struct RideSights: View {
         let next = min(Int(along) + 1, track.stops.count - 1)
         sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]])
     }
+}
+
+/// What the map looks for a vehicle by. Nobody sees it while the app is out of sight.
+private struct Watched: Hashable {
+    let ride: [RideKey]?
+    let isShown: Bool
 }
 
 extension Here {

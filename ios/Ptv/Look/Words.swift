@@ -75,7 +75,6 @@ func minutes(to at: Int, from now: Int) -> Int { max(0, (at - now) / 60) }
 func late(_ seconds: Int?) -> String? { seconds.flatMap { $0 >= 60 ? "\($0 / 60) min late" : nil } }
 
 extension Kind {
-    var word: String { rawValue }
     var words: String { word + (self == .bus || self == .coach ? "es" : "s") }
 }
 

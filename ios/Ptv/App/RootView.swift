@@ -32,8 +32,9 @@ struct RootView: View {
             // A trip that can still be brought back needs the timetable it came from.
             if phase != .background { await parts.timetables.refresh(parts.internet, isBusy: parts.follower.current != nil || screens.ended != nil || !screens.path.isEmpty) }
         }
-        .task {
-            while !Task.isCancelled {
+        .onChange(of: phase) { parts.whereabouts.isSeen = phase != .background }
+        .task(id: phase == .background) {
+            while phase != .background, !Task.isCancelled {
                 now = parts.now()
                 try? await Task.sleep(for: .seconds(5))
             }
@@ -59,6 +60,7 @@ private struct Rooms: View {
     let now: Int
     let clock: Clock
     @Environment(\.isLarge) private var isLarge
+    @Environment(\.scenePhase) private var phase
     @State private var window: Window?
     @State private var sights: Sights?
     @State private var aims = 0
@@ -89,15 +91,10 @@ private struct Rooms: View {
             stack.presentationDetents(Set(Height.allCases.map(detent)), selection: Binding { detent(screens.height) } set: { chosen in screens.height = Height.allCases.first { detent($0) == chosen } ?? .half })
                 .presentationBackgroundInteraction(.enabled(upThrough: Self.half)).interactiveDismissDisabled()
         }
-        .task(id: following == nil) {
-            while parts.follower.current != nil, !Task.isCancelled {
-                await parts.follower.refresh()
-                try? await Task.sleep(for: .seconds(30))
-            }
-        }
+        .task(id: following == nil) { await parts.keeper.run() }
         // It goes on behind the other screens, because a line that's open gets its times from here too.
-        .task(id: [parts.whereabouts.here.hashValue, parts.keys.live.hashValue, ObjectIdentifier(planner).hashValue]) {
-            while let here = parts.whereabouts.here, !Task.isCancelled {
+        .task(id: [parts.whereabouts.here.hashValue, parts.keys.live.hashValue, ObjectIdentifier(planner).hashValue, (phase == .background).hashValue]) {
+            while phase != .background, let here = parts.whereabouts.here, !Task.isCancelled {
                 if let lines = try? await parts.timetables.ask(planner, { try await $0.near(Near(lat: here.lat, lon: here.lon, now: parts.now())) }) { withAnimation(.move) { screens.nearby = lines } }
                 try? await Task.sleep(for: .seconds(30))
             }
@@ -109,6 +106,12 @@ private struct Rooms: View {
         // Lines from the last timetable mean nothing to this one.
         .onChange(of: ObjectIdentifier(planner)) { screens.nearby = nil }
         .onChange(of: following == nil) { if following == nil, screens.top == .way { screens.path = [] } }
+        // The card on the lock screen was tapped.
+        .onOpenURL { link in
+            guard link == WayCard.link, following != nil else { return }
+            showsSettings = false
+            if screens.top != .way { screens.path = [.way] }
+        }
         .sensoryFeedback(.success, trigger: following?.to.key) { $1 != nil }
     }
 

@@ -110,15 +110,6 @@ extension Place {
     var at: Here { Here(lat: lat, lon: lon) }
 }
 
-/// A vehicle on a map or a list of stops.
-struct VehicleMark: View {
-    let line: Line
-
-    var body: some View {
-        Circle().fill(line.coat).stroke(Color.item, lineWidth: 3).overlay { line.glyph.resizable().scaledToFit().padding(6).foregroundStyle(line.coatInk) }.accessibilityHidden(true)
-    }
-}
-
 extension Seen {
     var spot: Here { Here(lat: lat, lon: lon) }
 
