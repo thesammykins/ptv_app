@@ -16,9 +16,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.sammykins.ptv.R
 
 /** Android has no colour for a warning. These are as light or dark as Material's red, so they read as well on every wallpaper's colours. */
 private val AMBER = Color(0xFF914B1A)
@@ -41,33 +46,51 @@ private val ColorScheme.isDark get() = surface.luminance() < 0.5f
 /** Less important than what it sits beside. */
 val ColorScheme.quiet get() = onSurfaceVariant
 
-/** Digits of one width, so times line up and don't jump as they count down. */
-private const val TABULAR = "tnum"
+/** IBM Plex Sans, the closest free type to what's on PTV's signs. Its digits are all one width, so times line up. [width] is a percentage of the usual one. */
+@OptIn(ExperimentalTextApi::class)
+private fun plex(width: Int) =
+    FontFamily(
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+            Font(R.font.plex, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight), FontVariation.width(width.toFloat())))
+        },
+    )
+
+private val PLEX = plex(100)
+
+/** The same letters, each a little narrower than the last. */
+val NARROWER = (97 downTo 75 step 2).map(::plex)
+
+private fun type(
+    size: Int,
+    line: Int,
+    weight: FontWeight = FontWeight.Normal,
+) = TextStyle(fontFamily = PLEX, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
 
 object Type {
-    val body = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR)
-    val small = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TABULAR)
+    val body = type(15, 20)
+    val small = type(13, 18)
+    val tiny = type(12, 18)
 
     /** Whose map it is. */
-    val credit = TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
-    val field = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
-    val button = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-    val title = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
+    val credit = type(10, 14)
+    val field = type(16, 22)
+    val button = type(18, 24, FontWeight.SemiBold)
+    val title = type(22, 28, FontWeight.SemiBold)
 
     /** Where a line goes, in a list. */
-    val sign = TextStyle(fontSize = 16.sp, lineHeight = 19.sp)
+    val sign = type(16, 19, FontWeight.SemiBold)
 
     /** How long until something leaves, or when. Each is for a list and then for a line's own card. */
-    val minutes = TextStyle(fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR)
-    val time = TextStyle(fontSize = 22.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
-    val hugeMinutes = TextStyle(fontSize = 68.sp, lineHeight = 64.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR)
-    val hugeTime = TextStyle(fontSize = 52.sp, lineHeight = 64.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR)
+    val minutes = type(34, 36, FontWeight.Bold)
+    val time = type(22, 36, FontWeight.SemiBold)
+    val hugeMinutes = type(68, 64, FontWeight.Bold)
+    val hugeTime = type(52, 64, FontWeight.Bold)
 
     /** How many stops are left. */
-    val count = TextStyle(fontSize = 32.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = TABULAR)
-    val now = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-    val beside = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR)
-    val detail = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontFeatureSettings = TABULAR)
+    val count = type(32, 32, FontWeight.Bold)
+    val now = type(26, 30, FontWeight.Bold)
+    val beside = type(17, 24, FontWeight.Medium)
+    val detail = type(20, 26)
 }
 
 val LocalClock = staticCompositionLocalOf { Clock(hours24 = false) }
@@ -82,7 +105,7 @@ fun Theme(content: @Composable () -> Unit) {
         remember(context, dark) {
             if (dark) dynamicDarkColorScheme(context).copy(tertiary = AMBER_AT_NIGHT) else dynamicLightColorScheme(context).copy(tertiary = AMBER)
         }
-    MaterialExpressiveTheme(colours, MotionScheme.expressive(), typography = Typography(bodyLarge = Type.body)) {
+    MaterialExpressiveTheme(colours, MotionScheme.expressive(), typography = Typography(PLEX, bodyLarge = Type.body)) {
         CompositionLocalProvider(
             LocalContentColor provides colours.onBackground,
             LocalClock provides Clock(android.text.format.DateFormat.is24HourFormat(context)),

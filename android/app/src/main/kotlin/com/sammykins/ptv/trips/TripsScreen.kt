@@ -69,6 +69,7 @@ import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.GoButton
 import com.sammykins.ptv.ui.LineChip
 import com.sammykins.ptv.ui.LocalClock
+import com.sammykins.ptv.ui.Name
 import com.sammykins.ptv.ui.Piece
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.Title
@@ -213,7 +214,7 @@ private fun SaveButton(
 private fun Choice(
     text: String,
     modifier: Modifier = Modifier,
-) = Text(text, modifier, style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+) = Name(text, Type.body, modifier, maxLines = 1)
 
 @Composable
 private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), MaterialTheme.colorScheme.quiet, style = Type.body)

@@ -47,11 +47,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.R
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.Type
@@ -174,6 +176,7 @@ private fun rememberStreets(
             water = WATER.compositeOver(colours.item).toArgb(),
         )
     val density = LocalDensity.current.density
+    val resources = LocalResources.current
     val spring = MaterialTheme.motionScheme.slowSpatialSpec<Shift>()
     val streets = remember { Streets() }
     val shown = remember { arrayOfNulls<Any>(1) }
@@ -186,7 +189,7 @@ private fun rememberStreets(
         val needed = view.tiles(wide, high)
 
         suspend fun show(towns: Map<Tile, Town>) {
-            val next = withContext(Dispatchers.Default) { draw(view, wide, high, density, towns, lines, inks) }
+            val next = withContext(Dispatchers.Default) { draw(view, wide, high, density, towns, lines, inks, resources.getFont(R.font.plex)) }
             streets.under = streets.over
             streets.over = next
             launch {
@@ -329,7 +332,7 @@ private fun Rider() = Box(Modifier.size(20.dp).clip(CircleShape).background(Colo
 @Composable
 fun VehicleMark(line: Line) {
     Box(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.item).padding(3.dp).clip(CircleShape).background(line.coat).size(28.dp), Alignment.Center) {
-        Icon(Glyphs.of(line.kind), "The ${line.kind.word()} is here", Modifier.size(17.dp), line.coat.ink)
+        Icon(Glyphs.of(line), "The ${line.kind.word()} is here", Modifier.size(20.dp), line.coat.ink)
     }
 }
 

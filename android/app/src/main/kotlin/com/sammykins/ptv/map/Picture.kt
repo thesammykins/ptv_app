@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withRotation
 import kotlin.math.PI
@@ -59,6 +60,7 @@ fun draw(
     towns: Map<Tile, Town>,
     lines: List<List<Spot>>,
     inks: Inks,
+    typeface: Typeface,
 ): Picture {
     val bitmap = createBitmap((width * density).toInt().coerceAtLeast(1), (height * density).toInt().coerceAtLeast(1))
     val canvas = Canvas(bitmap)
@@ -103,7 +105,7 @@ fun draw(
     all(stroke.apply { strokeWidth = 1.2f * thin }, Town::railways)
 
     fun List<Spot>.pixels() = FloatArray(size * 2) { i -> (if (i % 2 == 0) this[i / 2].x * world - left else this[i / 2].y * world - top).toFloat() }
-    Names(canvas, bitmap.width, bitmap.height, density, inks, lines.map { it.pixels() }).draw(placed)
+    Names(canvas, bitmap.width, bitmap.height, density, inks, typeface, lines.map { it.pixels() }).draw(placed)
     return Picture(bitmap, view, towns.isNotEmpty())
 }
 
@@ -114,12 +116,14 @@ private class Names(
     private val height: Int,
     private val density: Float,
     inks: Inks,
+    typeface: Typeface,
     lines: List<FloatArray>,
 ) {
     private val taken = mutableListOf<RectF>()
     private val written = mutableMapOf<String, MutableList<Pair<Float, Float>>>()
     private val text =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
             textSize = 11 * density
             textAlign = Paint.Align.CENTER
             color = inks.quiet

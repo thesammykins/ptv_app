@@ -89,7 +89,7 @@ fun Strip(
     val wrong = colours.error
     val road = line.on(item)
     val coat = line.coat
-    val glyph = rememberVectorPainter(Glyphs.of(line.kind))
+    val glyph = rememberVectorPainter(Glyphs.of(line))
     val cross = rememberVectorPainter(Glyphs.Remove)
     val walk = way.walk()
     val best = way.best(now)
@@ -136,7 +136,7 @@ private fun DrawScope.mark(
         val wide = 2.dp.toPx()
         drawCircle(edge, (side - wide) / 2, middle, style = Stroke(wide))
     }
-    val inside = 13.dp.toPx()
+    val inside = side * 0.63f
     translate(middle.x - inside / 2, middle.y - inside / 2) { with(glyph) { draw(Size(inside, inside), colorFilter = ColorFilter.tint(ink)) } }
 }
 

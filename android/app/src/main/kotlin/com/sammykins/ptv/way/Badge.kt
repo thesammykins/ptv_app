@@ -20,8 +20,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.ui.Glyphs
+import com.sammykins.ptv.ui.LARGE
 import com.sammykins.ptv.ui.Rolling
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.some
@@ -98,7 +100,9 @@ fun Badge(
             }
             drawPath(path, paper)
         }
-    Box(modifier.size(96.dp), Alignment.Center) {
+    val scale = LocalDensity.current.fontScale
+    // Large text puts it on a line of its own, where it can grow with what's in it.
+    Box(modifier.size(if (scale > LARGE) 80.dp * scale else 96.dp), Alignment.Center) {
         Box(Modifier.matchParentSize().then(shape))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val moves = Modifier.travels(key, ContentScale.FillHeight, Alignment.Center, above = 2f)
@@ -106,7 +110,7 @@ fun Badge(
                 is Count.Minutes -> Rolling(if (count.left == 0L) "Now" else "${count.left}", if (count.left == 0L) Type.time else Type.count, moves, ink)
                 is Count.Stops -> Rolling("${count.left}", Type.count, moves, ink)
                 is Count.At -> Rolling(count.time, Type.time, moves, ink)
-                Count.Done -> Icon(Glyphs.Done, null, Modifier.size(64.dp), ink)
+                Count.Done -> Icon(Glyphs.Done, null, Modifier.size(34.dp), ink)
             }
             val unit = if (count is Count.Stops) some(count.left, "stop").substringAfter(' ') else if (count is Count.Minutes && count.left > 0) "min" else null
             if (unit != null) Text(unit, color = ink, style = Type.small)

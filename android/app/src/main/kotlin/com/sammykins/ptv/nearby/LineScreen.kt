@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
@@ -91,6 +90,7 @@ import com.sammykins.ptv.ui.LineKeys
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.LocalRoom
 import com.sammykins.ptv.ui.MissedStops
+import com.sammykins.ptv.ui.Name
 import com.sammykins.ptv.ui.Reach
 import com.sammykins.ptv.ui.RoundButton
 import com.sammykins.ptv.ui.SEAM
@@ -278,7 +278,7 @@ private fun Card(
         Row(Modifier.offset((-4).dp).clip(RoundedCornerShape(12.dp)).clickable(turns, "Turn around", Role.Button, onClick = onTurn).heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val title = if (way == null) "" else if (own.replaces) "Replacement bus" else if (due == null) shortName(way.bus) else sign(due.toward)
             Row(Modifier.travels(keys.sign, at = Alignment.CenterStart), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f, fill = false), style = Type.sign, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Name(title, Type.sign, Modifier.weight(1f, fill = false))
                 if (turns) Icon(Glyphs.Turn, null, Modifier.size(18.dp))
             }
         }

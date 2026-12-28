@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.planner.Call
@@ -91,7 +90,7 @@ fun StopRow(
                 }
             },
         )
-        Text(stopName(call.name), Modifier.weight(1f), name, style = Type.body, fontWeight = weight, textDecoration = if (call.passes) TextDecoration.LineThrough else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Name(stopName(call.name), Type.body.copy(fontWeight = weight, textDecoration = if (call.passes) TextDecoration.LineThrough else null), Modifier.weight(1f), name, maxLines = 1)
         if (call.passes) Text("Won’t stop", color = colours.error, style = Type.small, maxLines = 1) else note?.let { Text(it, color = colours.quiet, style = Type.small, maxLines = 1) }
     }
 }

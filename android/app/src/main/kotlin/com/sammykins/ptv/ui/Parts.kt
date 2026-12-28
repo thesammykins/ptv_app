@@ -89,13 +89,13 @@ fun LineChip(
     val (coat, fill) = if (turned) line.fill.ink to line.fill.ink else line.coat to line.fill
     val (mark, ink) = if (turned) line.fill to line.fill else coat.ink to fill.ink
     Row(modifier, Arrangement.spacedBy(space), Alignment.CenterVertically) {
-        Box(Modifier.size(side).clip(CircleShape).background(coat), Alignment.Center) { Icon(Glyphs.of(line.kind), line.kind.word(), Modifier.size(side * 0.6f), mark) }
+        Box(Modifier.size(side).clip(CircleShape).background(coat), Alignment.Center) { Icon(Glyphs.of(line), line.kind.word(), Modifier.size(side * 0.65f), mark) }
         Text(
             line.name,
-            Modifier.clip(RoundedCornerShape(7.dp)).background(fill).padding(horizontal = 7.dp, vertical = space),
+            Modifier.clip(RoundedCornerShape(7.dp)).background(fill).padding(horizontal = 8.dp, vertical = space),
             ink,
             style = style,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -109,7 +109,7 @@ fun LineAndSign(
     toward: String,
     modifier: Modifier = Modifier,
     small: Boolean = false,
-) = LineAnd(line, modifier, small) { Text(toward, style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+) = LineAnd(line, modifier, small) { Name(toward, Type.body.copy(fontWeight = FontWeight.SemiBold)) }
 
 /** A line and its [sign], which goes below when the text is large or a word of it wouldn't fit beside the line. */
 @Composable

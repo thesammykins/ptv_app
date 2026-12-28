@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -67,6 +66,7 @@ import com.sammykins.ptv.ui.LineKeys
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.LocalPassage
 import com.sammykins.ptv.ui.LocalRoom
+import com.sammykins.ptv.ui.Name
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.TextLink
 import com.sammykins.ptv.ui.Type
@@ -242,7 +242,7 @@ private fun Way(
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             val toward = if (way.bus.isNotEmpty()) shortName(way.bus) else if (near.line.replaces) list(way.ends.map(::sign)) else due?.let { sign(it.toward) }.orEmpty()
-            LineAnd(line, Modifier.weight(1f), chipModifier = Modifier.travels(keys.chip)) { Text(toward, Modifier.travels(keys.sign, at = Alignment.CenterStart), style = Type.sign, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            LineAnd(line, Modifier.weight(1f), chipModifier = Modifier.travels(keys.chip)) { Name(toward, Type.sign, Modifier.travels(keys.sign, at = Alignment.CenterStart)) }
             if (due != null) Countdown(due, now, Modifier.travels(keys.count, ContentScale.FillHeight, Alignment.CenterEnd)) else Text("No set times", style = Type.body, fontWeight = FontWeight.Medium)
         }
         Column(Modifier.travels(keys.rest)) {

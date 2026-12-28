@@ -35,7 +35,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
@@ -56,6 +55,7 @@ import com.sammykins.ptv.ui.LineAnd
 import com.sammykins.ptv.ui.LineKeys
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.LocalRoom
+import com.sammykins.ptv.ui.Name
 import com.sammykins.ptv.ui.RIDE_MAP
 import com.sammykins.ptv.ui.RoundButton
 import com.sammykins.ptv.ui.SideButton
@@ -155,7 +155,7 @@ private fun Head(
     val keys = line?.let(::LineKeys)
     Hero(keys?.card ?: "card", colour, ink, Corners(28.dp), Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
         if (step.line != null && keys != null) {
-            LineAnd(step.line, turned = true, chipModifier = Modifier.travels(keys.chip)) { Text(sign(step.toward), Modifier.travels(keys.sign, at = Alignment.CenterStart), style = Type.sign, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            LineAnd(step.line, turned = true, chipModifier = Modifier.travels(keys.chip)) { Name(sign(step.toward), Type.sign, Modifier.travels(keys.sign, at = Alignment.CenterStart)) }
         }
         val words = @Composable { modifier: Modifier ->
             Column(modifier) {
@@ -208,7 +208,7 @@ private fun Goal(
     now: Long,
     modifier: Modifier,
 ) = Row(modifier.floats().clip(CircleShape).background(MaterialTheme.colorScheme.field).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    Text(name, Modifier.weight(1f, fill = false), style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Name(name, Type.body, Modifier.weight(1f, fill = false), maxLines = 1)
     Arrival(at, was, now)
 }
 
