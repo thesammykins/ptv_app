@@ -6,14 +6,14 @@ import BackgroundTasks
     private static let name = "com.sammykins.ptv.timetable"
     private static let day: TimeInterval = 86_400
 
-    /// iOS has to hear of it before the app has finished launching.
-    static func register(_ timetables: Timetables) {
+    /// iOS has to hear of it before the app has finished launching. `then` is what to do with a newer timetable.
+    static func register(_ timetables: Timetables, then: @escaping () async -> Void) {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: name, using: .main) { task in
             // The next one is set first, in case iOS ends the app during this one.
             set(after: day, timetables)
             let work = Task {
                 let isDone = (try? await timetables.update()) != nil
-                if !isDone { set(after: day / 24, timetables) }
+                if isDone { await then() } else { set(after: day / 24, timetables) }
                 task.setTaskCompleted(success: isDone)
             }
             // iOS calls this on a thread of its own.

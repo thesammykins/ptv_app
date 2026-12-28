@@ -70,6 +70,15 @@ struct Origin: Codable, Hashable {
         }
     }
 
+    /// Asks a question with nothing on the screen, or gives nil when there's no timetable for today.
+    func glance<Answer: Sendable>(_ question: (Planner) async throws -> Answer) async -> Answer? {
+        if case .ready(let planner, _) = state { return try? await ask(planner, question) }
+        let planner = open(newest.file)
+        defer { planner.close() }
+        guard let opened = try? await planner.opened(), opened.lastDay >= today else { return nil }
+        return try? await question(planner)
+    }
+
     /// Whether the timetable ends within two weeks, which is no time to wait for a charger.
     var endsSoon: Bool { newest.origin.lastDay <= today + 14 }
 

@@ -13,13 +13,29 @@ func hour(_ time: Int) -> Int { melbourne.component(.hour, from: at(time)) }
 
 func isSameDay(_ a: Int, _ b: Int) -> Bool { melbourne.isDate(at(a), inSameDayAs: at(b)) }
 
+private let utc = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    return calendar
+}()
+
 /// Counted from 1 January 1970, as the planner counts them.
-func day(of time: Int) -> Int {
-    let parts = melbourne.dateComponents([.year, .month, .day], from: at(time))
-    var utc = Calendar(identifier: .gregorian)
-    utc.timeZone = .gmt
-    return Int(utc.date(from: parts)!.timeIntervalSince1970) / 86_400
+func day(of time: Int) -> Int { Int(utc.date(from: melbourne.dateComponents([.year, .month, .day], from: at(time)))!.timeIntervalSince1970) / 86_400 }
+
+/// When a day counted like that is some half hours old. The day after starts at 48.
+func time(_ half: Int, on day: Int) -> Int {
+    var parts = utc.dateComponents([.year, .month, .day], from: at((day + half / 48) * 86_400))
+    (parts.hour, parts.minute) = (half % 48 / 2, half % 2 * 30)
+    return Int(melbourne.date(from: parts)!.timeIntervalSince1970)
 }
+
+let week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+/// Which of the `week` it is.
+func weekday(_ day: Int) -> Int { (day + 3) % 7 }
+
+/// Such as `Sunday 10 January`.
+func fullDay(_ day: Int) -> String { "\(week[weekday(day)]) \(dayAndMonth(day))" }
 
 /// Such as `28 March`, for a day counted from 1 January 1970.
 func dayAndMonth(_ day: Int) -> String {
@@ -52,6 +68,16 @@ struct Clock: Equatable {
 
     /// Such as `5:45 pm`.
     func full(_ at: Int) -> String { hours24 ? time(at) : "\(time(at)) \(hour(at) < 12 ? "am" : "pm")" }
+
+    /// Such as `7:30 am`, from half hours after midnight.
+    func half(_ half: Int) -> String { hours24 ? "\(half / 2 % 24):\(half % 2 == 0 ? "00" : "30")" : "\((half / 2 + 11) % 12 + 1):\(half % 2 == 0 ? "00" : "30") \(half % 48 < 24 ? "am" : "pm")" }
+
+    /// Such as `7 to 9 am` or `11:30 am to 1 pm`, from half hours after midnight.
+    func between(_ from: Int, _ to: Int) -> String {
+        if hours24 { return "\(half(from)) to \(half(to))" }
+        let short = { (at: Int) in half(at).replacing(":00", with: "") }
+        return "\((from % 48 < 24) == (to % 48 < 24) ? String(short(from).dropLast(3)) : short(from)) to \(short(to))"
+    }
 
     /// Such as `5:45`, or `5:45 am` when that isn't today.
     func on(_ at: Int, now: Int) -> String { isSameDay(at, now) ? time(at) : full(at) }

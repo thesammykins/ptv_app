@@ -4,6 +4,8 @@ import SwiftUI
 /// What's open in the sheet, over the first screen.
 enum Screen: Hashable {
     case line(NearbyLine)
+    /// A line that the rider follows, and what an alert about it said.
+    case followed(FollowedLine, Said?)
     case search(Search)
     case trips
     case way
@@ -75,13 +77,14 @@ enum Height: CaseIterable { case low, half, full }
         path = [.trips]
     }
 
-    /// Shows the trip that the rider has just started. Going back from it goes to the first screen, but what's under it has to
-    /// stay until it's there, because an iPhone Duo leaves out the buttons of a screen that takes another's place.
-    func setOff() {
-        path.append(.way)
+    /// Shows a screen that has only the first one behind it. What's under it has to stay until it's there, because an iPhone
+    /// Duo leaves out the buttons of a screen that takes another's place.
+    func show(_ screen: Screen) {
+        if path == [screen] { return }
+        path.append(screen)
         Task {
             try? await Task.sleep(for: .seconds(0.7))
-            if path.count > 1, path.last == .way { withTransaction(\.disablesAnimations, true) { path = [.way] } }
+            if path.count > 1, path.last == screen { withTransaction(\.disablesAnimations, true) { path = [screen] } }
         }
     }
 

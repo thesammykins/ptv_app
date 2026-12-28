@@ -4,6 +4,7 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
+		<string>com.sammykins.ptv.lines</string>
 		<string>com.sammykins.ptv.timetable</string>
 	</array>
 	<key>UIAppFonts</key>
@@ -17,6 +18,7 @@
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>fetch</string>
 		<string>location</string>
 		<string>processing</string>
 	</array>

@@ -43,11 +43,23 @@ struct LineTitle: View {
     let line: Line
     /// Nil when it's below.
     let toward: String?
+    /// Whether `toward` is left out for want of room, on a screen that then shows it below.
+    var isCut: Binding<Bool>?
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
+        if let toward, let isCut {
+            ViewThatFits(in: .horizontal) {
+                ForEach([100, 90, 80], id: \.self) { width in both { Text(toward).font(.plex(.body, .semibold, width: width, at: size)).lineLimit(1) }.onAppear { isCut.wrappedValue = false } }
+                LineChip(line: line).onAppear { isCut.wrappedValue = true }
+            }
+        } else { both { if let toward { Name(text: toward).lineLimit(1).minimumScaleFactor(0.75) } } }
+    }
+
+    private func both(@ViewBuilder _ sign: () -> some View) -> some View {
         HStack(spacing: 8) {
             LineChip(line: line).layoutPriority(1)
-            if let toward { Name(text: toward).lineLimit(1).minimumScaleFactor(0.75) }
+            sign()
         }
     }
 }

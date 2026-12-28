@@ -233,6 +233,6 @@ struct TripsScreen: View {
         let rider = parts.whereabouts.here
         guard let to = journey.to ?? rider.map({ Place(id: "", name: here, suburb: "", railway: false, lat: $0.lat, lon: $0.lon) }) else { return }
         parts.follower.start(Following(itinerary: trip, to: to, planner: planner))
-        screens.setOff()
+        screens.show(.way)
     }
 }

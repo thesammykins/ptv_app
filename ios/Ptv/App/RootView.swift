@@ -106,13 +106,31 @@ private struct Rooms: View {
         // Lines from the last timetable mean nothing to this one.
         .onChange(of: ObjectIdentifier(planner)) { screens.nearby = nil }
         .onChange(of: following == nil) { if following == nil, screens.top == .way { screens.path = [] } }
+        // A newer timetable can have other works in it, and the rider may have changed what iOS allows.
+        .task(id: Watched(lines: parts.follows.lines, travel: parts.follows.travel, planner: ObjectIdentifier(planner), isShown: phase != .background)) {
+            await parts.watcher.check()
+            await parts.watcher.plan()
+        }
+        .onChange(of: parts.watcher.tapped, initial: true) {
+            guard let line = parts.watcher.tapped else { return }
+            (parts.watcher.tapped, showsSettings) = (nil, false)
+            screens.show(line)
+        }
         // The card on the lock screen was tapped.
         .onOpenURL { link in
             guard link == WayCard.link, following != nil else { return }
             showsSettings = false
-            if screens.top != .way { screens.path = [.way] }
+            screens.show(.way)
         }
         .sensoryFeedback(.success, trigger: following?.to.key) { $1 != nil }
+    }
+
+    /// What the alerts go by.
+    private struct Watched: Hashable {
+        let lines: [FollowedLine]
+        let travel: Travel
+        let planner: ObjectIdentifier
+        let isShown: Bool
     }
 
     private static let half = PresentationDetent.fraction(0.52)
@@ -148,7 +166,8 @@ private struct Rooms: View {
                 .navigationDestination(for: Screen.self) { screen in
                     Group {
                         switch screen {
-                        case .line(let near): LineScreen(parts: parts, planner: planner, screens: screens, near: screens.latest(near), at: screens.ways[near.line.id] ?? 0, now: now, clock: clock, sights: $sights)
+                        case .line(let near): LineScreen(parts: parts, planner: planner, screens: screens, near: screens.latest(near), at: screens.ways[near.line.id] ?? 0, now: now, clock: clock, sights: $sights) { showsSettings = true }
+                        case .followed(let followed, let said): FollowedScreen(parts: parts, planner: planner, screens: screens, followed: followed, said: said, now: now, clock: clock, sights: $sights) { showsSettings = true }
                         case .way: if let following { WayScreen(parts: parts, following: following, screens: screens, now: now, clock: clock) }
                         case .search(let search): SearchScreen(parts: parts, planner: planner, screens: screens, search: search)
                         case .trips: if let journey = screens.journey { TripsScreen(parts: parts, planner: planner, opened: opened, screens: screens, journey: journey, now: now, clock: clock, sights: $sights) }
@@ -157,7 +176,7 @@ private struct Rooms: View {
                     .onSheet()
                 }
         }
-        .sheet(isPresented: $showsSettings) { SettingsSheet(parts: parts, opened: opened) { screens.go(to: $0) } }
+        .sheet(isPresented: $showsSettings) { SettingsSheet(parts: parts, opened: opened, clock: clock) { screens.go(to: $0) } onLine: { screens.show(.followed($0, nil)) } }
     }
 
     private var tools: some View {

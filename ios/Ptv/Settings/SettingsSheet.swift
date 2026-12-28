@@ -4,9 +4,19 @@ import SwiftUI
 struct SettingsSheet: View {
     let parts: Parts
     let opened: Opened
+    let clock: Clock
     let onGo: (Place) -> Void
+    let onLine: (FollowedLine) -> Void
+    /// A line stays here after a tap on its bell, for whoever didn't mean it.
+    @State private var followed: [FollowedLine]
+    @State private var asksWhen = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+
+    init(parts: Parts, opened: Opened, clock: Clock, onGo: @escaping (Place) -> Void, onLine: @escaping (FollowedLine) -> Void) {
+        (self.parts, self.opened, self.clock, self.onGo, self.onLine) = (parts, opened, clock, onGo, onLine)
+        _followed = State(initialValue: parts.follows.lines)
+    }
 
     var body: some View {
         NavigationStack {
@@ -14,6 +24,22 @@ struct SettingsSheet: View {
                 Section {
                     NavigationLink { LiveKeyPage(keys: parts.keys, feeds: parts.feeds) } label: { LabeledContent("Live times", value: parts.keys.live == nil ? "Add key" : "On") }
                     NavigationLink { NoticesKeyPage(keys: parts.keys, feeds: parts.feeds) } label: { LabeledContent("Bus and V/Line notices", value: parts.keys.timetable == nil ? "Add key" : "On") }
+                }
+                if !followed.isEmpty {
+                    Section {
+                        if !parts.watcher.isAllowed { Button { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) } label: { LabeledContent("Alerts", value: "Not allowed") }.tint(.primary) }
+                        Button { asksWhen = true } label: { LabeledContent("Travel times", value: "\(parts.follows.travel.names)\n\(parts.follows.travel.times(clock))") }.tint(.primary)
+                        ForEach(followed, id: \.line.id) { line in
+                            HStack {
+                                Button {
+                                    dismiss()
+                                    onLine(line)
+                                } label: { LineChip(line: line.line).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                                FollowButton(watcher: parts.watcher, line: line.line, spot: line.spot).font(.title3)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
                 Section {
                     LabeledContent {
@@ -43,6 +69,7 @@ struct SettingsSheet: View {
             .barTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", image: .done) { dismiss() } } }
         }
+        .sheet(isPresented: $asksWhen) { TravelSheet(follows: parts.follows) }
     }
 }
 

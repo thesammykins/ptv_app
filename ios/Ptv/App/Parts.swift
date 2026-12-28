@@ -10,20 +10,24 @@ import Observation
     let timetables: Timetables
     let follower: Follower
     let keeper: WayKeeper
+    let follows: Follows
+    let watcher: Watcher
     let feeds: LiveFeeds
     let streets: Streets
     let now: () -> Int
 
-    init(feedsFrom: String? = nil, inside: URL = Bundle.main.resourceURL!, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.standard), now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
+    init(feedsFrom: String? = nil, inside: URL = Bundle.main.resourceURL!, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.standard), follows: Follows = Follows(.standard), now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
         let feeds = LiveFeeds(keys, from: feedsFrom)
         self.feeds = feeds
         self.whereabouts = whereabouts
         self.saved = saved
+        self.follows = follows
         self.now = now
         timetables = Timetables(inside: inside, folder: .applicationSupportDirectory.appending(path: "timetable"), published: Published(published, folder: .cachesDirectory.appending(path: "timetable")), now: now) { Planner(pack: $0, hear: feeds.latest, shared: { false }) }
         streets = Streets(internet)
         follower = Follower(timetables, streets, now: now)
         keeper = WayKeeper(follower, whereabouts, now: now)
+        watcher = Watcher(follows, timetables, now: now)
     }
 
     /// Trips whose walks take as long as Apple's maps say.
