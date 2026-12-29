@@ -111,7 +111,7 @@ fun OnTheWayScreen(
             Column(Modifier.weight(1f).arrives(1).padding(horizontal = 10.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).verticalScroll(scroll)) {
                 if (!room.tall) Box(Modifier.bleeds(10.dp)) { head() }
                 if (ride != null) LiveStops(ride, now) { y, stop -> spot = y to stop }
-                Rest(trip, step, ride, now)
+                Rest(trip, following.destination, step, ride, now)
                 Spacer(Modifier.height(FLOATING + bottomInset()))
             }
         }
@@ -184,6 +184,7 @@ private fun Head(
 @Composable
 private fun Rest(
     trip: Itinerary,
+    goal: String,
     step: Step,
     ride: Stage.Ride?,
     now: Long,
@@ -196,7 +197,7 @@ private fun Rest(
         return
     }
     val next = trip.stages.indexOf(ride) + 1
-    if (next < trip.stages.size || trip.bused != null) Column(card.padding(top = 12.dp)) { StageList(trip, next) }
+    if (next < trip.stages.size || trip.bused != null) Column(card.padding(top = 12.dp)) { StageList(trip, goal, next) }
 }
 
 /** Where the trip ends and when, over the map. */

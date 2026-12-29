@@ -29,18 +29,23 @@ sealed interface Screen {
         val away: Boolean = false,
     ) : Screen
 
-    /** Finds where to go, or where [trips] should start. With [save], the place that they choose is their home or their work. */
+    /** Finds where to go, or changes either end of [trips]. */
     data class Search(
         val trips: Trips?,
         val save: Label? = null,
+        val from: Boolean = false,
     ) : Screen
 
-    /** Starts where the rider is when [from] is null. */
+    /** Either end can be where the rider is, represented by null. */
     data class Trips(
         val from: Place?,
-        val to: Place,
+        val to: Place?,
         val time: Time = Time.Now,
-    ) : Screen
+    ) : Screen {
+        init {
+            require(from != null || to != null)
+        }
+    }
 
     data object Settings : Screen
 

@@ -201,7 +201,7 @@ private fun Ready(
                                 Screen.Nearby -> NearbyScreen(parts, planner, screens, bar, see)
                                 is Screen.Line -> LineScreen(parts, planner, screens, screen, bar, see, onGo, onFollow)
                                 is Screen.Search -> Whole { SearchScreen(parts, planner, screens, screen) }
-                                is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, bar, onGo)
+                                is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, bar, see, onGo)
                                 Screen.Settings -> Whole { SettingsScreen(parts, timetable.opened, screens, onFollow) }
                                 Screen.Server -> Whole { ServerScreen(parts, screens) }
                                 is Screen.Key -> Whole { KeyScreen(parts, screens, screen) }
@@ -250,7 +250,7 @@ private fun Ground(
     val sides = WindowInsets.safeDrawing.asPaddingValues()
     val start = sides.calculateStartPadding(LayoutDirection.Ltr)
     val above = sides.calculateTopPadding()
-    val high = if (!room.map) null else if (top is Screen.Line) LINE_MAP else if (top == Screen.OnTheWay) RIDE_MAP else null
+    val high = if (!room.map) null else if (top is Screen.Line || top is Screen.Trips) LINE_MAP else if (top == Screen.OnTheWay) RIDE_MAP else null
     val edge by animateDpAsState(if (room.wide) start + room.pane else if (high != null) above + high else 0.dp, MaterialTheme.motionScheme.slowSpatialSpec(), label = "sheet")
     val shows by remember(room) { derivedStateOf { room.wide || edge > 0.5.dp } }
     LaunchedEffect(shows) { if (!shows) onCovered() }
@@ -263,7 +263,7 @@ private fun Ground(
             if (room.wide) {
                 Rect(ROUND.value, above.value, size.width - sides.calculateEndPadding(LayoutDirection.Ltr).value, size.height - sides.calculateBottomPadding().value)
             } else {
-                Rect(0f, (above + if (last[0] == RIDE_MAP) GOAL else 0.dp).value, size.width, (above + last[0]).value)
+                Rect(0f, (above + if (last[0] == RIDE_MAP || top is Screen.Trips) GOAL else 0.dp).value, size.width, (above + last[0]).value)
             }
         CityMap(tiles, sights, size, clear, Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
     }

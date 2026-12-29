@@ -41,8 +41,9 @@ fun View.tiles(
     val zoom = floor(log2(world / SQUARE)).toInt().coerceIn(0, DEEPEST)
     val across = 1 shl zoom
     val (dx, dy) = width / world / 2 to height / world / 2
-    val columns = floor((middle.x - dx) * across).toInt()..floor((middle.x + dx) * across).toInt()
-    val rows = floor((middle.y - dy) * across).toInt()..floor((middle.y + dy) * across).toInt()
+    fun index(place: Double) = floor(place * across).toInt().coerceIn(0, across - 1)
+    val columns = index(middle.x - dx)..index(middle.x + dx)
+    val rows = index(middle.y - dy)..index(middle.y + dy)
     return rows.flatMap { y -> columns.map { x -> Tile(zoom, x, y) } }
 }
 

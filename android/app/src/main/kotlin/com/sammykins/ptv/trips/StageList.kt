@@ -45,12 +45,13 @@ import com.sammykins.ptv.way.trouble
 @Composable
 fun StageList(
     trip: Itinerary,
+    goal: String,
     from: Int = 0,
 ) = Column(Modifier.padding(bottom = 8.dp)) {
     trip.stages.forEachIndexed { i, stage ->
         if (i < from) return@forEachIndexed
         when (stage) {
-            is Stage.Walk -> WalkRow(trip, stage, trip.stages.getOrNull(i + 1) as Stage.Ride?)
+            is Stage.Walk -> WalkRow(trip, stage, trip.stages.getOrNull(i + 1) as Stage.Ride?, goal)
             is Stage.Ride -> RideRow(stage, afterWalk = trip.stages.getOrNull(i - 1) is Stage.Walk)
         }
     }
@@ -78,13 +79,14 @@ private fun WalkRow(
     trip: Itinerary,
     walk: Stage.Walk,
     next: Stage.Ride?,
+    goal: String,
 ) = StageRow(walk.depart, quiet = true, {
     val dots = PathEffect.dashPathEffect(floatArrayOf(0f, 5.dp.toPx()))
     val x = size.width / 2
     drawLine(it, Offset(x, 2.dp.toPx()), Offset(x, size.height - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round, dots)
 }) {
-    val to = next?.let { " to ${listOfNotNull(trip.elsewhere(it), it.place.replace("the bus on", "the replacement bus on")).joinToString()}" }.orEmpty()
-    Text("Walk ${walkMinutes(walk.arrive - walk.depart)} min$to", color = MaterialTheme.colorScheme.quiet, style = Type.small)
+    val to = next?.let { listOfNotNull(trip.elsewhere(it), it.place.replace("the bus on", "the replacement bus on")).joinToString() } ?: if (trip.bused == null) goal else "the replacement bus"
+    Text("Walk ${walkMinutes(walk.arrive - walk.depart)} min to $to", color = MaterialTheme.colorScheme.quiet, style = Type.small)
     next?.trouble(LocalClock.current)?.let { Warning(it) }
 }
 

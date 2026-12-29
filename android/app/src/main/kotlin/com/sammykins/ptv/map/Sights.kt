@@ -38,6 +38,8 @@ data class Sights(
     val note: String? = null,
     /** Where the rider is walking to at the end of their trip. */
     val end: Spot? = null,
+    val start: Spot? = null,
+    val walks: List<List<Spot>> = emptyList(),
 )
 
 /** A line, and the [ride] on it when it's one that the rider picked. */
@@ -71,6 +73,11 @@ sealed interface Look {
         width: Float,
         height: Float,
     ): View
+
+    /** All of a trip or a walk, including detours. */
+    data class Fit(val path: List<Spot>) : Look {
+        override fun view(width: Float, height: Float) = View.of(path, width, height, View.CLOSE * 2)
+    }
 
     /** Shows [spot], and each of the [others] that doesn't need the map to be too far out. */
     data class Around(

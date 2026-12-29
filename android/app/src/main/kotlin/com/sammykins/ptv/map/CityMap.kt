@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -35,8 +36,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -46,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.R
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.ui.Glyphs
+import com.sammykins.ptv.ui.RoundButton
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.coat
 import com.sammykins.ptv.ui.ink
@@ -69,6 +74,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -86,19 +92,28 @@ fun CityMap(
     modifier: Modifier = Modifier,
 ) {
     val colours = MaterialTheme.colorScheme
-    Box(modifier.size(size.width.dp, size.height.dp).clipToBounds().background(colours.item).clearAndSetSemantics { sights?.let { contentDescription = it.about } }) {
+    Box(modifier.size(size.width.dp, size.height.dp).clipToBounds().background(colours.item)) {
         if (sights == null) return@Box
-        val view = sights.look.view(clear.width - 2 * EDGE, clear.height - 2 * EDGE).with(size, clear)
+        val view = sights.look.view((clear.width - 2 * EDGE).coerceAtLeast(1f), (clear.height - 2 * EDGE).coerceAtLeast(1f)).with(size, clear)
         val camera = remember { Camera(view) }
-        val streets = rememberStreets(tiles, sights, view, size, camera)
-        Canvas(Modifier.fillMaxSize()) {
+        var moved by remember(sights.of) { mutableStateOf<View?>(null) }
+        val streets = rememberStreets(tiles, sights, moved ?: view, size, camera, moved != null)
+        val gestures = Modifier.pointerInput(sights.of, size) {
+            detectTransformGestures { centre, pan, zoom, _ ->
+                moved = camera.move(centre / density - size.center, pan / density, zoom)
+            }
+        }
+        Canvas(Modifier.fillMaxSize().then(gestures).clearAndSetSemantics { contentDescription = sights.about }) {
             streets.under?.let { paint(it, camera.view, 1f) }
             streets.over?.let { paint(it, camera.view, streets.fade.value) }
         }
-        Routes(sights.routes, sights.end, camera)
+        Routes(sights, camera)
         sights.rider?.let { Marker(it, camera) { Rider() } }
         for (vehicle in sights.vehicles) key(vehicle.key) { Marker(vehicle.spot, camera) { VehicleMark(vehicle.line) } }
         Notes(sights.note, streets.over?.hasTown == true, clear)
+        if (moved != null) {
+            RoundButton(Glyphs.Here, "Recenter map", Modifier.offset((clear.right - 60).dp, (clear.bottom - 84).dp)) { moved = null }
+        }
     }
 }
 
@@ -129,6 +144,18 @@ private class Camera(
     private var speed = Shift.NONE
 
     val view: View get() = to.world.let { world -> View(Spot(to.middle.x + shift.x / world, to.middle.y + shift.y / world), world * exp(shift.zoom / 100.0)) }
+
+    /** Keep the point between the fingers under them as they move apart. */
+    fun move(centre: Offset, pan: Offset, zoom: Float): View {
+        val before = view
+        val world = (before.world * zoom).coerceIn(View.CLOSE / 256, View.CLOSE * 8)
+        val x = before.middle.x + centre.x / before.world - (centre.x + pan.x) / world
+        val y = before.middle.y + centre.y / before.world - (centre.y + pan.y) / world
+        shift = Shift.NONE
+        speed = Shift.NONE
+        to = View(Spot(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0)), world)
+        return to
+    }
 
     suspend fun go(
         next: View,
@@ -165,6 +192,7 @@ private fun rememberStreets(
     view: View,
     size: Size,
     camera: Camera,
+    moved: Boolean,
 ): Streets {
     val colours = MaterialTheme.colorScheme
     val inks =
@@ -181,10 +209,10 @@ private fun rememberStreets(
     val streets = remember { Streets() }
     val shown = remember { arrayOfNulls<Any>(1) }
     val lines = sights.routes.map { it.whole }
-    LaunchedEffect(view, size, inks, lines) {
+    LaunchedEffect(sights.of, view, size, inks, lines, moved) {
         val new = streets.over == null || shown[0] != sights.of
         shown[0] = sights.of
-        if (new) launch { camera.go(view, spring) }
+        if (moved) delay(120) else if (new) launch { camera.go(view, spring) }
         val (wide, high) = size.width + 2 * SPARE to size.height + 2 * SPARE
         val needed = view.tiles(wide, high)
 
@@ -201,7 +229,7 @@ private fun rememberStreets(
         val towns = needed.map { tile -> async(Dispatchers.IO) { tiles.get(tile)?.let { tile to it } } }
         val late = withTimeoutOrNull(if (new) FIRST else PATIENCE) { towns.awaitAll() } == null
         show(needed.mapNotNull { tile -> tiles.ready(tile)?.let { tile to it } }.toMap())
-        if (!new) launch { camera.go(view, spring) }
+        if (!new && !moved) launch { camera.go(view, spring) }
         if (late) towns.awaitAll().filterNotNull().takeIf { it.isNotEmpty() }?.let { show(it.toMap()) }
     }
     return streets
@@ -241,11 +269,10 @@ private class Drawn(
 /** The ride's line draws itself out from where the rider gets on, and then follows where they get off. */
 @Composable
 private fun Routes(
-    routes: List<Route>,
-    end: Spot?,
+    sights: Sights,
     camera: Camera,
 ) {
-    val all = routes.filter { it.whole.size > 1 }.map { remember(it) { Drawn(it) } }
+    val all = sights.routes.filter { it.whole.size > 1 }.map { remember(it) { Drawn(it) } }
     val mine = all.find { it.route.ride != null }
     val reach = remember { Animatable(0f) }
     val spring = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
@@ -254,7 +281,16 @@ private fun Routes(
     val (ground, strong) = colours.item to colours.onBackground
     Canvas(Modifier.fillMaxSize()) {
         for (it in all) if (it !== mine) line(it, it.whole, it.route.line.on(ground), camera, NEARBY, 4.dp.toPx())
-        end?.let { end(center + camera.of(it) * density, ground, strong, 1f) }
+        for (walk in sights.walks) {
+            val path = Path()
+            walk.forEachIndexed { i, point ->
+                val at = center + camera.of(point) * density
+                if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
+            }
+            drawPath(path, strong, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(0f, 7.dp.toPx()))))
+        }
+        sights.start?.let { end(center + camera.of(it) * density, strong, ground, 1f) }
+        sights.end?.let { end(center + camera.of(it) * density, ground, strong, 1f) }
         if (mine == null) return@Canvas
         val colour = mine.route.line.on(ground)
         line(mine, mine.whole, colour, camera, WHOLE, 4.4.dp.toPx())

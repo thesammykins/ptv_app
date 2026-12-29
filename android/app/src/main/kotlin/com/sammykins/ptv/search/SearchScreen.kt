@@ -122,7 +122,7 @@ fun SearchScreen(
         when {
             screen.trips != null -> {
                 screens.back()
-                screens.replace(screen.trips.copy(from = place))
+                screens.replace(if (screen.from) screen.trips.copy(from = place) else screen.trips.copy(to = place))
             }
             place != null -> {
                 if (screen.save != null) parts.saved.save(place, screen.save)
@@ -131,11 +131,11 @@ fun SearchScreen(
         }
     }
     val text = typed.text.trim().toString()
-    val to = screen.trips?.to
-    val saved = parts.saved.places.filter { !it.place.isSame(to) && (text.isEmpty() || "${it.name} ${it.where}".fits(text)) }
-    val recent = if (text.isEmpty()) parts.recents.places.filter { !it.isSame(to) && parts.saved.find(it) == null } else emptyList()
-    val found = if (text.isEmpty()) emptyList() else found(text, stops?.answer, addresses, screens.here).filter { place -> !place.isSame(to) && saved.none { it.place.isSame(place) } }
-    val here = text.isEmpty() && to != null
+    val other = if (screen.from) screen.trips?.to else screen.trips?.from
+    val saved = parts.saved.places.filter { !it.place.isSame(other) && (text.isEmpty() || "${it.name} ${it.where}".fits(text)) }
+    val recent = if (text.isEmpty()) parts.recents.places.filter { !it.isSame(other) && parts.saved.find(it) == null } else emptyList()
+    val found = if (text.isEmpty()) emptyList() else found(text, stops?.answer, addresses, screens.here).filter { place -> !place.isSame(other) && saved.none { it.place.isSame(place) } }
+    val here = text.isEmpty() && other != null
     val looked = text.isNotEmpty() && stops?.text == text && addresses?.text == text
     // A list stays at its first row when others go in above it, and hides them. Asking as the rows change, before they're laid out, is the only time that it listens.
     val list = rememberLazyListState()
@@ -151,7 +151,7 @@ fun SearchScreen(
         TopBar(screens::back) {
             Field(
                 typed,
-                if (to != null) "Where from?" else screen.save?.let { "Where’s ${it.name.lowercase()}?" } ?: "Where to?",
+                if (screen.from) "Where from?" else screen.save?.let { "Where’s ${it.name.lowercase()}?" } ?: "Where to?",
                 // The first screen's dock turns into it.
                 Modifier.weight(1f).travels(FIND, null).focusRequester(focus),
             )
