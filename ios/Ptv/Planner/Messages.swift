@@ -14,6 +14,10 @@ struct Question: Encodable {
     var line: LineAt?
     var watch: Watch?
     var works: Works?
+    var lines: Lines?
+    var moving: Moving?
+    var doing: Doing?
+    var boarding: Boarding?
 }
 
 /// One step of making a timetable. Exactly one field is set.
@@ -283,6 +287,96 @@ struct Seen: Decodable, Hashable {
     let lat: Double
     let lon: Double
     let at: Int
+}
+
+/// Part of the ground.
+struct Area: Encodable, Hashable {
+    let south: Double
+    let west: Double
+    let north: Double
+    let east: Double
+}
+
+/// The bus lines in an area, or every train and tram line without one.
+struct Lines: Encodable {
+    let area: Area?
+}
+
+struct AllDrawn: Decodable {
+    let lines: [Drawn]
+}
+
+/// A line on a map of all of them.
+struct Drawn: Decodable, Hashable {
+    let line: Line
+    /// Each goes from corner to corner, with three numbers for each: latitude and longitude in hundred-thousandths of a
+    /// degree, then how far to the right to draw the line in tenths of its width. After the first corner, each number is how
+    /// much more it is than the last corner's.
+    let strokes: [[Int]]
+}
+
+/// The trains and trams on their way, with the buses in an area and those on some lines wherever they are.
+struct Moving: Encodable {
+    let now: Int
+    let area: Area?
+    let lines: [String]
+}
+
+struct Vehicles: Decodable, Hashable {
+    let lines: [Line]
+    let vehicles: [Vehicle]
+}
+
+struct Vehicle: Decodable, Hashable {
+    /// Which of `Vehicles.lines`.
+    let line: Int
+    let toward: String
+    /// What's painted on it, or empty.
+    let number: String
+    let lat: Double
+    let lon: Double
+    /// When PTV last saw it there.
+    let at: Int
+    /// Degrees clockwise from north.
+    let bearing: Int?
+    /// All of its trip.
+    let ride: RideKey
+}
+
+/// Where these vehicles stop next.
+struct Doing: Encodable {
+    let rides: [RideKey]
+    let now: Int
+}
+
+struct Done: Decodable {
+    /// In the order of `Doing.rides`, with nil for one that has finished.
+    let next: [NextStop?]
+}
+
+struct NextStop: Decodable, Hashable {
+    let stop: String
+    let at: Int
+}
+
+/// A vehicle that the rider tapped, wherever they are.
+struct Boarding: Encodable {
+    let ride: RideKey
+    let here: Here?
+    let now: Int
+}
+
+struct Boardable: Decodable, Hashable {
+    let line: Line
+    let toward: String
+    /// Every stop on its trip.
+    let calls: [Call]
+    /// The first of them that it hasn't left. It's as many as there are when it has finished.
+    let next: Int
+    /// The closest of them to the rider, when it's near enough to walk.
+    let mine: Int?
+    /// Everything that leaves there on the line, the same way.
+    let way: Way?
 }
 
 /// The best trip comes first, after the one on the buses that suddenly replace trains. `lost` has the trips that live news rules out.

@@ -6,6 +6,12 @@ enum Screen: Hashable {
     case line(NearbyLine)
     /// A line that the rider follows, and what an alert about it said.
     case followed(FollowedLine, Said?)
+    /// The trip of a vehicle that the rider tapped.
+    case service(Service)
+    /// The vehicles under a finger that covered several.
+    case services([Service])
+    /// Everything that's running on a line.
+    case running(Line)
     case search(Search)
     case trips
     case way

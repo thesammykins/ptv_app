@@ -80,6 +80,9 @@ private struct Rooms: View {
     private struct Window: Equatable {
         let size: CGSize
         let sides: EdgeInsets
+
+        /// With what's behind the clock and the home bar.
+        var whole: CGSize { CGSize(width: size.width + sides.leading + sides.trailing, height: size.height + sides.top + sides.bottom) }
     }
 
     private var following: Following? { parts.follower.current }
@@ -89,7 +92,7 @@ private struct Rooms: View {
 
     var body: some View {
         ZStack {
-            Ground(sights: sights, covered: covered, aims: aims).ignoresSafeArea()
+            Ground(sights: sights, city: parts.city, near: lines, path: screens.path, covered: covered, size: window?.whole ?? .zero, aims: aims, now: now, onTouch: touch).ignoresSafeArea()
             Color.clear.onGeometryChange(for: Window.self) { Window(size: $0.size, sides: $0.safeAreaInsets) } action: { window = $0 }.ignoresSafeArea(.keyboard)
         }
         .background { looks }
@@ -108,6 +111,9 @@ private struct Rooms: View {
                 if let lines = try? await parts.timetables.ask(planner, { try await $0.near(Near(lat: here.lat, lon: here.lon, now: parts.now())) }) { withAnimation(.move) { screens.nearby = lines } }
                 try? await Task.sleep(for: .seconds(30))
             }
+        }
+        .task(id: Looked(area: parts.city.area, buses: buses, planner: ObjectIdentifier(planner), hasLiveTimes: parts.hasLiveTimes, key: parts.keys.live, isShown: phase != .background)) {
+            if phase != .background { await parts.city.watch(parts, planner, always: buses) }
         }
         .task(id: screens.ended) {
             guard screens.ended != nil, (try? await Task.sleep(for: .seconds(8))) != nil else { return }
@@ -143,6 +149,33 @@ private struct Rooms: View {
         let isShown: Bool
     }
 
+    /// What the map's vehicles go by.
+    private struct Looked: Hashable {
+        let area: Area?
+        let buses: [String]
+        let planner: ObjectIdentifier
+        let hasLiveTimes: Bool
+        let key: String?
+        let isShown: Bool
+    }
+
+    private var lines: [Line] { screens.nearby?.map(\.line) ?? [] }
+    /// The bus lines whose vehicles matter wherever they are.
+    private var buses: [String] {
+        let open: [Line] = screens.path.compactMap { if case .service(let service) = $0 { service.line } else if case .running(let line) = $0 { line } else { nil } }
+        return Set((lines + open).filter { $0.kind == .bus }.map(\.id)).sorted()
+    }
+
+    /// A tap on the map opens what's there. On a trip, the map is only about that.
+    private func touch(_ what: Touched) {
+        switch screens.top { case .way, .trips, .search: return; default: break }
+        switch what {
+        case .services(let all): screens.path.append(all.count == 1 ? .service(all[0]) : .services(all))
+        case .line(let line): if screens.top != .running(line) { screens.path.append(.running(line)) }
+        case .nothing: if !screens.path.isEmpty { screens.path.removeLast() }
+        }
+    }
+
     private static let half = PresentationDetent.fraction(0.52)
 
     private func detent(_ height: Height) -> PresentationDetent {
@@ -166,7 +199,9 @@ private struct Rooms: View {
     /// A trip under way matters more than what else leaves near the rider. The other screens say for themselves what to show.
     @ViewBuilder private var looks: some View {
         if screens.top == nil || screens.top == .way {
-            if let following { RideSights(parts: parts, following: following, now: now, sights: $sights) } else { NearSights(parts: parts, planner: planner, screens: screens, sights: $sights) }
+            if let following { RideSights(parts: parts, following: following, now: now, sights: $sights) } else {
+                Color.clear.onChange(of: parts.whereabouts.here, initial: true) { sights = parts.whereabouts.here.map { Sights(about: "near", rider: $0, look: [$0], least: 3_300) } }
+            }
         }
     }
 
@@ -178,6 +213,9 @@ private struct Rooms: View {
                         switch screen {
                         case .line(let near): LineScreen(parts: parts, planner: planner, screens: screens, near: screens.latest(near), at: screens.ways[near.line.id] ?? 0, now: now, clock: clock, sights: $sights) { showsSettings = true }
                         case .followed(let followed, let said): FollowedScreen(parts: parts, planner: planner, screens: screens, followed: followed, said: said, now: now, clock: clock, sights: $sights) { showsSettings = true }
+                        case .service(let service): ServiceScreen(parts: parts, planner: planner, screens: screens, service: service, now: now, clock: clock, sights: $sights)
+                        case .services(let all): ServiceList(parts: parts, planner: planner, screens: screens, services: all, now: now, clock: clock, sights: $sights) { showsSettings = true }
+                        case .running(let line): ServiceList(parts: parts, planner: planner, screens: screens, line: line, services: parts.city.running(on: line), now: now, clock: clock, sights: $sights) { showsSettings = true }
                         case .way: if let following { WayScreen(parts: parts, following: following, screens: screens, now: now, clock: clock) }
                         case .search(let search): SearchScreen(parts: parts, planner: planner, screens: screens, search: search)
                         case .trips: if let journey = screens.journey { TripsScreen(parts: parts, planner: planner, opened: opened, screens: screens, journey: journey, now: now, clock: clock, sights: $sights) }

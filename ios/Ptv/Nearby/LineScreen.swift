@@ -152,7 +152,7 @@ struct LineScreen: View {
         let rider = here
         // The whole ride once they've said where they get off, and until then where they get on. A vehicle that's still a long way off would leave nothing else to see.
         let look = off == nil ? [stop] + [rider, seen?.spot].compactMap(\.self).filter { $0.isBeside(stop) } : track.stops
-        sights = Sights(about: "\(near.line.id) \(at) \(off ?? 0)", line: line, track: track, ends: off != nil, seen: seen, rider: rider, look: look)
+        sights = Sights(about: "\(near.line.id) \(at) \(off ?? 0)", line: line, track: track, ends: off != nil, names: [stopName(way?.stop ?? ""), off.map { stopName(calls[$0].name) } ?? ""], rides: due.map { [$0.ride] } ?? [], seen: seen, rider: rider, look: look)
     }
 
     private func go() {
@@ -161,12 +161,8 @@ struct LineScreen: View {
         isGoing = true
         Task {
             defer { isGoing = false }
-            let here = way.metres < far ? here : nil
-            let boarded = try? await parts.streets.settled(within: 2, feet: { (said: Boarded) in said.trip.feet }) { walked in
-                try await parts.timetables.ask(planner) { try await $0.board(ride, here: here, now: parts.now(), walked: walked.first?.seconds) }
-            }
-            guard let trip = boarded else { return }
-            parts.follower.start(Following(itinerary: Itinerary(trip.trip), to: trip.to, planner: planner))
+            guard let trip = try? await parts.board(ride, from: way.metres < far ? here : nil, planner) else { return }
+            parts.follower.start(trip)
             screens.show(.way)
         }
     }

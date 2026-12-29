@@ -90,6 +90,18 @@ final class Planner: Sendable {
     /// Where the vehicle for these rides was last seen, or nil when nobody has said.
     func seen(_ rides: [RideKey]) async throws -> Seen? { try await (ask(Question(seen: Rides(rides: rides))) as Sighting).seen }
 
+    /// Every train and tram line on a map, or the bus lines in an area.
+    func lines(in area: Area? = nil) async throws -> [Drawn] { try await (ask(Question(lines: Lines(area: area))) as AllDrawn).lines }
+
+    /// The trains and trams on their way, with the buses in an area and those on the lines with these IDs.
+    func moving(now: Int, area: Area?, lines: [String]) async throws -> Vehicles { try await ask(Question(moving: Moving(now: now, area: area, lines: lines))) }
+
+    /// Where each of these vehicles stops next, or nil for one that has finished.
+    func next(for rides: [RideKey], now: Int) async throws -> [NextStop?] { try await (ask(Question(doing: Doing(rides: rides, now: now))) as Done).next }
+
+    /// The trip that a vehicle is on, for someone at `here` who might get on.
+    func boarding(_ ride: RideKey, here: Here?, now: Int) async throws -> Boardable { try await ask(Question(boarding: Boarding(ride: ride, here: here, now: now))) }
+
     /// Finishes the question in hand and gives back the memory.
     func close() { desk.end(PlannerError("the planner is closed")) }
 

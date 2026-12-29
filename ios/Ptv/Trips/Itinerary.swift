@@ -117,13 +117,7 @@ struct Riding: Hashable {
     func counts(_ now: Int) -> Bool { late != nil && depart - now < 3_600 }
 
     /// Where it is along its stops, such as 2.5 for halfway from the third to the fourth, or nil before it leaves.
-    func along(_ now: Int) -> Double? {
-        guard now >= depart else { return nil }
-        guard let next = calls.firstIndex(where: { $0.at > now }) else { return Double(calls.count - 1) }
-        guard next > 0 else { return 0 }
-        let (from, to) = (calls[next - 1].at, calls[next].at)
-        return Double(next - 1) + Double(now - from) / Double(max(1, to - from))
-    }
+    func along(_ now: Int) -> Double? { now >= depart ? calls.along(now) : nil }
 
     fileprivate func goOn(_ next: Ride) -> Riding {
         var whole = self
@@ -134,5 +128,15 @@ struct Riding: Hashable {
         if !same { whole.parts.append(Part(line: next.line, toward: next.toward, depart: next.calls.first!.at, arrive: next.calls.last!.at)) }
         whole.calls += next.calls.dropFirst()
         return whole
+    }
+}
+
+extension [Call] {
+    /// Where a service is along its stops, such as 2.5 for halfway from the third to the fourth.
+    func along(_ now: Int) -> Double {
+        guard let next = firstIndex(where: { $0.at > now }) else { return Double(count - 1) }
+        guard next > 0 else { return 0 }
+        let (from, to) = (self[next - 1].at, self[next].at)
+        return Double(next - 1) + Double(now - from) / Double(Swift.max(1, to - from))
     }
 }

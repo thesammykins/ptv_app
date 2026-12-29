@@ -68,14 +68,19 @@ struct RideSights: View {
         guard let track, !track.stops.isEmpty else { return }
         let line = ride.part(at: now).line
         guard let along = ride.along(now) else {
-            if let foot { return sights = Sights(about: "walk \(ride.keys)", walks: walks, line: line, track: track, ends: true, seen: fresh, rider: rider, goal: goal, look: ahead(foot, rider)) }
+            if let foot { return sights = Sights(about: "walk \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: rider, goal: goal, look: ahead(foot, rider)) }
             // A vehicle that's still a long way off would leave nothing else to see.
             let near = [rider, fresh?.spot].compactMap(\.self).filter { $0.isBeside(track.stops[0]) }
-            return sights = Sights(about: "wait \(ride.keys)", walks: walks, line: line, track: track, ends: true, seen: fresh, rider: rider, goal: goal, look: [track.stops[0]] + near)
+            return sights = Sights(about: "wait \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: rider, goal: goal, look: [track.stops[0]] + near)
         }
         let next = min(Int(along) + 1, track.stops.count - 1)
-        sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]])
+        sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]])
     }
+}
+
+private extension Riding {
+    /// Where the rider gets on and off, for the map.
+    var ends: [String] { [stopName(from.name), stopName(to.name)] }
 }
 
 /// What the map looks for a vehicle by. Nobody sees it while the app is out of sight.

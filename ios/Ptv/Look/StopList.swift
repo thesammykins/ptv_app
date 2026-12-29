@@ -6,13 +6,17 @@ struct StopList<Mark: View>: View {
     let colour: Color
     let from: Double
     let to: Double
-    /// Where the rider gets off.
+    /// Where the rider gets on, when they picked that too.
+    var on: Int?
+    /// Where they get off.
     var off: Int?
     /// How far a vehicle has gone. What's behind it is over.
     var passed: Double?
     let clock: Clock
     var stays: [String] = []
     var onPick: ((Int) -> Void)?
+    /// The first stop that can be picked. By default someone gets on at the first in the list and can only pick a later one.
+    var open = 1
     @ViewBuilder let mark: Mark
     @ScaledMetric(relativeTo: .body) private var row = 42
     @Environment(\.isLarge) private var isLarge
@@ -54,9 +58,9 @@ struct StopList<Mark: View>: View {
     private func line(_ from: CGFloat, _ to: CGFloat) -> some View { Rectangle().fill(colour).frame(width: 5, height: max(0, to - from)).offset(x: rail / 2 - 2.5, y: from) }
 
     @ViewBuilder private func stop(_ i: Int) -> some View {
-        let call = calls[i], ends = i == off, over = Double(i) <= (passed ?? -1) && !ends || i > off ?? .max || call.passes
+        let call = calls[i], ends = i == off || i == on, over = Double(i) <= (passed ?? -1) && !ends || i > off ?? .max || call.passes
         let row = HStack(spacing: 12) {
-            dot(ends, over: over).frame(width: rail)
+            dot(i == off, isOn: i == on, over: over).frame(width: rail)
             Name(text: stopName(call.name), weight: ends ? .semibold : .regular).strikethrough(call.passes).lineLimit(isLarge ? 3 : 1).minimumScaleFactor(isLarge ? 0.6 : 0.8).foregroundStyle(over ? .secondary : .primary)
             Spacer(minLength: 0)
             if call.passes { Text("Won’t stop").font(.plex(.footnote)).foregroundStyle(.red) } else {
@@ -65,16 +69,16 @@ struct StopList<Mark: View>: View {
             }
         }
         .fontWeight(ends ? .semibold : .regular).frame(height: tall).contentShape(.rect)
-        if let onPick, i > 0, !call.passes {
+        if let onPick, i >= open, !call.passes {
             Button { onPick(i) } label: { row }.buttonStyle(.plain).accessibilityAddTraits(ends ? .isSelected : []).sensoryFeedback(.selection, trigger: ends)
         } else {
             row.accessibilityElement(children: .combine)
         }
     }
 
-    private func dot(_ ends: Bool, over: Bool) -> some View {
+    private func dot(_ ends: Bool, isOn: Bool, over: Bool) -> some View {
         ZStack {
-            Circle().fill(Color.item).stroke(colour.mix(with: .item, by: over ? 0.6 : 0), lineWidth: 3).frame(width: 9, height: 9)
+            Circle().fill(Color.item).stroke(colour.mix(with: .item, by: over ? 0.6 : 0), lineWidth: 3).frame(width: isOn ? 14 : 9, height: isOn ? 14 : 9)
             Circle().fill(Color(.label)).stroke(Color.item, lineWidth: 2.5).frame(width: 18, height: 18).scaleEffect(ends ? 1 : 0.01).opacity(ends ? 1 : 0)
         }
     }

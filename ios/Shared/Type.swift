@@ -7,8 +7,14 @@ extension Font {
     /// The same letters with a `width` of their own, from 100 down to 75. SwiftUI can't ask for one, so this doesn't grow by itself.
     static func plex(_ style: TextStyle, _ weight: Weight, width: CGFloat, at size: DynamicTypeSize) -> Font {
         let (apple, points) = style.apple, heavy: CGFloat = weight == .bold ? 700 : weight == .semibold ? 600 : weight == .medium ? 500 : 400
-        let cut = UIFontDescriptor(fontAttributes: [.name: "IBMPlexSans-Regular", .init(rawValue: kCTFontVariationAttribute as String): [axis("wght"): heavy, axis("wdth"): width]])
-        return Font(UIFont(descriptor: cut, size: UIFontMetrics(forTextStyle: apple).scaledValue(for: points, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size)))))
+        return Font(UIFont.plex(UIFontMetrics(forTextStyle: apple).scaledValue(for: points, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))), heavy, width: width))
+    }
+}
+
+extension UIFont {
+    /// For what UIKit draws. It doesn't grow by itself.
+    static func plex(_ size: CGFloat, _ weight: CGFloat, width: CGFloat = 100) -> UIFont {
+        UIFont(descriptor: UIFontDescriptor(fontAttributes: [.name: "IBMPlexSans-Regular", .init(rawValue: kCTFontVariationAttribute as String): [axis("wght"): weight, axis("wdth"): width]]), size: size)
     }
 
     /// The four letters that a font calls an axis, as the number that Apple wants.

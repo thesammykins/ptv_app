@@ -69,7 +69,8 @@ extension Line {
     var isLong: Bool { name.count > 14 }
 
     /// The vehicle, from the front. V/Line's trains have one of their own.
-    var glyph: Image { Image(kind == .train && !live ? .vline : ImageResource(name: kind.rawValue, bundle: .main)) }
+    var picture: ImageResource { kind == .train && !live ? .vline : ImageResource(name: kind.rawValue, bundle: .main) }
+    var glyph: Image { Image(picture) }
 }
 
 /// A line as PTV's signs have it: what kind of service it is, in a circle, and then its name in its own colour.
