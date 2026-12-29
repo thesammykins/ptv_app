@@ -124,7 +124,7 @@ fun NearbyScreen(
         }
     }
     val now = rememberNow(parts.now)
-    val sights = if (sheet != null || LocalRoom.current.wide) sightsNearby(parts, planner, screens, now) else null
+    val sights = if (sheet != null || LocalRoom.current.wide) sightsNearby(screens.here) else null
     LaunchedEffect(sights) { onSee(sights) }
     val lines = screens.nearby
     Box(Modifier.fillMaxSize()) {

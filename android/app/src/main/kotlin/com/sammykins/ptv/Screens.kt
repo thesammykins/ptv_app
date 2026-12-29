@@ -8,16 +8,24 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.sammykins.ptv.alerts.FollowedLine
 import com.sammykins.ptv.alerts.Said
+import com.sammykins.ptv.map.Network
 import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.NearbyLine
 import com.sammykins.ptv.planner.Place
 import com.sammykins.ptv.planner.Planner
+import com.sammykins.ptv.planner.RideKey
 import com.sammykins.ptv.saved.Label
 import com.sammykins.ptv.server.Invitation
 
 sealed interface Screen {
     data object Nearby : Screen
+
+    sealed interface MapPick : Screen {
+        data class Along(val line: com.sammykins.ptv.planner.Line) : MapPick
+        data class Together(val rides: List<RideKey>) : MapPick
+        data class Service(val ride: RideKey) : MapPick
+    }
 
     /** A line that the first screen showed as [near], or that the rider follows. An alert about it can have [said] why to look. */
     data class Line(
@@ -80,7 +88,10 @@ class Screens : ViewModel() {
     data class Opened(
         val number: Int,
         val screen: Screen,
-    )
+    ) {
+        /** Where they had panned before opening another sheet from the map. */
+        var map: com.sammykins.ptv.map.View? = null
+    }
 
     private var count = 0
     private val behind = mutableStateListOf(Opened(count, Screen.Nearby))
@@ -156,6 +167,8 @@ class Screens : ViewModel() {
     }
 
     private var planner: Planner? = null
+    var network = Network()
+        private set
 
     /** A line to show once there's a timetable. */
     private var asked: Screen.Line? = null
@@ -182,6 +195,7 @@ class Screens : ViewModel() {
     ) {
         if (this.planner === planner) return
         this.planner = planner
+        network = Network()
         while (canGoBack) back()
         replace(Screen.Nearby)
         nearby = null

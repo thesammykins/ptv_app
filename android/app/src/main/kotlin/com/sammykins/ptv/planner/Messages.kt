@@ -16,6 +16,10 @@ internal data class Question(
     val follow: Follow? = null,
     val track: Rides? = null,
     val seen: Rides? = null,
+    val lines: Lines? = null,
+    val moving: Moving? = null,
+    val doing: Doing? = null,
+    val boarding: Boarding? = null,
     val line: LineAt? = null,
     val watch: Watch? = null,
     val works: Works? = null,
@@ -338,6 +342,58 @@ data class Walked(
 data class Here(
     val lat: Double,
     val lon: Double,
+)
+
+@Serializable
+data class Area(val south: Double, val west: Double, val north: Double, val east: Double)
+
+@Serializable
+internal data class Lines(val area: Area?)
+
+@Serializable
+internal data class Drawn(val lines: List<DrawnLine>)
+
+@Serializable
+data class DrawnLine(val line: Line, val strokes: List<List<Int>>)
+
+@Serializable
+internal data class Moving(val now: Long, val area: Area?, val lines: List<String>)
+
+@Serializable
+data class Vehicles(val lines: List<Line>, val vehicles: List<VehicleRow>)
+
+@Serializable
+data class VehicleRow(
+    val line: Int,
+    val toward: String,
+    val number: String,
+    val lat: Double,
+    val lon: Double,
+    val at: Long,
+    val bearing: Int?,
+    val ride: RideKey,
+)
+
+@Serializable
+internal data class Doing(val rides: List<RideKey>, val now: Long)
+
+@Serializable
+internal data class Done(val next: List<Next?>)
+
+@Serializable
+data class Next(val stop: String, val at: Long)
+
+@Serializable
+internal data class Boarding(val ride: RideKey, val here: Here?, val now: Long)
+
+@Serializable
+data class Boardable(
+    val line: Line,
+    val toward: String,
+    val calls: List<Call>,
+    val next: Int,
+    val mine: Int?,
+    val way: Way?,
 )
 
 /** Rides that the rider makes without getting off. */

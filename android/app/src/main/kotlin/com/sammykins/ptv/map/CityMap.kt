@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,6 +62,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.R
+import com.sammykins.ptv.Screen
+import com.sammykins.ptv.Screen.MapPick
+import com.sammykins.ptv.Screens
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.RoundButton
@@ -69,6 +75,7 @@ import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.on
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.word
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -91,6 +98,8 @@ fun CityMap(
     size: Size,
     clear: Rect,
     bottom: () -> Float,
+    screens: Screens,
+    now: Long,
     modifier: Modifier = Modifier,
 ) {
     val colours = MaterialTheme.colorScheme
@@ -100,32 +109,72 @@ fun CityMap(
         val middle = fit.middle.copy(x = fit.middle.x + (size.center.x - clear.center.x) / fit.world)
         val view = View(middle, fit.world)
         val camera = remember { Camera(view) }
-        var moved by remember(sights.of) { mutableStateOf<View?>(null) }
+        val network = screens.network
+        val top = screens.top
+        val pick = top as? MapPick
+        val dim = top != Screen.Nearby && top !is MapPick.Together
+        val edge by rememberUpdatedState(bottom)
+        val density = LocalDensity.current.density
+        // Keep a little more than the sheet exposes, in steps so the drawing can move with it.
+        val height by remember(clear, size, density) {
+            derivedStateOf { (ceil((edge() / density + clear.top + 60) / 128) * 128).coerceAtMost(size.height) }
+        }
+        val traffic by remember(network, camera, size, top, now, clear, density) {
+            derivedStateOf { Traffic(network, camera.view, size, height, pick, dim, now) }
+        }
+        val resources = LocalResources.current
+        val text = remember(resources) { Traffic.lettering(resources.getFont(R.font.plex)) }
+        val opened = screens.shown
+        var moved by remember(sights.of, opened.number) { mutableStateOf(opened.map) }
+        LaunchedEffect(moved, view, size) { network.area = (moved ?: view).busArea(size) }
         val streets = rememberStreets(tiles, sights, moved ?: view, size, camera, moved != null)
-        val gestures = Modifier.pointerInput(sights.of, size) {
+        val gestures = Modifier.pointerInput(sights.of, size, opened.number) {
             detectTransformGestures { centre, pan, zoom, _ ->
                 moved = camera.move(centre / density - size.center, pan / density, zoom)
+            }
+        }.pointerInput(sights.of, size, top, now) {
+            if (top == Screen.OnTheWay) return@pointerInput
+            detectTapGestures { tap ->
+                val point = tap / density
+                val hit = traffic.pick(point)
+                when {
+                    hit == null -> if (pick != null) screens.back()
+                    hit is MapPick.Together && camera.view.zoom < 0.8f -> {
+                        moved = camera.move(point - size.center, size.center - point, 2.2f)
+                    }
+                    hit != top -> {
+                        opened.map = moved
+                        screens.open(hit)
+                    }
+                }
             }
         }
         // Move the map with the sheet without redrawing the streets. Stop before the rider disappears under the status bar.
         Box(Modifier.fillMaxSize().offset {
-            val height = (bottom() - clear.top * density).coerceAtLeast(84.dp.toPx())
-            IntOffset(0, (height / 2 + (clear.top - size.center.y) * density).roundToInt())
+            val visible = (bottom() - clear.top * density).coerceAtLeast(84.dp.toPx())
+            IntOffset(0, (visible / 2 + (clear.top - size.center.y) * density).roundToInt())
         }) {
             Canvas(Modifier.fillMaxSize().then(gestures).clearAndSetSemantics { contentDescription = sights.about }) {
-                streets.under?.let { paint(it, camera.view, 1f) }
-                streets.over?.let { paint(it, camera.view, streets.fade.value) }
+                clipRect(top = center.y - height * density / 2, bottom = center.y + height * density / 2) {
+                    streets.under?.let { paint(it, camera.view, 1f) }
+                    streets.over?.let { paint(it, camera.view, streets.fade.value) }
+                    scale(density, Offset.Zero) { with(traffic) { traces(colours.item) } }
+                }
             }
             Routes(sights, camera)
+            Canvas(Modifier.fillMaxSize()) {
+                scale(density, Offset.Zero) { with(traffic) { vehicles(colours.item, colours.quiet, text) } }
+            }
             sights.rider?.let { Marker(it, camera) { Rider() } }
             for (vehicle in sights.vehicles) key(vehicle.key) { Marker(vehicle.spot, camera) { VehicleMark(vehicle.line) } }
         }
-        val edge by rememberUpdatedState(bottom)
-        val density = LocalDensity.current.density
         val room by remember(clear, density) { derivedStateOf { edge() >= (clear.top + 84) * density } }
         if (room) Notes(sights.note, streets.over?.hasTown == true, clear, bottom)
-        if (room && moved != null) {
-            RoundButton(Glyphs.Here, "Recenter map", Modifier.offset { IntOffset((clear.right - 60).dp.roundToPx(), bottom().roundToInt() - 84.dp.roundToPx()) }) { moved = null }
+        if (room && (moved != null || pick != null && sights.rider != null)) {
+            RoundButton(Glyphs.Here, "Recenter map", Modifier.offset { IntOffset((clear.right - 60).dp.roundToPx(), bottom().roundToInt() - 84.dp.roundToPx()) }) {
+                opened.map = null
+                moved = if (pick != null && sights.rider != null) View(sights.rider, View.CLOSE * 0.6) else null
+            }
         }
     }
 }
@@ -219,7 +268,7 @@ private fun rememberStreets(
     LaunchedEffect(sights.of, view, size, inks, lines, moved) {
         val new = streets.over == null || shown[0] != sights.of
         shown[0] = sights.of
-        if (moved) delay(120) else if (new) launch { camera.go(view, spring) }
+        if (moved && camera.view == view) delay(120) else if (new || moved) launch { camera.go(view, spring) }
         val (wide, high) = size.width + 2 * SPARE to size.height + 2 * SPARE
         val needed = view.tiles(wide, high)
 

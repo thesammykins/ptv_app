@@ -3,16 +3,11 @@ package com.sammykins.ptv.nearby
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screens
-import com.sammykins.ptv.map.LOOK_EVERY
 import com.sammykins.ptv.map.Look
 import com.sammykins.ptv.map.Route
 import com.sammykins.ptv.map.Sights
@@ -21,8 +16,6 @@ import com.sammykins.ptv.map.Vehicle
 import com.sammykins.ptv.map.View
 import com.sammykins.ptv.map.about
 import com.sammykins.ptv.map.ago
-import com.sammykins.ptv.map.ask
-import com.sammykins.ptv.map.isFresh
 import com.sammykins.ptv.map.rememberRider
 import com.sammykins.ptv.map.rememberSeen
 import com.sammykins.ptv.map.rememberTrack
@@ -31,9 +24,7 @@ import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Planner
-import com.sammykins.ptv.planner.RideKey
 import com.sammykins.ptv.planner.Track
-import kotlinx.coroutines.delay
 
 /** One service of a line on the map, from where the rider would get on. That's near [spot]. [off] is how many stops they ride, or null before they've said. */
 @Composable
@@ -86,41 +77,13 @@ fun Track.route(
 /** Flinders Street Station, for when nobody knows where the rider is. */
 private val CITY = Here(-37.8183, 144.9671)
 
-/** Every line near the rider, and the next vehicle on each. */
-@Composable
-fun sightsNearby(
-    parts: Parts,
-    planner: Planner,
-    screens: Screens,
-    now: Long,
-): Sights? {
-    val here = screens.here?.let(::Spot) ?: return Sights("city", Look.Around(Spot(CITY), emptyList(), View.CLOSE / 16), emptyList(), emptyList(), null, "Map of Melbourne")
-    val routes = remember(planner) { mutableStateMapOf<RideKey, Route>() }
-    val vehicles = remember(planner) { mutableStateMapOf<RideKey, Vehicle>() }
-    val lines = screens.nearby.orEmpty()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val next = lines.mapNotNull { near -> near.ways.getOrNull(screens.ways[near.line.id] ?: 0)?.best(now)?.let { near.line to it.ride } }
-    LaunchedEffect(planner, next) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val rides = next.map { it.second }.toSet()
-            routes.keys.retainAll(rides)
-            vehicles.keys.retainAll(rides)
-            for ((line, ride) in next) if (ride !in routes) parts.ask(planner) { track(listOf(ride)) }?.takeIf { it.whole.isNotEmpty() }?.let { routes[ride] = Route(line, it.whole.map(::Spot)) }
-            while (true) {
-                for ((line, ride) in next) {
-                    val seen = parts.ask(planner) { seen(listOf(ride)) }?.takeIf { it.isFresh(parts.now()) }
-                    if (seen == null) vehicles -= ride else vehicles[ride] = Vehicle(ride, line, Spot(seen.here))
-                }
-                delay(LOOK_EVERY)
-            }
-        }
-    }
+fun sightsNearby(location: Here?): Sights {
+    val here = location?.let(::Spot) ?: return Sights("city", Look.Around(Spot(CITY), emptyList(), View.CLOSE / 16), emptyList(), emptyList(), null, "Map of Melbourne")
     return Sights(
         of = "near",
         look = Look.Around(here, emptyList(), View.CLOSE * 0.6),
-        // A line that comes later in the list is less often the one that people want.
-        routes = next.mapNotNull { routes[it.second] }.asReversed(),
-        vehicles = next.mapNotNull { vehicles[it.second] }.asReversed(),
+        routes = emptyList(),
+        vehicles = emptyList(),
         rider = here,
         about = "Map of the lines near you",
     )

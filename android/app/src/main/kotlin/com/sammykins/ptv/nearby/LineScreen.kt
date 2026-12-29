@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -65,6 +66,7 @@ import com.sammykins.ptv.alerts.TravelSheet
 import com.sammykins.ptv.live.hasLiveTimes
 import com.sammykins.ptv.live.hasNotices
 import com.sammykins.ptv.map.Sights
+import com.sammykins.ptv.map.ask
 import com.sammykins.ptv.planner.Boarded
 import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Due
@@ -75,6 +77,7 @@ import com.sammykins.ptv.planner.NearbyLine
 import com.sammykins.ptv.planner.Notice
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.RefusedException
+import com.sammykins.ptv.planner.RideKey
 import com.sammykins.ptv.planner.Way
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.Corners
@@ -177,8 +180,6 @@ fun LineScreen(
     // Another departure can stop at different places, so this is a name.
     var offAt by remember(way) { mutableStateOf<String?>(null) }
     val off = calls.indices.firstOrNull { it > 0 && calls[it].name == offAt && !calls[it].passes }.takeIf { due?.gone == Gone.No }
-    val scope = rememberCoroutineScope()
-    var going by remember { mutableStateOf(false) }
     val followed = parts.follows.has(own)
     var asking by remember { mutableStateOf(false) }
     DisposableEffect(off != null) {
@@ -188,26 +189,6 @@ fun LineScreen(
     val spot = screens.here.takeIf { !away } ?: screen.followed?.spot
     val sights = sightsOf(parts, planner, screens, line, due, off, away, spot, now)
     LaunchedEffect(sights) { onSee(sights) }
-    val go = {
-        if (way != null && due != null && off != null) {
-            going = true
-            scope.launch {
-                try {
-                    val ride = due.ride.copy(off = due.ride.on + off)
-                    val here = screens.here.takeIf { !away && way.metres < FAR }
-                    parts.timetables.ask(planner) {
-                        parts.streets.settled(2_000, { said: Boarded -> said.trip.feet }) { board(ride, here, parts.now(), it.firstOrNull()?.seconds) }
-                    }?.let {
-                        parts.follower.start(Following(Itinerary(it.trip), it.to, planner))
-                        screens.setOff(line)
-                        onGo()
-                    }
-                } finally {
-                    going = false
-                }
-            }
-        }
-    }
     val room = LocalRoom.current
     val head = @Composable {
         Card(line, own, near, way, due, now) {
@@ -253,14 +234,51 @@ fun LineScreen(
                 if (on && parts.follows.said == null) asking = true else if (on) onFollow()
             }
         }
-        AnimatedVisibility(off != null, Modifier.align(Alignment.BottomCenter), slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it }) {
-            FloatingRow { GoButton("Go", enabled = !going, go) }
-        }
+        val ride = if (due != null && off != null) due.ride.copy(off = due.ride.on + off) else null
+        BoardButton(parts, planner, screens, line, ride, screens.here.takeIf { !away && way != null && way.metres < FAR }, onGo)
     }
     if (asking) {
         TravelSheet(parts.follows) {
             asking = false
             onFollow()
+        }
+    }
+}
+
+/** A ride picked from either the departures or the map, with a walk only when the rider starts nearby. */
+@Composable
+internal fun BoxScope.BoardButton(
+    parts: Parts,
+    planner: Planner,
+    screens: Screens,
+    line: Line,
+    ride: RideKey?,
+    here: Here?,
+    onGo: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var going by remember { mutableStateOf(false) }
+    AnimatedVisibility(ride != null, Modifier.align(Alignment.BottomCenter), slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it }) {
+        FloatingRow {
+            GoButton("Go", enabled = !going && ride != null) {
+                if (ride == null || going) return@GoButton
+                going = true
+                val opened = screens.number
+                scope.launch {
+                    try {
+                        val result = parts.ask(planner) {
+                            parts.streets.settled(2_000, { said: Boarded -> said.trip.feet }) { board(ride, here, parts.now(), it.firstOrNull()?.seconds) }
+                        }
+                        if (result != null && screens.number == opened) {
+                            parts.follower.start(Following(Itinerary(result.trip), result.to, planner))
+                            screens.setOff(line)
+                            onGo()
+                        }
+                    } finally {
+                        going = false
+                    }
+                }
+            }
         }
     }
 }

@@ -47,15 +47,15 @@ enum class Height { Full, Half, Low }
 
 /** Distance from the top of the safe area to the sheet, in pixels. The dock and any trip in progress stay put. */
 @Composable
-fun rememberNearbySheet(bar: Dp): AnchoredDraggableState<Height> {
+fun rememberNearbySheet(bar: Dp, detail: Boolean = false): AnchoredDraggableState<Height> {
     val state = rememberSaveable(saver = AnchoredDraggableState.Saver<Height>()) { AnchoredDraggableState(Height.Half) }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val room = LocalWindowInfo.current.containerDpSize.height - insets.calculateTopPadding() - insets.calculateBottomPadding()
     val anchors = with(LocalDensity.current) {
         DraggableAnchors {
-            Height.Full at TOP.toPx()
-            Height.Half at (room / 2).toPx()
-            Height.Low at (room - 104.dp - bar).toPx()
+            Height.Full at (if (detail) 68.dp else TOP).toPx()
+            Height.Half at (room * if (detail) 0.42f else 0.5f).toPx()
+            Height.Low at (room - if (detail) 176.dp else 104.dp + bar).toPx()
         }
     }
     if (state.anchors != anchors) state.updateAnchors(anchors, state.settledValue)
@@ -66,10 +66,11 @@ fun rememberNearbySheet(bar: Dp): AnchoredDraggableState<Height> {
 @Composable
 fun NearbySheet(
     sheet: AnchoredDraggableState<Height>?,
+    detail: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     if (sheet == null) {
-        Column(Modifier.fillMaxSize().padding(top = 10.dp)) { content() }
+        Column(Modifier.fillMaxSize().padding(top = if (detail) 68.dp else 10.dp)) { content() }
         return
     }
     val scope = rememberCoroutineScope()
@@ -81,12 +82,12 @@ fun NearbySheet(
         return true
     }
     Column(
-        Modifier.fillMaxSize().padding(top = TOP).offset { IntOffset(0, sheet.requireOffset().roundToInt() - TOP.roundToPx()) }
+        Modifier.fillMaxSize().padding(top = if (detail) 68.dp else TOP).offset { IntOffset(0, (sheet.requireOffset() - sheet.anchors.positionOf(Height.Full)).roundToInt()) }
             .anchoredDraggable(sheet, Orientation.Vertical, flingBehavior = fling),
     ) {
         Box(
             Modifier.fillMaxWidth().height(20.dp).arrives().semantics {
-                contentDescription = "Nearby lines"
+                contentDescription = if (detail) "Vehicles and stops" else "Nearby lines"
                 if (height != Height.Full) expand { move(if (height == Height.Low) Height.Half else Height.Full) }
                 if (height != Height.Low) collapse { move(if (height == Height.Full) Height.Half else Height.Low) }
             }.clickable(interactionSource = null, indication = null) { move(if (height == Height.Half) Height.Full else Height.Half) },
@@ -95,7 +96,9 @@ fun NearbySheet(
             Box(Modifier.size(36.dp, 4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f), CircleShape))
         }
         val open by remember(sheet) { derivedStateOf { sheet.requireOffset() < sheet.anchors.positionOf(Height.Low) } }
-        if (open) {
+        if (detail) {
+            content()
+        } else if (open) {
             Column(Modifier.graphicsLayer { alpha = ((sheet.anchors.positionOf(Height.Low) - sheet.requireOffset()) / 64.dp.toPx()).coerceIn(0f, 1f) }) { content() }
         }
     }

@@ -119,6 +119,15 @@ class Planner(
     /** Where the vehicle for these rides was last seen, or null when nobody has said. */
     suspend fun seen(rides: List<RideKey>): Seen? = ask<Sighting>(Question(seen = Rides(rides))).seen
 
+    /** Every rail line, or the buses in an area. */
+    suspend fun lines(area: Area? = null): List<DrawnLine> = ask<Drawn>(Question(lines = Lines(area))).lines
+
+    suspend fun moving(now: Long, area: Area?, lines: List<String>): Vehicles = ask(Question(moving = Moving(now, area, lines)))
+
+    suspend fun doing(rides: List<RideKey>, now: Long): List<Next?> = ask<Done>(Question(doing = Doing(rides, now))).next
+
+    suspend fun boarding(ride: RideKey, here: Here?, now: Long): Boardable = ask(Question(boarding = Boarding(ride, here, now)))
+
     private fun Trip.sent() = legs.map { FollowLeg(it.walk, it.foot, it.ride?.key) }
 
     /** Finishes the question in hand and gives back the memory. */

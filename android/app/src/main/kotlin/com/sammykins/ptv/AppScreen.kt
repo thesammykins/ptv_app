@@ -75,9 +75,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sammykins.ptv.live.KeyScreen
 import com.sammykins.ptv.map.CityMap
 import com.sammykins.ptv.map.Sights
-import com.sammykins.ptv.map.Tiles
+import com.sammykins.ptv.map.Listen
+import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.nearby.Height
 import com.sammykins.ptv.nearby.LineScreen
+import com.sammykins.ptv.nearby.MapScreen
 import com.sammykins.ptv.nearby.NearbyScreen
 import com.sammykins.ptv.nearby.rememberNearbySheet
 import com.sammykins.ptv.search.SearchScreen
@@ -183,8 +185,9 @@ private fun Ready(
     // The bar lies over the screens, and only those that show it leave room. Then one on its way out doesn't jump.
     var barHeight by remember { mutableIntStateOf(0) }
     val sheet = if (room.map) rememberNearbySheet(with(LocalDensity.current) { if (following == null) 0.dp else barHeight.toDp() }) else null
+    val detail = if (room.map && screens.top is Screen.MapPick) androidx.compose.runtime.key(screens.number) { rememberNearbySheet(0.dp, detail = true) } else null
     SharedTransitionLayout(Modifier.fillMaxSize()) {
-        Ground(parts.tiles, sights, screens.top, sheet) { sights = null }
+        Ground(parts, planner, sights, screens, detail ?: sheet) { sights = null }
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).width(room.pane).fillMaxHeight()) {
             AnimatedContent(screens.shown, Modifier.fillMaxSize(), { move(motion, shift) }, contentKey = { it.number }, label = "screen") { (number, screen) ->
                 val on = number == screens.number
@@ -204,6 +207,7 @@ private fun Ready(
                         Box(if (on && settled.value) Modifier else Modifier.untouchable()) {
                             when (screen) {
                                 Screen.Nearby -> NearbyScreen(parts, planner, screens, bar, sheet, see)
+                                is Screen.MapPick -> MapScreen(parts, planner, screens, screen, detail, see, onGo)
                                 is Screen.Line -> LineScreen(parts, planner, screens, screen, bar, see, onGo, onFollow)
                                 is Screen.Search -> Whole { SearchScreen(parts, planner, screens, screen) }
                                 is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, bar, see, onGo)
@@ -245,12 +249,15 @@ private fun carries(
  */
 @Composable
 private fun Ground(
-    tiles: Tiles,
+    parts: Parts,
+    planner: Planner,
     sights: Sights?,
-    top: Screen,
+    screens: Screens,
     sheet: AnchoredDraggableState<Height>?,
     onCovered: () -> Unit,
 ) {
+    val top = screens.top
+    val draggable = top == Screen.Nearby || top is Screen.MapPick
     val room = LocalRoom.current
     val window = LocalWindowInfo.current.containerDpSize
     val sides = WindowInsets.safeDrawing.asPaddingValues()
@@ -260,14 +267,14 @@ private fun Ground(
     val half = with(density) { sheet?.anchors?.positionOf(Height.Half)?.toDp() }
     val high = when {
         !room.map -> null
-        top == Screen.Nearby -> half
+        draggable -> half
         top is Screen.Line || top is Screen.Trips -> LINE_MAP
         top == Screen.OnTheWay -> RIDE_MAP
         else -> null
     }
     val motion = MaterialTheme.motionScheme
     val base by animateDpAsState(if (room.wide) start + room.pane else if (high != null) above + high else 0.dp, motion.slowSpatialSpec(), label = "sheet")
-    val nearby by animateFloatAsState(if (top == Screen.Nearby) 1f else 0f, motion.slowSpatialSpec(), label = "nearby")
+    val nearby by animateFloatAsState(if (draggable) 1f else 0f, motion.slowSpatialSpec(), label = "nearby")
     // Follow the finger directly. Only animate the handover to another screen.
     val edge = {
         with(density) {
@@ -289,7 +296,8 @@ private fun Ground(
                 Rect(0f, (above + if (last[0] == RIDE_MAP || top is Screen.Trips) GOAL else 0.dp).value, size.width, (above + last[0]).value)
             }
         val bottom = { if (room.wide) clear.bottom * density.density else edge() }
-        CityMap(tiles, sights, size, clear, bottom, Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
+        screens.network.Listen(parts, planner, screens)
+        CityMap(parts.tiles, sights, size, clear, bottom, screens, rememberNow(parts.now), Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
     }
     val colour = MaterialTheme.colorScheme.ground
     val surface = if (room.wide) Modifier.width(start + room.pane).fillMaxHeight() else Modifier.fillMaxSize().offset { IntOffset(0, edge().toInt()) }
