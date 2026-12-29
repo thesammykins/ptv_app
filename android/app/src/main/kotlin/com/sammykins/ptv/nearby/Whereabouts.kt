@@ -9,6 +9,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
 import android.os.SystemClock
+import androidx.annotation.RequiresPermission
 import com.sammykins.ptv.planner.Here
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -20,6 +21,9 @@ interface Whereabouts {
 
     /** Null when the phone can't tell. */
     suspend fun find(): Here?
+
+    /** Where the phone last was, as far as it knows without looking, or null when nobody has looked for a while. */
+    fun last(): Here?
 }
 
 class PhoneWhereabouts(
@@ -33,7 +37,7 @@ class PhoneWhereabouts(
     override suspend fun find(): Here? {
         if (!allowed) return null
         val source = SOURCES.firstOrNull { locations.isProviderEnabled(it) } ?: return null
-        val last = SOURCES.mapNotNull { locations.getLastKnownLocation(it) }.minByOrNull { it.age() }
+        val last = latest()
         if (last != null && last.age() < FRESH) return last.here()
         val now =
             withTimeoutOrNull(PATIENCE) {
@@ -45,6 +49,12 @@ class PhoneWhereabouts(
             }
         return (now ?: last?.takeIf { it.age() < STALE })?.here()
     }
+
+    @SuppressLint("MissingPermission")
+    override fun last(): Here? = if (allowed) latest()?.takeIf { it.age() < STALE }?.here() else null
+
+    @RequiresPermission(anyOf = [ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION])
+    private fun latest() = SOURCES.mapNotNull { locations.getLastKnownLocation(it) }.minByOrNull { it.age() }
 
     private fun Location.age() = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000
 

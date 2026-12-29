@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 int32_t ptvandroid_run(const uint8_t *pack, size_t size);
+int32_t ptvandroid_glance(const uint8_t *pack, size_t size);
 int32_t ptvandroid_prepare(void);
 int32_t blood_thread_enter(void);
 void blood_thread_leave(void);
@@ -66,15 +67,15 @@ static void fail(JNIEnv *e, const char *why) {
     if (type != NULL) (*e)->ThrowNew(e, type, why);
 }
 
-// Runs one of the two exports on this thread. Without a timetable it's the one that makes one.
-static jint serve(JNIEnv *e, jobject self, const uint8_t *pack, size_t size) {
+// Runs one of the three exports on this thread. Without a timetable it's the one that makes one.
+static jint serve(JNIEnv *e, jobject self, int32_t (*reads)(const uint8_t *, size_t), const uint8_t *pack, size_t size) {
     env = e;
     planner = self;
     if (blood_thread_enter() != 0) {
         fail(e, "the planner can't start");
         return 0;
     }
-    int32_t ended = pack != NULL ? ptvandroid_run(pack, size) : ptvandroid_prepare();
+    int32_t ended = reads != NULL ? reads(pack, size) : ptvandroid_prepare();
     if (ended == 0) {
         char why[256];
         const char *trap = blood_last_trap_msg();
@@ -85,9 +86,9 @@ static jint serve(JNIEnv *e, jobject self, const uint8_t *pack, size_t size) {
     return ended;
 }
 
-static jint prepare(JNIEnv *e, jobject self) { return serve(e, self, NULL, 0); }
+static jint prepare(JNIEnv *e, jobject self) { return serve(e, self, NULL, NULL, 0); }
 
-static jint run(JNIEnv *e, jobject self, jstring path) {
+static jint read_pack(JNIEnv *e, jobject self, jstring path, int32_t (*reads)(const uint8_t *, size_t)) {
     const char *name = (*e)->GetStringUTFChars(e, path, NULL);
     if (name == NULL) return 0;
     int file = open(name, O_RDONLY | O_CLOEXEC);
@@ -104,10 +105,14 @@ static jint run(JNIEnv *e, jobject self, jstring path) {
         fail(e, "there isn't room for the timetable");
         return 0;
     }
-    jint ended = serve(e, self, pack, (size_t)about.st_size);
+    jint ended = serve(e, self, reads, pack, (size_t)about.st_size);
     munmap(pack, (size_t)about.st_size);
     return ended;
 }
+
+static jint run(JNIEnv *e, jobject self, jstring path) { return read_pack(e, self, path, ptvandroid_run); }
+
+static jint glance(JNIEnv *e, jobject self, jstring path) { return read_pack(e, self, path, ptvandroid_glance); }
 
 int32_t ptvandroid_load(uint64_t from) {
     JavaVM *vm = (JavaVM *)(uintptr_t)from;
@@ -119,7 +124,7 @@ int32_t ptvandroid_load(uint64_t from) {
     hear_method = (*e)->GetMethodID(e, type, "hear", "([B)[B");
     answer_method = (*e)->GetMethodID(e, type, "answer", "([B)V");
     if (next_method == NULL || hear_method == NULL || answer_method == NULL) return JNI_ERR;
-    const JNINativeMethod natives[] = {{"run", "(Ljava/lang/String;)I", (void *)run}, {"prepare", "()I", (void *)prepare}};
-    if ((*e)->RegisterNatives(e, type, natives, 2) != JNI_OK) return JNI_ERR;
+    const JNINativeMethod natives[] = {{"run", "(Ljava/lang/String;)I", (void *)run}, {"look", "(Ljava/lang/String;)I", (void *)glance}, {"prepare", "()I", (void *)prepare}};
+    if ((*e)->RegisterNatives(e, type, natives, 3) != JNI_OK) return JNI_ERR;
     return JNI_VERSION_1_6;
 }

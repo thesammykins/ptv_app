@@ -60,7 +60,7 @@ fn line(mut t: ptv.pack.Timetable, zone: time.TimeZone, l: LineAt) -> str needs 
     let buses = bus_lines(t.net, only)
     // A line that has finished for the day shows when it starts again.
     for ahead in [AHEAD, NEXT_DAY] {
-        let found = ptv.nearby.lines(mut t, zone, ptv.pack.Point { lat: l.lat, lon: l.lon }, EARTH, only, l.now, ahead, MOST, notices, { f => hear(f, buses) })
+        let found = ptv.nearby.lines(mut t, zone, ptv.pack.Point { lat: l.lat, lon: l.lon }, EARTH, only, l.now, ahead, MOST, notices, { f => hear_only(f, buses) })
         // The trains, or the buses that stand in for all of them.
         found.sort_by_key { x => ptv.lookup.is_replacement(t.net.routes[x.route]) }
         if !found.is_empty() { return std.json.encode(nearby_line(t, found[0], notices)) }

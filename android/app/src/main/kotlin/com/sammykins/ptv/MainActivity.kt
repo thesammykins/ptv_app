@@ -9,11 +9,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.viewModels
+import com.sammykins.ptv.alerts.FollowedLine
 import com.sammykins.ptv.alerts.Said
 import com.sammykins.ptv.alerts.WatchJob
 import com.sammykins.ptv.server.Invitation
 import com.sammykins.ptv.ui.Theme
 import com.sammykins.ptv.way.WayService
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity() {
     private val askToNotify = registerForActivityResult(RequestPermission()) { watch(changed = true) }
@@ -27,6 +30,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             if (intent.action == WAYS) screens.otherWays = true
             if (intent.action == LINE) openLine(intent)
+            if (intent.action == NEARBY) openNearby(intent)
             if (intent.action == Intent.ACTION_VIEW) openLink(intent)
         }
         watch(changed = false)
@@ -37,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == LINE) openLine(intent)
+        if (intent.action == NEARBY) openNearby(intent)
         if (intent.action == Intent.ACTION_VIEW) openLink(intent)
         if (intent.action != WAY && intent.action != WAYS || parts.follower.current.value == null) return
         screens.otherWays = intent.action == WAYS
@@ -53,6 +58,19 @@ class MainActivity : ComponentActivity() {
     private fun openLine(intent: Intent) {
         val followed = parts.follows.lines.find { it.line.id == intent.getStringExtra(LINE_ID) } ?: return
         screens.openLine(followed, intent.getStringArrayExtra(SAID)?.let { (title, text) -> Said(title, text) })
+    }
+
+    /** A line on the home screen's widget. */
+    private fun openNearby(intent: Intent) {
+        val line =
+            try {
+                Json.decodeFromString<FollowedLine>(intent.getStringExtra(LINE_ID) ?: return)
+            } catch (_: SerializationException) {
+                // Another version of the app drew the widget.
+                return
+            }
+        screens.directions[line.line.id] = intent.getIntExtra(DIRECTION, 0)
+        screens.openLine(line)
     }
 
     private fun watch(changed: Boolean) = WatchJob.schedule(this, parts.follows, parts.now(), changed)
@@ -72,6 +90,10 @@ class MainActivity : ComponentActivity() {
         const val LINE = "com.sammykins.ptv.LINE"
         const val LINE_ID = "line"
         const val SAID = "said"
+
+        /** Shows a line from a widget, facing the same [DIRECTION]. */
+        const val NEARBY = "com.sammykins.ptv.NEARBY"
+        const val DIRECTION = "direction"
 
         const val WAY = "com.sammykins.ptv.WAY"
 

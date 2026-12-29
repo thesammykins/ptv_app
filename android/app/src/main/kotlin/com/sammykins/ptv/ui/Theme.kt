@@ -1,5 +1,6 @@
 package com.sammykins.ptv.ui
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -95,16 +96,19 @@ object Type {
 
 val LocalClock = staticCompositionLocalOf { Clock(hours24 = false) }
 
+/** The colours of the phone's wallpaper. */
+fun colours(
+    context: Context,
+    dark: Boolean,
+): ColorScheme = if (dark) dynamicDarkColorScheme(context).copy(tertiary = AMBER_AT_NIGHT) else dynamicLightColorScheme(context).copy(tertiary = AMBER)
+
 /** Material Expressive in the colours of the phone's wallpaper, and light or dark as the phone is. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Theme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
-    val colours =
-        remember(context, dark) {
-            if (dark) dynamicDarkColorScheme(context).copy(tertiary = AMBER_AT_NIGHT) else dynamicLightColorScheme(context).copy(tertiary = AMBER)
-        }
+    val colours = remember(context, dark) { colours(context, dark) }
     MaterialExpressiveTheme(colours, MotionScheme.expressive(), typography = Typography(PLEX, bodyLarge = Type.body)) {
         CompositionLocalProvider(
             LocalContentColor provides colours.onBackground,

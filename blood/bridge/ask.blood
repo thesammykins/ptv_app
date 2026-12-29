@@ -63,10 +63,20 @@ fn refused(why: str) -> str { std.json.encode(Refused { error: why.clone() }) }
 /// Asks the app for a live feed. It has a few seconds to answer. The feeds about buses are many times the size of the
 /// others, so a server sends only these lines. PTV sends them all.
 fn hear(f: ptv.realtime.Feed, buses: [str]) -> Option<ptv.realtime.Snapshot> needs { Phone } {
-    let .Some(said) = fetched(if f.network == "bus" { "${f.url()}?lines=${std.text.join(buses.to_vec(), ",")}" } else { f.url() }) else { return .None }
+    let .Some(said) = fetched(address(f, buses)) else { return .None }
     let now = ptv.realtime.read(said) catch { ptv.realtime.Broken {} => return .None }
     .Some(now)
 }
+
+/// The same, for an answer that never needs any other bus. Reading all of them takes most of a widget's memory.
+fn hear_only(f: ptv.realtime.Feed, buses: [str]) -> Option<ptv.realtime.Snapshot> needs { Phone } {
+    if f.network != "bus" { return hear(f, buses) }
+    let .Some(said) = fetched(address(f, buses)) else { return .None }
+    let now = try { ptv.realtime.read(ptv.realtime.only(said, buses)?)? } catch { ptv.realtime.Broken {} => return .None }
+    .Some(now)
+}
+
+fn address(f: ptv.realtime.Feed, buses: [str]) -> str { if f.network == "bus" { "${f.url()}?lines=${std.text.join(buses.to_vec(), ",")}" } else { f.url() } }
 
 fn fetched(url: str) -> Option<Vec<u8>> needs { Phone } {
     let n = Phone.hear(std.bytes.of_str(url))

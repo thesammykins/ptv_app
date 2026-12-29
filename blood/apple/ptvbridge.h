@@ -14,10 +14,12 @@
 /// Answers questions about one timetable on this thread. 1 when there are no more, 2 when it can't read the
 /// timetable, and 0 after a trap.
 int32_t ptvbridge_run(const uint8_t *_Nonnull pack, size_t size);
+/// Answers one question about what leaves close by, or about one line, in little memory. It returns what `ptvbridge_run` does.
+int32_t ptvbridge_glance(const uint8_t *_Nonnull pack, size_t size);
 /// Takes the steps of making a timetable. 1 when there are no more, and 0 after a trap.
 int32_t ptvbridge_prepare(void);
 
-/// A thread enters before it calls either, and leaves afterwards. 0 when it could enter.
+/// A thread enters before it calls any of these, and leaves afterwards. 0 when it could enter.
 int32_t blood_thread_enter(void);
 void blood_thread_leave(void);
 int32_t blood_last_trap_code(void);

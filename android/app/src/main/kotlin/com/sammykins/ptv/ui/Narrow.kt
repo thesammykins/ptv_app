@@ -43,6 +43,26 @@ fun Name(
     Layout(modifier.semantics { this.text = AnnotatedString(text) }.drawBehind { fit.laid?.let { drawText(it, colour) } }, fit)
 }
 
+/** The least width that holds it all on one line. */
+private val TextLayoutResult.whole get() = ceil(multiParagraph.maxIntrinsicWidth)
+
+/** [text] in letters narrow enough for one line of [room], as [Name] draws it. */
+fun TextMeasurer.fitted(
+    text: String,
+    style: TextStyle,
+    room: Constraints,
+    maxLines: Int = 1,
+): TextLayoutResult {
+    val lay = { family: FontFamily? -> measure(text, style.copy(fontFamily = family), TextOverflow.Ellipsis, maxLines = maxLines, constraints = room) }
+    val plain = lay(style.fontFamily)
+    val narrowest = if (plain.whole <= room.maxWidth) return plain else lay(NARROWER.last())
+    if (narrowest.whole > room.maxWidth) return if (maxLines == 1) narrowest else plain
+    // Every step takes about as much off, so the widest that fits is this one or the next.
+    val step = (plain.whole - narrowest.whole) / NARROWER.size
+    val first = ((plain.whole - room.maxWidth) / step).toInt() - 1
+    return NARROWER.drop(first.coerceAtLeast(0)).firstNotNullOf { family -> lay(family).takeIf { it.whole <= room.maxWidth } }
+}
+
 private class Fit(
     private val ruler: TextMeasurer,
     private val text: String,
@@ -52,23 +72,10 @@ private class Fit(
     var laid by mutableStateOf<TextLayoutResult?>(null)
         private set
 
-    /** The least width that holds it all on one line. */
-    private val TextLayoutResult.whole get() = ceil(multiParagraph.maxIntrinsicWidth)
+    private fun fitted(room: Constraints) = ruler.fitted(text, style, room, maxLines)
 
-    private fun lay(
-        room: Constraints,
-        family: FontFamily? = style.fontFamily,
-    ) = ruler.measure(text, style.copy(fontFamily = family), TextOverflow.Ellipsis, maxLines = maxLines, constraints = room)
-
-    private fun fitted(room: Constraints): TextLayoutResult {
-        val plain = lay(room)
-        val narrowest = if (plain.whole <= room.maxWidth) return plain else lay(room, NARROWER.last())
-        if (narrowest.whole > room.maxWidth) return if (maxLines == 1) narrowest else plain
-        // Every step takes about as much off, so the widest that fits is this one or the next.
-        val step = (plain.whole - narrowest.whole) / NARROWER.size
-        val first = ((plain.whole - room.maxWidth) / step).toInt() - 1
-        return NARROWER.drop(first.coerceAtLeast(0)).firstNotNullOf { family -> lay(room, family).takeIf { it.whole <= room.maxWidth } }
-    }
+    /** With all the room it wants. */
+    private fun lay(family: FontFamily? = style.fontFamily) = ruler.measure(text, style.copy(fontFamily = family), TextOverflow.Ellipsis, maxLines = maxLines)
 
     override fun MeasureScope.measure(
         measurables: List<Measurable>,
@@ -82,16 +89,16 @@ private class Fit(
     override fun IntrinsicMeasureScope.minIntrinsicWidth(
         measurables: List<IntrinsicMeasurable>,
         height: Int,
-    ) = lay(Constraints()).let { plain ->
+    ) = lay().let { plain ->
         val word = ceil(plain.multiParagraph.minIntrinsicWidth)
         // One word can't wrap, but it can be narrower.
-        if (word < plain.whole) word else lay(Constraints(), NARROWER.last()).whole
+        if (word < plain.whole) word else lay(NARROWER.last()).whole
     }.toInt()
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(
         measurables: List<IntrinsicMeasurable>,
         height: Int,
-    ) = lay(Constraints()).whole.toInt()
+    ) = lay().whole.toInt()
 
     override fun IntrinsicMeasureScope.minIntrinsicHeight(
         measurables: List<IntrinsicMeasurable>,

@@ -1,6 +1,6 @@
 # Connie
 
-Connie plans public transport trips in Victoria on the phone. There's an app for Android and one for iPhone and iPad. They open on a map of every train and tram line with what's running on them, and the lines leaving near you, with the next half hour of each on a strip that says which ones you can still walk to. Tap a train, tram or bus on the map to see its trip and get on it. They find trips between any two stops, stations or addresses, and follow the trip stop by stop and on a map while you travel, on the lock screen too.
+Connie plans public transport trips in Victoria on the phone. There's an app for Android and one for iPhone and iPad. They open on a map of every train and tram line with what's running on them, and the lines leaving near you, with the next half hour of each on a strip that says which ones you can still walk to. Tap a train, tram or bus on the map to see its trip and get on it. They find trips between any two stops, stations or addresses, and follow the trip stop by stop and on a map while you travel, on the lock screen too. On Android, a widget shows the lines near you on the home screen.
 
 Nobody needs a server. A timetable comes inside the app, so it works offline from the start, apart from the streets on the map, which come from [OpenFreeMap](https://openfreemap.org). For live delays and cancellations, people add their own free Transport Victoria Open Data key. A second free key, for PTV's Timetable API, adds notices about buses and V/Line.
 

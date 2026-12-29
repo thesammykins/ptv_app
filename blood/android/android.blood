@@ -13,5 +13,9 @@ pub fn load(vm: u64, _reserved: u64) -> i32 { provide { Java } { Java.load(vm) }
 @export("ptvandroid_run")
 pub fn run(pack: [u8]) -> i32 { provide { ptvbridge.Phone } { ptvbridge.serve(pack) } }
 
+/// One question about what leaves close by, or about one line, in little memory.
+@export("ptvandroid_glance")
+pub fn glance(pack: [u8]) -> i32 { provide { ptvbridge.Phone } { ptvbridge.look(pack) } }
+
 @export("ptvandroid_prepare")
 pub fn prepare() -> i32 { provide { ptvbridge.Phone, std.sys.Host } { ptvbridge.prepare() } }

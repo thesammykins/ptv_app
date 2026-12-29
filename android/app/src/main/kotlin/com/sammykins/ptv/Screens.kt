@@ -30,7 +30,8 @@ sealed interface Screen {
     /** A line that the first screen showed as [near], or that the rider follows. An alert about it can have [said] why to look. */
     data class Line(
         val near: NearbyLine?,
-        val way: Int,
+        /** The way it faces, or null for whichever comes first. */
+        val direction: Int?,
         val followed: FollowedLine? = null,
         val said: Said? = null,
         /** Whether [near] is about where they followed it, because they're a long way from it now. */
@@ -107,8 +108,8 @@ class Screens : ViewModel() {
     /** The last answer, so the first screen isn't empty while it asks again. */
     var nearby by mutableStateOf<List<NearbyLine>?>(null)
 
-    /** Which way each line was last turned. */
-    val ways = mutableStateMapOf<String, Int>()
+    /** The direction that each line was last turned to. */
+    val directions = mutableStateMapOf<String, Int>()
 
     /** The screen that was on top before this one. */
     var left: Screen by mutableStateOf(Screen.Nearby)
@@ -178,7 +179,7 @@ class Screens : ViewModel() {
         followed: FollowedLine,
         said: Said? = null,
     ) {
-        val line = Screen.Line(null, ways[followed.line.id] ?: 0, followed, said)
+        val line = Screen.Line(null, directions[followed.line.id], followed, said)
         if (planner == null) asked = line else if (top is Screen.Line) replace(line) else open(line)
     }
 

@@ -169,8 +169,7 @@ fun LineScreen(
     }
     val own = near?.line ?: screen.followed?.line ?: return
     val now = rememberNow(parts.now)
-    val ways = near?.ways.orEmpty()
-    val way = ways.getOrNull(screen.way.coerceAtMost(ways.lastIndex))
+    val way = near?.way(screen.direction)
     val line = if (way == null || way.bus.isEmpty()) own else own.asBus()
     var chosen by remember(way) { mutableIntStateOf(way?.let { it.next.indexOf(it.best(parts.now())) }?.coerceAtLeast(0) ?: 0) }
     // Buses that suddenly replace trains have no times.
@@ -192,9 +191,9 @@ fun LineScreen(
     val room = LocalRoom.current
     val head = @Composable {
         Card(line, own, near, way, due, now) {
-            val other = (ways.indexOf(way) + 1) % ways.size
-            screens.ways[own.id] = other
-            screens.turn(screen.copy(near = near, way = other, away = away))
+            val other = near?.turned(way)?.direction
+            if (other != null) screens.directions[own.id] = other
+            screens.turn(screen.copy(near = near, direction = other, away = away))
         }
         when {
             way == null || due == null -> {}

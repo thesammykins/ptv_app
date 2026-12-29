@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,36 +85,49 @@ fun Strip(
     modifier: Modifier = Modifier,
 ) {
     val colours = MaterialTheme.colorScheme
-    val (item, quiet, strong) = Triple(colours.item, colours.quiet, colours.onBackground)
-    val over = colours.surfaceContainerHighest
-    val wrong = colours.error
-    val road = line.on(item)
-    val coat = line.coat
     val glyph = rememberVectorPainter(Glyphs.of(line))
     val cross = rememberVectorPainter(Glyphs.Remove)
+    val clock = LocalClock.current
+    Canvas(modifier.fillMaxWidth().height(STRIP).clearAndSetSemantics { contentDescription = words(way, way.best(now), now, clock) }) { strip(line, way, now, colours, colours.item, glyph, cross) }
+}
+
+val STRIP = 28.dp
+
+/** What's still to come within the half hour that a strip shows. */
+fun Way.soon(now: Long): List<Due> = ahead(now).filter { it.at - now < SPAN * 60 }
+
+/** Draws a [Strip] over everything there is to draw on, which is in the colour [item]. [glyph] is the line's vehicle, and [cross] is for one that isn't coming. */
+fun DrawScope.strip(
+    line: Line,
+    way: Way,
+    now: Long,
+    colours: ColorScheme,
+    item: Color,
+    glyph: Painter,
+    cross: Painter,
+) {
+    val (quiet, strong) = colours.quiet to colours.onBackground
+    val over = colours.surfaceContainerHighest
+    val coat = line.coat
     val walk = way.walk()
     val best = way.best(now)
-    val marks = way.ahead(now).filter { it.at - now < SPAN * 60 }
-    val clock = LocalClock.current
-    Canvas(modifier.fillMaxWidth().height(28.dp).clearAndSetSemantics { contentDescription = words(way, best, now, clock) }) {
-        val x = { at: Long -> (size.width * (at - now) / (SPAN * 60f)).coerceAtLeast(0f) }
-        val far = size.width * walk / SPAN
-        if (walk > 0) {
-            val dot = 3.dp.toPx()
-            drawLine(quiet, Offset(10.dp.toPx(), 14.dp.toPx()), Offset(far - 5.dp.toPx(), 14.dp.toPx()), dot, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(0f, dot * 2)))
-        }
-        if (far < size.width) drawRoundRect(road.copy(alpha = 0.34f).compositeOver(item), Offset(far, 12.dp.toPx()), Size(size.width - far, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
-        drawRoundRect(strong, Offset(0f, 4.dp.toPx()), Size(4.dp.toPx(), 20.dp.toPx()), CornerRadius(2.dp.toPx()))
-        // The next one is on top of those behind it.
-        clipRect(left = -6.dp.toPx(), top = -6.dp.toPx(), bottom = size.height + 6.dp.toPx()) {
-            for (due in marks.asReversed()) {
-                val missed = due.at - now < walk * 60
-                when {
-                    due.gone != Gone.No -> mark(x(due.at), 24.dp.toPx(), over, wrong, item, cross)
-                    missed -> mark(x(due.at), 24.dp.toPx(), over, quiet, item, glyph)
-                    due.late == null -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), item, strong, item, glyph, edge = coat.on(item))
-                    else -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), coat, coat.ink, item, glyph)
-                }
+    val x = { at: Long -> (size.width * (at - now) / (SPAN * 60f)).coerceAtLeast(0f) }
+    val far = size.width * walk / SPAN
+    if (walk > 0) {
+        val dot = 3.dp.toPx()
+        drawLine(quiet, Offset(10.dp.toPx(), 14.dp.toPx()), Offset(far - 5.dp.toPx(), 14.dp.toPx()), dot, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(0f, dot * 2)))
+    }
+    if (far < size.width) drawRoundRect(line.on(item).copy(alpha = 0.34f).compositeOver(item), Offset(far, 12.dp.toPx()), Size(size.width - far, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
+    drawRoundRect(strong, Offset(0f, 4.dp.toPx()), Size(4.dp.toPx(), 20.dp.toPx()), CornerRadius(2.dp.toPx()))
+    // The next one is on top of those behind it.
+    clipRect(left = -6.dp.toPx(), top = -6.dp.toPx(), bottom = size.height + 6.dp.toPx()) {
+        for (due in way.soon(now).asReversed()) {
+            val missed = due.at - now < walk * 60
+            when {
+                due.gone != Gone.No -> mark(x(due.at), 24.dp.toPx(), over, colours.error, item, cross)
+                missed -> mark(x(due.at), 24.dp.toPx(), over, quiet, item, glyph)
+                due.late == null -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), item, strong, item, glyph, edge = coat.on(item))
+                else -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), coat, coat.ink, item, glyph)
             }
         }
     }
@@ -141,7 +155,7 @@ private fun DrawScope.mark(
 }
 
 /** What comes after the best one, for someone who can't see the strip. */
-private fun words(
+fun words(
     way: Way,
     best: Due?,
     now: Long,
@@ -149,8 +163,8 @@ private fun words(
 ): String {
     val say = { due: Due -> if (due.counts(now)) "${minutesTo(due.at, now)} min" else clock.time(due.at) }
     val running = way.ahead(now).filter { it.gone == Gone.No && it.at - now < SPAN * 60 }
-    val soon = running.filter { best != null && it.at < best.at }.map(say)
-    val later = running.filter { best != null && it.at > best.at }.map(say)
+    val soon = running.filter { best != null && it.at < best.at }.map(say).distinct()
+    val later = running.filter { best != null && it.at > best.at }.map(say).distinct()
     val walk = way.walk().takeIf { it > 0 }?.let { "$it min walk" }
     return listOfNotNull(walk, soon.takeIf { it.isNotEmpty() }?.let { "too soon to walk to: ${list(it)}" }, later.takeIf { it.isNotEmpty() }?.let { "then ${list(it)}" }).joinToString(", ")
 }

@@ -1,5 +1,6 @@
 package com.sammykins.ptv.timetable
 
+import com.sammykins.ptv.planner.Glance
 import com.sammykins.ptv.planner.Maker
 import com.sammykins.ptv.planner.Opened
 import com.sammykins.ptv.planner.Planner
@@ -199,6 +200,17 @@ class Timetables(
             }
         }
     }
+
+    /** The timetable's file, for a [Glance], or null when there's none for today. */
+    suspend fun file(): File? =
+        withContext(Dispatchers.IO) {
+            try {
+                turn.withLock { unpack() }
+                pack.takeIf { it.exists() && newest().lastDay >= today().toEpochDay() }
+            } catch (_: IOException) {
+                null
+            }
+        }
 
     /** Whether the timetable ends within two weeks, which is no time to wait for a charger. */
     suspend fun endsSoon(): Boolean = withContext(Dispatchers.IO) { newest().lastDay <= today().toEpochDay() + SOON }

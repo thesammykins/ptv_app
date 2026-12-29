@@ -197,7 +197,9 @@ data class Near(
 )
 
 @Serializable
-internal data class Nearby(
+data class Nearby(
+    /** Where the rider is, or empty a long way from any stop and outside Victoria. */
+    val suburb: String,
     val lines: List<NearbyLine>,
 )
 
@@ -206,7 +208,13 @@ data class NearbyLine(
     val line: Line,
     val ways: List<Way>,
     val notices: List<Notice>,
-)
+) {
+    /** The way that goes in this [direction], or the first when nothing does. */
+    fun way(direction: Int?): Way? = ways.firstOrNull { it.direction == direction } ?: ways.firstOrNull()
+
+    /** The way after this one. */
+    fun turned(way: Way?): Way = ways[(ways.indexOf(way) + 1) % ways.size]
+}
 
 /** The line with this ID, from the closest of its stops wherever the rider is. */
 @Serializable
@@ -263,6 +271,8 @@ data class Replaced(
 /** One direction of a line, from the closest stop. */
 @Serializable
 data class Way(
+    /** 0 or 1, the same for this line however far ahead the question looks. */
+    val direction: Int,
     val stop: String,
     val metres: Int,
     /** Every bus at each of a few times when these are replacement buses, because several leave together. */

@@ -41,3 +41,23 @@ pub fn serve(pack: [u8]) -> i32 needs { Phone } {
         if Phone.answer(said) < 0 { return 1 }
     }
 }
+
+/// Answers one question about what leaves close by, or about one line, and returns as `run` does. It opens only that part
+/// of the timetable, because a widget on an iPhone gets too little memory for the rest. Its trips have other numbers than `run`'s.
+@export("ptvbridge_glance")
+pub fn glance(pack: [u8]) -> i32 { provide { Phone } { look(pack) } }
+
+/// The same, for an export elsewhere.
+pub fn look(pack: [u8]) -> i32 needs { Phone } {
+    let n = Phone.next()
+    if n < 0 { return 1 }
+    let question: Vec<u8> = Vec.filled(n.to_u64(), 0)
+    Phone.take(mut question)
+    let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return 1 }
+    let (part, now): (ptv.pack.Part, i64) = if q.near is .Some(x) { (.Near(ptv.pack.Point { lat: x.lat, lon: x.lon }, NEAR), x.now) } else if q.line is .Some(l) { (.Line(l.id.clone()), l.now) } else { return 1 }
+    let zone = ptv.clock.melbourne() catch { time.TzError { .. } => return 2 }
+    let t = ptv.pack.decode_part(pack, part, ptv.clock.day_of(zone, now)) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => return 2 }
+    let said = reply(mut t, zone, question)
+    let _ = Phone.answer(said)
+    1
+}

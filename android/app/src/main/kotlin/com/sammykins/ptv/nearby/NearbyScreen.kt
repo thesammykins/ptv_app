@@ -118,7 +118,10 @@ fun NearbyScreen(
                 val here = parts.whereabouts.find()
                 lost = here == null
                 screens.here = here
-                if (here != null) parts.timetables.ask(planner) { near(Near(here.lat, here.lon, parts.now())) }?.let { screens.nearby = it }
+                if (here != null) parts.timetables.ask(planner) { near(Near(here.lat, here.lon, parts.now())) }?.let {
+                    screens.nearby = it.lines
+                    parts.widgets.hear(here, it)
+                }
                 delay(EVERY)
             }
         }
@@ -169,7 +172,7 @@ private fun Lines(
 }
 
 /** The buses that stand in for a train sit under it. */
-private val NearbyLine.group get() = if (line.replaces) Kind.Train else if (line.kind == Kind.Coach) Kind.Bus else line.kind
+val NearbyLine.group get() = if (line.replaces) Kind.Train else if (line.kind == Kind.Coach) Kind.Bus else line.kind
 
 /** A line and its next half hour. A drag to the side turns it around. */
 @Composable
@@ -180,11 +183,10 @@ private fun LineRow(
     corners: Corners,
     modifier: Modifier,
 ) {
-    val at = (screens.ways[near.line.id] ?: 0).coerceAtMost(near.ways.lastIndex)
-    val way = near.ways.getOrNull(at) ?: return
+    val way = near.way(screens.directions[near.line.id]) ?: return
     val presses = rememberPresses()
-    val turn = { screens.ways[near.line.id] = (at + 1) % near.ways.size }
-    val open = { screens.open(Screen.Line(near, at)) }
+    val turn = { screens.directions[near.line.id] = near.turned(way).direction }
+    val open = { screens.open(Screen.Line(near, way.direction)) }
     val shown = if (way.bus.isEmpty()) near.line else near.line.asBus()
     Box(modifier) {
         val surface = rememberShared(LineKeys(shown).card)
@@ -246,8 +248,7 @@ private fun Way(
     val small = MaterialTheme.colorScheme.quiet
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            val toward = if (way.bus.isNotEmpty()) shortName(way.bus) else if (near.line.replaces) list(way.ends.map(::sign)) else due?.let { sign(it.toward) }.orEmpty()
-            LineAnd(line, Modifier.weight(1f), chipModifier = Modifier.travels(keys.chip)) { Name(toward, Type.sign, Modifier.travels(keys.sign, at = Alignment.CenterStart)) }
+            LineAnd(line, Modifier.weight(1f), chipModifier = Modifier.travels(keys.chip)) { Name(near.toward(way, due), Type.sign, Modifier.travels(keys.sign, at = Alignment.CenterStart)) }
             if (due != null) Countdown(due, now, Modifier.travels(keys.count, ContentScale.FillHeight, Alignment.CenterEnd)) else Text("No set times", style = Type.body, fontWeight = FontWeight.Medium)
         }
         Column(Modifier.travels(keys.rest)) {
@@ -259,6 +260,12 @@ private fun Way(
         }
     }
 }
+
+/** Where [due] goes, or whatever stands in for it. */
+fun NearbyLine.toward(
+    way: Way,
+    due: Due?,
+): String = if (way.bus.isNotEmpty()) shortName(way.bus) else if (line.replaces) list(way.ends.map(::sign)) else due?.let { sign(it.toward) }.orEmpty()
 
 /** One that the rider may be waiting for and that won't come, from now until soon after the [best] one. */
 private fun Way.gone(

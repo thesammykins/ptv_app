@@ -70,7 +70,7 @@ class Planner(
         here: Here? = null,
     ): Matches = ask(Question(find = Find(text, here)))
 
-    suspend fun near(near: Near): List<NearbyLine> = ask<Nearby>(Question(near = near)).lines
+    suspend fun near(near: Near): Nearby = ask(Question(near = near))
 
     /** A line that the rider follows, however far away it is. It has no ways when nothing leaves in the next day. */
     suspend fun line(
@@ -146,12 +146,6 @@ class Planner(
         }
     }
 
-    private inline fun <reified T> read(answer: ByteArray): T {
-        val text = answer.decodeToString()
-        if (text.startsWith("{\"error\":")) throw RefusedException(json.decodeFromString<Refused>(text).error)
-        return json.decodeFromString(text)
-    }
-
     private fun end(why: PlannerException) {
         val left =
             synchronized(lock) {
@@ -189,8 +183,14 @@ class Planner(
 
     private companion object {
         val STOP = Asked(ByteArray(0))
-
-        @OptIn(ExperimentalSerializationApi::class)
-        val json = Json { explicitNulls = false }
     }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+internal val json = Json { explicitNulls = false }
+
+internal inline fun <reified T> read(answer: ByteArray): T {
+    val text = answer.decodeToString()
+    if (text.startsWith("{\"error\":")) throw RefusedException(json.decodeFromString<Refused>(text).error)
+    return json.decodeFromString(text)
 }

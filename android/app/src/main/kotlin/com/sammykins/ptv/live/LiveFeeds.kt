@@ -1,6 +1,7 @@
 package com.sammykins.ptv.live
 
 import com.sammykins.ptv.server.Server
+import com.sammykins.ptv.server.Standing
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -91,6 +92,9 @@ class LiveFeeds(
             null
         }
     }
+
+    /** Whether the rider has a key for live times, or a server that does. */
+    val hasLiveTimes get() = key() != null || server.joined.value?.let { it.live && it.standing != Standing.Removed } == true
 
     enum class Check { Works, Refused, Offline }
 

@@ -25,10 +25,15 @@ internal class NativePlanner(
      */
     fun open(path: String): Boolean = run(path) == FINISHED
 
+    /** Answers one question about what leaves close by, or about one line, in little memory. Returns and throws what [open] does. */
+    fun glance(path: String): Boolean = look(path) == FINISHED
+
     /** Takes the steps of making a timetable, as [open] answers questions about one. */
     fun make() = prepare()
 
     private external fun run(path: String): Int
+
+    private external fun look(path: String): Int
 
     private external fun prepare(): Int
 

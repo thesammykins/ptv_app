@@ -15,7 +15,11 @@ struct Near {
 }
 
 @derive(std.Json)
-struct Nearby { lines: Vec<NearbyLine> }
+struct Nearby {
+    /// Where the rider is, or empty a long way from any stop and outside Victoria.
+    suburb: str
+    lines: Vec<NearbyLine>
+}
 
 @derive(std.Json)
 struct NearbyLine {
@@ -26,6 +30,8 @@ struct NearbyLine {
 
 @derive(std.Json)
 struct WayRow {
+    /// GTFS `direction_id`, 0 or 1. A line has one of these for each, and none for a direction that nothing goes in soon.
+    direction: u64
     stop: str
     metres: u64
     /// Every bus at each of a few times when these are replacement buses, because several leave together.
@@ -58,8 +64,19 @@ fn near(mut t: ptv.pack.Timetable, zone: time.TimeZone, n: Near) -> str needs { 
     // A stop can be a little further away than the station that it's part of.
     let close = [s for s in 0..t.net.stops.len() if t.net.stops[s].at is .Some(p) && ptv.pack.distance(at, p) <= 2.0 * NEAR]
     let buses = bus_lines_at(t, close)
-    let all = ptv.nearby.lines(mut t, zone, at, NEAR, [], n.now, AHEAD, MOST, notices, { f => hear(f, buses) })
-    std.json.encode(Nearby { lines: [nearby_line(t, l, notices) for l in all] })
+    let all = ptv.nearby.lines(mut t, zone, at, NEAR, [], n.now, AHEAD, MOST, notices, { f => hear_only(f, buses) })
+    std.json.encode(Nearby { suburb: suburb_at(t.net, at, 10.0 * NEAR), lines: [nearby_line(t, l, notices) for l in all] })
+}
+
+/// The suburb of the closest place, or nothing when that's further than `metres` or outside Victoria.
+fn suburb_at(t: ptv.pack.Network, at: ptv.pack.Point, metres: f64) -> str {
+    let closest: Option<u64> = .None
+    let least = metres
+    for i in 0..t.places.len() {
+        let away = ptv.pack.distance(at, t.places[i].at)
+        if away < least { closest = .Some(i); least = away }
+    }
+    if closest is .Some(i) && t.places[i].suburb is .Some(s) { t.suburbs[s].clone() } else { "" }
 }
 
 fn nearby_line(t: ptv.pack.Timetable, l: ptv.nearby.Line, notices: [ptv.trips.Notified]) -> NearbyLine {
@@ -69,7 +86,7 @@ fn nearby_line(t: ptv.pack.Timetable, l: ptv.nearby.Line, notices: [ptv.trips.No
 fn way_row(t: ptv.pack.Timetable, route: u64, w: ptv.nearby.Way) -> WayRow {
     let replaces = ptv.lookup.is_replacement(t.net.routes[route])
     WayRow {
-        stop: t.net.stops[w.stop].name.clone(), metres: w.metres.round().to_u64(), next: [due_row(t, d) for d in w.next]
+        direction: w.direction, stop: t.net.stops[w.stop].name.clone(), metres: w.metres.round().to_u64(), next: [due_row(t, d) for d in w.next]
         street: if replaces { street(t.net, w.next[0].call.stop) } else { "" }, ends: if replaces { ends(t, w) } else { [] }
         bus: if w.bus is .Some(b) { stop_name(t.net, b.toward) } else { "" }
     }

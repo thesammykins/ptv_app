@@ -10,7 +10,7 @@ struct Area {
 }
 
 /// The lines on the map: every train and tram, or the buses in an area.
-@derive(std.Json)
+@derive(std.Json, Copy)
 struct Lines { area: Option<Area> = .None }
 
 @derive(std.Json)
