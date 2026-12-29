@@ -51,7 +51,7 @@ class Tiles(
 
     private fun read(tile: Tile): Town? =
         try {
-            tile.file().takeIf { it.exists() }?.let { Town(it.readBytes()) }
+            tile.file().takeIf { it.exists() }?.let { Town(it.readBytes(), tile.zoom == WALK_ZOOM) }
         } catch (_: IOException) {
             null
         } catch (_: IndexOutOfBoundsException) {
@@ -63,7 +63,7 @@ class Tiles(
         kept(tile)?.let { return it }
         return try {
             val bytes = fetch(address().replace("{z}", "${tile.zoom}").replace("{x}", "${tile.x}").replace("{y}", "${tile.y}"))
-            Town(bytes).also {
+            Town(bytes, tile.zoom == WALK_ZOOM).also {
                 save(tile, bytes)
                 synchronized(open) { open[tile] = it }
             }
@@ -112,14 +112,16 @@ class Tiles(
         }
     }
 
-    private companion object {
-        const val SITE = "https://tiles.openfreemap.org/planet"
-        const val TIMEOUT = 8_000
-        const val OPEN = 8
+    companion object {
+        /** Only the most detailed squares have the footpaths and steps. */
+        const val WALK_ZOOM = 14
+        private const val SITE = "https://tiles.openfreemap.org/planet"
+        private const val TIMEOUT = 8_000
+        private const val OPEN = 8
 
         /** Streets hardly change, and Android clears this folder when it needs the room. */
-        val KEPT = TimeUnit.DAYS.toMillis(90)
-        const val ROOM = 40_000_000L
-        val json = Json { ignoreUnknownKeys = true }
+        private val KEPT = TimeUnit.DAYS.toMillis(90)
+        private const val ROOM = 40_000_000L
+        private val json = Json { ignoreUnknownKeys = true }
     }
 }

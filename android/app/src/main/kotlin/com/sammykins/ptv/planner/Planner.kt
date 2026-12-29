@@ -99,7 +99,8 @@ class Planner(
         ride: RideKey,
         here: Here?,
         now: Long,
-    ): Boarded = ask(Question(board = Board(ride, here, now)))
+        walked: Int?,
+    ): Boarded = ask(Question(board = Board(ride, here, now, walked)))
 
     suspend fun plan(plan: Plan): Trips = ask(Question(plan = plan.copy(shared = shared())))
 
@@ -109,7 +110,8 @@ class Planner(
         to: Place,
         now: Long,
         others: List<Trip>,
-    ): Followed = ask(Question(follow = Follow(trip.sent(), to.id, to.spot, now, others.map { it.sent() }, shared())))
+        walked: List<Walked>,
+    ): Followed = ask(Question(follow = Follow(trip.sent(), to.id, to.spot, now, others.map { it.sent() }, shared(), walked)))
 
     /** Where rides go on a map. */
     suspend fun track(rides: List<RideKey>): Track = ask(Question(track = Rides(rides)))

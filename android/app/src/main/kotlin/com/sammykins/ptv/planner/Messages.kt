@@ -303,6 +303,7 @@ internal data class Board(
     val ride: RideKey,
     val here: Here?,
     val now: Long,
+    val walked: Int?,
 )
 
 /** The trip on a service that the rider picked from a line, and [to] is where they get off. */
@@ -323,6 +324,14 @@ data class Plan(
     val arrive: Long? = null,
     val now: Long,
     val shared: Boolean = false,
+    val walked: List<Walked> = emptyList(),
+)
+
+@Serializable
+data class Walked(
+    val from: Long?,
+    val to: Long?,
+    val seconds: Int,
 )
 
 @Serializable
@@ -380,7 +389,9 @@ data class Trip(
     val legs: List<Leg>,
     /** What is wrong on its lines right now, in a few words each. */
     val trouble: List<String> = emptyList(),
-)
+) {
+    val feet get() = legs.mapNotNull { it.foot }
+}
 
 /** A trip on the buses that replace trains when something breaks. PTV gives them no times. */
 @Serializable
@@ -475,6 +486,7 @@ internal data class Follow(
     val now: Long,
     val others: List<List<FollowLeg>>,
     val shared: Boolean,
+    val walked: List<Walked>,
 )
 
 @Serializable

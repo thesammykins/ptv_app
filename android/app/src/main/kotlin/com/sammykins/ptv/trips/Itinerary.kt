@@ -2,6 +2,7 @@ package com.sammykins.ptv.trips
 
 import com.sammykins.ptv.planner.Bused
 import com.sammykins.ptv.planner.Call
+import com.sammykins.ptv.planner.Foot
 import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.RideKey
@@ -57,7 +58,7 @@ class Itinerary(
                 val ride = leg.ride
                 val last = out.lastOrNull()
                 if (ride == null) {
-                    if (leg.arrive - leg.depart >= SHORTEST_WALK) out += Stage.Walk(leg.depart, leg.arrive)
+                    if (leg.arrive - leg.depart >= SHORTEST_WALK) out += Stage.Walk(leg.depart, leg.arrive, leg.foot)
                 } else if (ride.key.stay && last is Stage.Ride) {
                     out[out.lastIndex] = last.goOn(ride.key, ride.line, ride.toward, ride.calls)
                 } else {
@@ -77,6 +78,7 @@ sealed interface Stage {
     data class Walk(
         override val depart: Long,
         override val arrive: Long,
+        val foot: Foot?,
     ) : Stage
 
     data class Ride(

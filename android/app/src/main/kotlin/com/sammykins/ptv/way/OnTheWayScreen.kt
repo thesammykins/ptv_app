@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screens
 import com.sammykins.ptv.map.Sights
+import com.sammykins.ptv.planner.Foot
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.trips.Stage
@@ -73,10 +74,14 @@ import com.sammykins.ptv.ui.minutesTo
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberNow
 import com.sammykins.ptv.ui.sign
+import com.sammykins.ptv.ui.stopName
 import com.sammykins.ptv.ui.top
 import com.sammykins.ptv.ui.travels
 import com.sammykins.ptv.ui.walkMinutes
 import com.sammykins.ptv.ui.warning
+import com.sammykins.ptv.walk.Footpath
+import com.sammykins.ptv.walk.TurnList
+import kotlinx.coroutines.delay
 
 /** What to do now, and every stop still to come. The trip carries on when the rider goes [onBack]. [onOther] shows the other ways to go. */
 @Composable
@@ -93,7 +98,17 @@ fun OnTheWayScreen(
     val trip = following.itinerary
     val step = following.stepAt(now, LocalClock.current)
     val ride = trip.rides.firstOrNull { now < it.arrive }
-    val sights = sightsOf(parts, screens, following, ride, now)
+    val feet = trip.stages.filterIsInstance<Stage.Walk>().filter { now < it.arrive }.mapNotNull { it.foot }.distinct()
+    var paths by remember(feet) { mutableStateOf(emptyMap<Foot, Footpath>()) }
+    LaunchedEffect(feet) {
+        while (paths.size < feet.size) {
+            paths = parts.streets.paths(feet, 10_000)
+            delay(30_000)
+        }
+    }
+    val stage = trip.stages.firstOrNull { now < it.arrive } as? Stage.Walk
+    val walk = stage?.foot?.let(paths::get)
+    val sights = sightsOf(parts, screens, following, ride, paths, now)
     LaunchedEffect(sights) { onSee(sights) }
     LaunchedEffect(step.line?.id) { step.line?.let { screens.pivot = it.id } }
     val room = LocalRoom.current
@@ -105,13 +120,20 @@ fun OnTheWayScreen(
             // How far down the vehicle is, and how high a stop is.
             var spot by remember { mutableStateOf<Pair<Int, Int>?>(null) }
             val here = ride?.along(now)
-            LaunchedEffect(room.tall, ride?.from?.name, here?.toInt()) {
+            LaunchedEffect(room.tall, ride?.from?.name, here?.toInt(), stage?.foot) {
                 if (room.tall && here != null) spot?.let { (y, stop) -> scroll.animateScrollTo((y - stop * 3 / 2).coerceAtLeast(0)) } else if (room.tall) scroll.animateScrollTo(0)
             }
             Column(Modifier.weight(1f).arrives(1).padding(horizontal = 10.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).verticalScroll(scroll)) {
                 if (!room.tall) Box(Modifier.bleeds(10.dp)) { head() }
-                if (ride != null) LiveStops(ride, now) { y, stop -> spot = y to stop }
-                Rest(trip, following.destination, step, ride, now)
+                if (walk != null) {
+                    val goal = ride?.from?.name ?: trip.bused?.from ?: following.destination
+                    val gone = if (sights?.rider == null) walk.metres * (now - stage.depart) / (stage.arrive - stage.depart) else walk.place(sights.rider)?.first ?: 0.0
+                    TurnList(walk, stopName(goal), gone)
+                    if (ride != null || trip.bused != null) StageList(trip, following.destination, trip.stages.indexOf(stage) + 1)
+                } else {
+                    if (ride != null) LiveStops(ride, now) { y, stop -> spot = y to stop }
+                    Rest(trip, following.destination, step, ride, now)
+                }
                 Spacer(Modifier.height(FLOATING + bottomInset()))
             }
         }

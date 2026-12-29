@@ -8,6 +8,7 @@ import com.sammykins.ptv.planner.Trip
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.stopName
+import com.sammykins.ptv.walk.Streets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,7 @@ private fun Trip.after(
 /** Keeps the trip that the rider is on up to date, for the screen and for the notification. */
 class Follower(
     private val timetables: Timetables,
+    private val streets: Streets,
     private val now: () -> Long,
 ) {
     private val trip = MutableStateFlow<Following?>(null)
@@ -103,7 +105,11 @@ class Follower(
         val others = before.switch?.ways.orEmpty().filter { it !== way && it.rides.isNotEmpty() }.map { it.trip }
         val said =
             try {
-                timetables.ask(before.planner) { follow(way.trip, before.to, now(), others) } ?: return stop()
+                timetables.ask(before.planner) {
+                    streets.settled(4_000, { said: Followed -> said.rescue?.ways.orEmpty().flatMap { it.feet }.filter { it.to == null } }) {
+                        follow(way.trip, before.to, now(), others, it)
+                    }
+                } ?: return stop()
             } catch (_: RefusedException) {
                 return stop()
             }

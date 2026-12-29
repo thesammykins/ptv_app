@@ -124,6 +124,9 @@ object Glyphs {
     val Remove = stroked("M5.5 5.5l13 13M18.5 5.5l-13 13")
     val Done = stroked("M4 12.7l5.3 5.3L20.2 7")
     val Turn = stroked("M3 8h15.5M14 3l5 5-5 5M21 16.5H5.5M10 11.5l-5 5 5 5")
+    val Left = stroked("M17 21v-9a4 4 0 0 0-4-4H4M10 2l-6 6 6 6")
+    val Right = stroked("M7 21v-9a4 4 0 0 1 4-4h9M14 2l6 6-6 6")
+    val Ahead = stroked("M12 21V3M5 10l7-7 7 7")
 
     /** Every vehicle that [of] gives. */
     val vehicles = listOf(Train, RegionalTrain, Tram, Bus, Coach)

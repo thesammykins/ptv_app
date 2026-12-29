@@ -208,7 +208,7 @@ private fun rememberStreets(
     val spring = MaterialTheme.motionScheme.slowSpatialSpec<Shift>()
     val streets = remember { Streets() }
     val shown = remember { arrayOfNulls<Any>(1) }
-    val lines = sights.routes.map { it.whole }
+    val lines = sights.routes.map { it.whole } + sights.walks
     LaunchedEffect(sights.of, view, size, inks, lines, moved) {
         val new = streets.over == null || shown[0] != sights.of
         shown[0] = sights.of

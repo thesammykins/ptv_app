@@ -24,6 +24,7 @@ import com.sammykins.ptv.timetable.Published
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.timetable.UpdateJob
 import com.sammykins.ptv.ui.Melbourne
+import com.sammykins.ptv.walk.Streets
 import com.sammykins.ptv.way.Follower
 import java.io.File
 import java.time.LocalDate
@@ -48,7 +49,6 @@ class Parts(
     val feeds: LiveFeeds,
     val timetables: Timetables,
     val whereabouts: Whereabouts,
-    val follower: Follower,
     val recents: Recents,
     val saved: Saved,
     val follows: Follows,
@@ -59,6 +59,9 @@ class Parts(
     /** Unix time. */
     val now: () -> Long,
 ) {
+    val streets = Streets(tiles)
+    val follower = Follower(timetables, streets, now)
+
     companion object {
         fun of(app: Application): Parts {
             val key = SealedLiveKey(app, "key")
@@ -72,7 +75,7 @@ class Parts(
             val follows = Follows(app) { WatchJob.schedule(app, it, now(), changed = true) }
             val watcher = Watcher(follows, timetables, now)
             val push = Push(app, SealedLiveKey(app, "push"), server, follows, watcher, now)
-            return Parts(key, timetableKey, server, feeds, timetables, PhoneWhereabouts(app), Follower(timetables, now), Recents(app), Saved(app), follows, watcher, push, PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
+            return Parts(key, timetableKey, server, feeds, timetables, PhoneWhereabouts(app), Recents(app), Saved(app), follows, watcher, push, PhoneAddresses(app), Tiles(File(app.cacheDir, "map")), now)
         }
     }
 }

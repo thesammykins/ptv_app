@@ -96,6 +96,7 @@ import com.sammykins.ptv.ui.springy
 import com.sammykins.ptv.ui.top
 import com.sammykins.ptv.ui.warning
 import com.sammykins.ptv.ui.word
+import com.sammykins.ptv.walk.path
 import com.sammykins.ptv.way.Following
 
 /** What the planner said, and when it was asked. */
@@ -159,7 +160,9 @@ fun TripsScreen(
             val routes = shown?.rides.orEmpty().mapNotNull { ride ->
                 parts.ask(planner) { track(ride.keys) }?.let { Route(ride.line, it.ride.map(::Spot)) }
             }
-            val walks = shown?.trip?.legs.orEmpty().mapNotNull { it.foot?.let { foot -> listOf(Spot(foot.start), Spot(foot.end)) } }
+            val feet = shown?.trip?.feet.orEmpty()
+            val paths = parts.streets.paths(feet, 4_000)
+            val walks = feet.map { it.path(paths) }
             val look = Look.Fit(ends + walks.flatten() + routes.flatMap { it.whole })
             onSee(Sights(screen, look, routes, emptyList(), rider, "Map of the trip", end = end, start = start, walks = walks))
         }
@@ -252,7 +255,11 @@ private suspend fun ask(
         )
     val said =
         try {
-            parts.timetables.ask(planner) { plan(plan) } ?: return Answer.NotYet
+            parts.timetables.ask(planner) {
+                parts.streets.settled(4_000, { said: Trips -> (said.trips + listOfNotNull(said.bused?.first)).flatMap { it.feet } }) {
+                    plan(plan.copy(walked = it))
+                }
+            } ?: return Answer.NotYet
         } catch (_: RefusedException) {
             Trips(emptyList())
         }

@@ -20,8 +20,11 @@ import com.sammykins.ptv.map.rememberRider
 import com.sammykins.ptv.map.rememberSeen
 import com.sammykins.ptv.map.rememberTrack
 import com.sammykins.ptv.nearby.route
+import com.sammykins.ptv.planner.Foot
 import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.trips.Stage
+import com.sammykins.ptv.walk.Footpath
+import com.sammykins.ptv.walk.path
 
 /**
  * The [ride] that the rider is on or waiting for, on the map: the vehicle coming to them, and then taking them along.
@@ -33,14 +36,27 @@ fun sightsOf(
     screens: Screens,
     following: Following,
     ride: Stage.Ride?,
+    paths: Map<Foot, Footpath>,
     now: Long,
 ): Sights? {
     val rides = ride?.keys.orEmpty()
     val track = rememberTrack(parts, following.planner, rides)
     val seen = rememberSeen(parts, following.planner, rides, now)
     val rider = rememberRider(parts, screens.here, wanted = ride == null || now < ride.depart || seen == null)?.let(::Spot)
-    val to = Spot(Here(following.to.lat, following.to.lon))
-    if (ride == null) return Sights("walk", Look.Around(to, listOfNotNull(rider), View.CLOSE), emptyList(), emptyList(), rider, "Map of the way there", end = to)
+    val trip = following.itinerary
+    val remaining = trip.stages.dropWhile { it.arrive <= now }
+    val foot = (remaining.firstOrNull() as? Stage.Walk)?.foot
+    val walks = remaining.filterIsInstance<Stage.Walk>().mapNotNull { it.foot?.path(paths) }
+    val ahead = foot?.let {
+        val path = it.path(paths)
+        val next = rider?.let { here -> paths[it]?.place(here)?.second }
+        Look.Fit(if (next != null) listOf(rider) + path.drop(next) else path)
+    }
+    val to = Spot(Here(following.to.lat, following.to.lon)).takeIf { trip.bused == null }
+    if (ride == null) {
+        val goal = to ?: foot?.let { Spot(it.end) } ?: rider ?: return null
+        return Sights(foot ?: goal, ahead ?: Look.Around(goal, listOfNotNull(rider), View.CLOSE), emptyList(), emptyList(), rider, "Map of the way there", end = goal, walks = walks)
+    }
     // The ride before stays until the planner has said where this one goes.
     var route by remember { mutableStateOf<Route?>(null) }
     LaunchedEffect(track) { track?.route(ride.line, track, ends = true)?.let { route = it } }
@@ -59,12 +75,14 @@ fun sightsOf(
         }
     val ago = seen?.ago(now)
     return Sights(
-        of = rides,
-        look = look,
+        of = foot ?: rides,
+        look = ahead ?: look,
         routes = remember(shown) { listOf(shown) },
         vehicles = listOfNotNull(vehicle),
         rider = rider.takeIf { along == null || vehicle == null },
         about = about(line, ago),
         note = ago,
+        end = to.takeIf { trip.stages.lastOrNull() is Stage.Walk },
+        walks = walks,
     )
 }

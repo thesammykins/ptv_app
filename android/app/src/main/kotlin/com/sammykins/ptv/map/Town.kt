@@ -8,6 +8,7 @@ import android.graphics.Path
  */
 class Town(
     bytes: ByteArray,
+    private val forWalking: Boolean = false,
 ) {
     val parks = Path()
     val water = Path()
@@ -16,11 +17,13 @@ class Town(
     val mainRoads = Path()
     val railways = Path()
     val names = mutableListOf<Name>()
+    val ways = mutableListOf<Name>()
 
     /** The [text] of a street and where it runs, as pairs of across and down. */
     class Name(
         val text: String,
         val along: FloatArray,
+        val ground: Boolean = true,
     )
 
     init {
@@ -44,18 +47,42 @@ class Town(
                 else -> layer.skip()
             }
         }
-        if (name !in LAYERS) return
+        if (name !in LAYERS || side <= 0 || forWalking && name in FILLED) return
         for (feature in features) {
             var about = emptyMap<String, String>()
             var shape: Bytes? = null
+            var type = 0
             while (feature.more()) {
                 when (feature.field()) {
                     2 -> about = feature.inside().let { tags -> buildMap { while (tags.more()) put(keys[tags.number()], values[tags.number()]) } }
+                    3 -> type = feature.number()
                     4 -> shape = feature.inside()
                     else -> feature.skip()
                 }
             }
-            add(name, about, shape ?: continue, side)
+            if (!forWalking) {
+                add(name, about, shape ?: continue, side)
+            } else if (type == 2 && name == "transportation" && walkable(about)) {
+                val text = if (about["subclass"] == "steps") "the steps" else "the footpath"
+                val ground = "layer" !in about && "brunnel" !in about && "level" !in about
+                shape?.lines(side) { ways += Name(text, it, ground) }
+            } else if (type == 2 && name == "transportation_name") {
+                val text = about["name"] ?: continue
+                shape?.lines(side) { names += Name(text, it) }
+            }
+        }
+    }
+
+    private fun walkable(tags: Map<String, String>): Boolean {
+        if (tags["access"] != null || "indoor" in tags || "expressway" in tags || "ramp" in tags) return false
+        val allowed = tags["foot"] in setOf("yes", "designated", "permissive")
+        if ("foot" in tags && !allowed) return false
+        return when (tags["class"]) {
+            "minor", "tertiary", "secondary", "primary" -> true
+            "trunk" -> allowed
+            "service" -> tags["service"] == "alley" || allowed
+            "path" -> allowed || tags["subclass"] in setOf("footway", "path", "steps", "pedestrian")
+            else -> false
         }
     }
 

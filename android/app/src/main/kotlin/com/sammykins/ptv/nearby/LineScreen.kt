@@ -65,6 +65,7 @@ import com.sammykins.ptv.alerts.TravelSheet
 import com.sammykins.ptv.live.hasLiveTimes
 import com.sammykins.ptv.live.hasNotices
 import com.sammykins.ptv.map.Sights
+import com.sammykins.ptv.planner.Boarded
 import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.planner.Due
 import com.sammykins.ptv.planner.Gone
@@ -193,7 +194,10 @@ fun LineScreen(
             scope.launch {
                 try {
                     val ride = due.ride.copy(off = due.ride.on + off)
-                    parts.timetables.ask(planner) { board(ride, screens.here.takeIf { !away && way.metres < FAR }, parts.now()) }?.let {
+                    val here = screens.here.takeIf { !away && way.metres < FAR }
+                    parts.timetables.ask(planner) {
+                        parts.streets.settled(2_000, { said: Boarded -> said.trip.feet }) { board(ride, here, parts.now(), it.firstOrNull()?.seconds) }
+                    }?.let {
                         parts.follower.start(Following(Itinerary(it.trip), it.to, planner))
                         screens.setOff(line)
                         onGo()
