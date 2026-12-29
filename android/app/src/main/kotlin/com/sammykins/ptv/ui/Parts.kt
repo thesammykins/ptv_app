@@ -90,14 +90,12 @@ fun LineChip(
     val (mark, ink) = if (turned) line.fill to line.fill else coat.ink to fill.ink
     Row(modifier, Arrangement.spacedBy(space), Alignment.CenterVertically) {
         Box(Modifier.size(side).clip(CircleShape).background(coat), Alignment.Center) { Icon(Glyphs.of(line), line.kind.word(), Modifier.size(side * 0.65f), mark) }
-        Text(
+        Name(
             line.name,
+            style.copy(fontWeight = FontWeight.Bold),
             Modifier.clip(RoundedCornerShape(7.dp)).background(fill).padding(horizontal = 8.dp, vertical = space),
             ink,
-            style = style,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = if (line.name.length > 14) 2 else 1,
         )
     }
 }
@@ -127,7 +125,7 @@ fun LineAnd(
     val loose = room.copy(minWidth = 0, minHeight = 0)
     val first = chip.measure(loose)
     val x = first.width + 8.dp.roundToPx()
-    if (fontScale <= LARGE && x + sign.minIntrinsicWidth(room.maxHeight) <= room.maxWidth) {
+    if (line.name.length <= 14 && fontScale <= LARGE && x + sign.minIntrinsicWidth(room.maxHeight) <= room.maxWidth) {
         val second = sign.measure(loose.copy(maxWidth = room.maxWidth - x))
         val height = maxOf(first.height, second.height)
         layout(room.constrainWidth(x + second.width), height) {

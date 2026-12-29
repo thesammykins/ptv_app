@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             if (intent.action == WAYS) screens.otherWays = true
             if (intent.action == LINE) openLine(intent)
-            if (intent.action == Intent.ACTION_VIEW) invite(intent)
+            if (intent.action == Intent.ACTION_VIEW) openLink(intent)
         }
         watch(changed = false)
         setContent { Theme { AppScreen(parts, screens, ::showOnLockScreen, ::mayNotify) } }
@@ -37,15 +37,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == LINE) openLine(intent)
-        if (intent.action == Intent.ACTION_VIEW) invite(intent)
+        if (intent.action == Intent.ACTION_VIEW) openLink(intent)
         if (intent.action != WAY && intent.action != WAYS || parts.follower.current.value == null) return
         screens.otherWays = intent.action == WAYS
         screens.openWay()
     }
 
-    /** The page behind a server's link opened the app. */
-    private fun invite(intent: Intent) {
-        screens.invitation = intent.dataString?.let(Invitation::of) ?: return
+    /** A server invitation, or a line link from ntfy. A link can't follow a new line. */
+    private fun openLink(intent: Intent) {
+        val link = intent.dataString ?: return
+        parts.follows.lines.find { link == "ptv://line?id=${it.line.id}" }?.let { return screens.openLine(it) }
+        screens.invitation = Invitation.of(link) ?: return
     }
 
     private fun openLine(intent: Intent) {
