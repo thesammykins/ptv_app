@@ -1,0 +1,197 @@
+namespace ptvbridge
+
+/// Part of the ground. Without one, it's every train and tram.
+@derive(std.Json, Copy)
+struct Area {
+    south: f64
+    west: f64
+    north: f64
+    east: f64
+}
+
+/// The lines on the map: every train and tram, or the buses in an area.
+@derive(std.Json)
+struct Lines { area: Option<Area> = .None }
+
+@derive(std.Json)
+struct Drawn { lines: Vec<DrawnLine> }
+
+@derive(std.Json)
+struct DrawnLine {
+    line: LineRow
+    /// Each goes from corner to corner, with three numbers for each: latitude and longitude in hundred-thousandths of
+    /// a degree, then how far to the right to draw the line in tenths of its width. After the first corner, each number
+    /// is how much more it is than the last corner's.
+    strokes: Vec<Vec<i64>>
+}
+
+/// The vehicles on the map: every train and tram, the buses in an area, and those on some lines wherever they are.
+@derive(std.Json)
+struct Moving {
+    now: i64
+    area: Option<Area> = .None
+    lines: Vec<str> = []
+}
+
+@derive(std.Json)
+struct Vehicles {
+    lines: Vec<LineRow>
+    vehicles: Vec<VehicleRow>
+}
+
+@derive(std.Json)
+struct VehicleRow {
+    /// Which of `lines`.
+    line: u64
+    toward: str
+    /// What's painted on it, or empty.
+    number: str
+    lat: f64
+    lon: f64
+    /// When PTV last saw it there.
+    at: i64
+    /// Degrees clockwise from north.
+    bearing: Option<i64>
+    /// All of its trip.
+    ride: RideKey
+}
+
+/// Where vehicles stop next.
+@derive(std.Json)
+struct Doing {
+    rides: Vec<RideKey>
+    now: i64
+}
+
+@derive(std.Json)
+struct Done { next: Vec<Option<NextRow>> }
+
+@derive(std.Json)
+struct NextRow {
+    stop: str
+    at: i64
+}
+
+/// A vehicle that the rider tapped, wherever they are.
+@derive(std.Json)
+struct Boarding {
+    ride: RideKey
+    here: Option<Here> = .None
+    now: i64
+}
+
+@derive(std.Json)
+struct Boardable {
+    line: LineRow
+    toward: str
+    /// Every stop on its trip. The first is also where the rider gets on when they're on board already.
+    calls: Vec<CallRow>
+    /// The first of them that it hasn't left. It's as long as `calls` when it has finished.
+    next: u64
+    /// The closest of them to the rider, when it's near enough to walk.
+    mine: Option<u64>
+    /// Everything that leaves there on the line, the same way.
+    way: Option<WayRow>
+}
+
+fn lines(t: ptv.pack.Timetable, l: Lines) -> str {
+    let found = if l.area is .Some(a) { ptv.map.buses(t, a.of()) } else { ptv.map.network(t) }
+    std.json.encode(Drawn { lines: [DrawnLine { line: line_row(t.net, t.net.routes[d.route]), strokes: [packed(s) for s in d.strokes] } for d in found] })
+}
+
+fn Area.of(a: Area) -> ptv.map.Area { ptv.map.Area { south: a.south, west: a.west, north: a.north, east: a.east } }
+
+fn packed(stroke: [ptv.map.Corner]) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let (lat, lon, lane): (i64, i64, i64) = (0, 0, 0)
+    for c in stroke {
+        let (y, x, z) = ((c.at.lat * 100_000.0).round().to_i64(), (c.at.lon * 100_000.0).round().to_i64(), (c.lane * 10.0).round().to_i64())
+        out.push(y - lat)
+        out.push(x - lon)
+        out.push(z - lane)
+        lat = y
+        lon = x
+        lane = z
+    }
+    out
+}
+
+fn moving(mut t: ptv.pack.Timetable, zone: time.TimeZone, m: Moving) -> str needs { Phone } {
+    let on: Vec<u64> = []
+    for id in m.lines { if route(t.net, id) is .Some(r) { on.append_move(ptv.lookup.line_routes(t, r)) } }
+    let buses = bus_lines(t.net, on)
+    if m.area is .Some(a) {
+        let near = [s for s in 0..t.net.stops.len() if t.net.stops[s].at is .Some(p) && a.of().has(p)]
+        for l in bus_lines_at(t, near) { if !buses.contains(l) { buses.push(l.clone()) } }
+    }
+    let area: Option<ptv.map.Area> = if m.area is .Some(a) { .Some(a.of()) } else { .None }
+    let found = ptv.map.moving(mut t, zone, area, on, m.now, { f => hear(f, buses) })
+    let out = Vehicles { lines: [], vehicles: [] }
+    let rows: Map<u64, u64> = Map.new()
+    for v in found {
+        let r = t.pattern_route[ptv.plan.pattern_of(t, v.trip)].to_u64()
+        let line = rows.lookup(r) ?? out.lines.len()
+        if line == out.lines.len() { rows.insert(r, line); out.lines.push(line_row(t.net, t.net.routes[r])) }
+        out.vehicles.push(VehicleRow {
+            line, toward: ptv.lookup.sign_from(t, v.trip, 0), number: v.number.clone(), lat: v.at.lat, lon: v.at.lon, at: v.seen
+            bearing: if v.bearing is .Some(b) { .Some(b.round().to_i64()) } else { .None }
+            ride: RideKey { trip: v.trip, day: v.day.n, on: 0, off: ptv.lookup.calls(t, v.trip).len() - 1 }
+        })
+    }
+    std.json.encode(out)
+}
+
+/// The first stop that a vehicle hasn't left and won't pass, by where it's in `calls`.
+fn next_of(calls: [CallRow], now: i64) -> u64 { calls.find_index({ c => !c.passes && c.at >= now }) ?? calls.len() }
+
+fn doing(mut t: ptv.pack.Timetable, zone: time.TimeZone, d: Doing) -> str needs { Phone } {
+    let rides: Vec<ptv.plan.Leg> = []
+    for k in d.rides { if k.ride(t, zone) is .Some(r) { rides.push(.Ride(r)) } }
+    let modes: Vec<u64> = []
+    for l in rides { if l is .Ride(r) { modes.push(ptv.lookup.route_of(t, r.trip).mode) } }
+    let buses = bus_lines_on(t, rides)
+    let heard = ptv.realtime.Heard { feeds: [] }
+    heard.listen(mut t, zone, modes, { f => hear(f, buses) })
+    let next: Vec<Option<NextRow>> = []
+    for k in d.rides {
+        let .Some(r) = k.ride(t, zone) else { next.push(.None); continue }
+        let calls = call_rows(t, zone, heard, r, std.i64.MIN)
+        let n = next_of(calls, d.now)
+        next.push(if n < calls.len() { .Some(NextRow { stop: calls[n].name.clone(), at: calls[n].at }) } else { .None })
+    }
+    std.json.encode(Done { next })
+}
+
+fn boarding(mut t: ptv.pack.Timetable, zone: time.TimeZone, b: Boarding) -> str needs { Phone } {
+    let .Some(r) = b.ride.ride(t, zone) else { return refused("that service isn't in this timetable") }
+    let own = t.pattern_route[ptv.plan.pattern_of(t, r.trip)].to_u64()
+    let only = ptv.lookup.line_routes(t, own)
+    let buses = bus_lines(t.net, only)
+    let heard = ptv.realtime.Heard { feeds: [] }
+    heard.listen(mut t, zone, [t.net.routes[own].mode], { f => hear(f, buses) })
+    let calls = call_rows(t, zone, heard, r, std.i64.MIN)
+    let next = next_of(calls, b.now)
+    let all = ptv.lookup.calls(t, r.trip)
+    let mine: Option<(f64, u64)> = .None
+    let way: Option<WayRow> = .None
+    if b.here is .Some(h) {
+        for c in all {
+            // Nobody can get on where it only sets people down.
+            if c.index < r.on || c.index >= r.off || c.pickup == 1 { continue }
+            let .Some(p) = t.net.stops[ptv.lookup.listed(t.net, c.stop)].at else { continue }
+            let metres = ptv.pack.distance(point(h), p)
+            if metres > NEAR || (mine is .Some(m) && m.0 <= metres) { continue }
+            mine = .Some((metres, c.index - r.on))
+        }
+        let notices = alerts(t, zone, [t.net.routes[own].mode], b.now)
+        let direction = t.signs[t.trip_sign[r.trip].to_u64()].direction
+        for ahead in [AHEAD, NEXT_DAY] {
+            for l in ptv.nearby.lines(mut t, zone, point(h), NEAR, only, b.now, ahead, MOST, notices, { f => hear(f, buses) }) {
+                for w in l.ways { if way is .None && w.direction == direction && ptv.lookup.is_replacement(t.net.routes[l.route]) == ptv.lookup.is_replacement(t.net.routes[own]) && !w.next.is_empty() { way = .Some(way_row(t, l.route, w)) } }
+            }
+            if way is .Some(_) { break }
+        }
+    }
+    let toward = ptv.lookup.sign_from(t, r.trip, std.num.min(r.on + next, r.off))
+    std.json.encode(Boardable { line: line_row(t.net, t.net.routes[own]), toward, calls, next, mine: if mine is .Some(m) { .Some(m.1) } else { .None }, way })
+}

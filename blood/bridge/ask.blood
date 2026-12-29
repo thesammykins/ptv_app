@@ -15,6 +15,10 @@ struct Question {
     line: Option<LineAt> = .None
     watch: Option<Watch> = .None
     works: Option<Works> = .None
+    lines: Option<Lines> = .None
+    moving: Option<Moving> = .None
+    doing: Option<Doing> = .None
+    boarding: Option<Boarding> = .None
 }
 
 /// Days are counted from 1 January 1970, as `LocalDate.ofEpochDay` does.
@@ -47,6 +51,10 @@ fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str 
     if q.line is .Some(l) { return line(mut t, zone, l) }
     if q.watch is .Some(w) { return watch(t, zone, w) }
     if q.works is .Some(w) { return works(t, zone, w) }
+    if q.lines is .Some(l) { return lines(t, l) }
+    if q.moving is .Some(m) { return moving(mut t, zone, m) }
+    if q.doing is .Some(d) { return doing(mut t, zone, d) }
+    if q.boarding is .Some(b) { return boarding(mut t, zone, b) }
     refused("there was no question")
 }
 
