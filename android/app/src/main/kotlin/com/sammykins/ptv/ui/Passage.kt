@@ -18,6 +18,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.MaterialTheme
@@ -148,8 +149,11 @@ fun BoxScope.Flood(
     round: Corners,
     held: State<Float>? = null,
 ) {
-    val passage = LocalPassage.current ?: return
-    if (surface == null) return
+    val passage = LocalPassage.current
+    if (passage == null || surface == null) {
+        Box(Modifier.matchParentSize().background(colour, corners.shape()))
+        return
+    }
     val motion = MaterialTheme.motionScheme
     val transition: Transition<EnterExitState> = passage.visible.transition
     val fill = transition.animateFloat({ tween(FLOOD) }, "colour") { if (it == Visible) 1f else 0f }

@@ -192,7 +192,8 @@ private fun Ready(
             AnimatedContent(screens.shown, Modifier.fillMaxSize(), { move(motion, shift) }, contentKey = { it.number }, label = "screen") { (number, screen) ->
                 val on = number == screens.number
                 val other = if (on) screens.left else screens.top
-                val passage = remember(other) { Passage(this@SharedTransitionLayout, this, carries(screen, other), other) }
+                // A map pick moves as a whole. Sharing its line's colour would lift it over the words.
+                val passage = if (screen is Screen.MapPick) null else remember(other) { Passage(this@SharedTransitionLayout, this, carries(screen, other), other) }
                 // What the last screen showed stays until this one has something better, or its sheet covers the map.
                 val see = { it: Sights? -> if (it != null && number == screens.number) sights = it }
                 kept.SaveableStateProvider(number) {
