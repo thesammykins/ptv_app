@@ -278,7 +278,7 @@ class Easel(
         }
     }
 
-    /** A name in one of these [sizes]. When its narrowest letters don't fit either, they get smaller before it's cut off. */
+    /** A name in one of these [sizes]. When its narrowest letters don't fit either, they get smaller, then it leaves out the way there, and at last it's cut off. */
     private fun shrunk(
         text: String,
         width: Float,
@@ -286,7 +286,7 @@ class Easel(
         weight: FontWeight = FontWeight.SemiBold,
     ): TextLayoutResult {
         val all = sizes.asSequence().map { ruler.fitted(text, Type.body.copy(fontSize = it.sp, fontWeight = weight), upTo(width)) }
-        return all.firstOrNull { !it.isCut } ?: all.first()
+        return all.firstOrNull { !it.isCut } ?: VIA.replace(text, "").takeIf { it != text }?.let { shrunk(it, width, sizes, weight) } ?: all.first()
     }
 
     /** Draws up to [right] how long until it leaves, or when it does, and says where that starts. */
@@ -362,6 +362,9 @@ class Easel(
         /** Text this large leaves no room for where a line goes beside its sign. */
         const val LARGE = 1.1f
         const val BUSES = "Buses are replacing trains"
+
+        /** The way that a line goes, after where it goes, such as `via Altona Loop`. */
+        val VIA = Regex(" via .+$", RegexOption.IGNORE_CASE)
         val PAD = 8.dp
         val HEAD = 30.dp
         val SEAM = 3.dp

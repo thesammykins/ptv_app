@@ -43,11 +43,6 @@ struct LineNews {
     }
 }
 
-extension UserDefaults {
-    /// What the app and `Alert` both read.
-    static var shared: UserDefaults { UserDefaults(suiteName: "group.com.sammykins.ptv")! }
-}
-
 /// The notices that the rider has heard about, by their IDs. The app and `Alert` both write this, so neither remembers it.
 struct Heard {
     let kept: UserDefaults

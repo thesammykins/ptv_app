@@ -51,6 +51,9 @@ final class LiveFeeds: Sendable {
         return kept("\(key) \(whole)", for: .seconds(whole.hasSuffix("/bus/trip-updates") ? 85 : 25)) { answer(of: Self.site, request(whole, key)) }
     }
 
+    /// Whether any live times came the last time that they were asked for.
+    var isAnswering: Bool { heard.withLock { $0.contains { $0.key.contains("trip-updates") && $0.value.feed != nil } } }
+
     enum Check { case works, refused, offline }
 
     /// Whether Transport Victoria takes this key.

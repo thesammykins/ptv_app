@@ -57,8 +57,35 @@
 			path = Ptv.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		A0000000000000000000003F /* Exceptions for "Ptv" folder in "Card" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Alerts/Alerts.swift,
+				Alerts/Travel.swift,
+				Live/Keys.swift,
+				Live/LiveFeeds.swift,
+				Look/Countdown.swift,
+				Look/Words.swift,
+				Nearby/NearNews.swift,
+				Nearby/Strip.swift,
+				Planner/Bridge.swift,
+				Planner/Glance.swift,
+				Planner/Maker.swift,
+				Planner/Messages.swift,
+				Planner/Planner.swift,
+				Server/Invitation.swift,
+				Server/Server.swift,
+				Timetable/Internet.swift,
+				Timetable/Published.swift,
+				Timetable/Shelf.swift,
+			);
+			target = A00000000000000000000034 /* Card */;
+		};
 		A00000000000000000000005 /* Ptv */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A0000000000000000000003F /* Exceptions for "Ptv" folder in "Card" target */,
+			);
 			path = Ptv;
 			sourceTree = "<group>";
 		};
@@ -77,6 +104,7 @@
 			membershipExceptions = (
 				"IBM-Plex-Sans-licence.txt",
 				Signs.swift,
+				Symbols.xcassets,
 				Type.swift,
 				Vehicles.xcassets,
 				WayCard.swift,
@@ -110,6 +138,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A00000000000000000000038 /* Build configuration list for PBXNativeTarget "Card" */;
 			buildPhases = (
+				A00000000000000000000007 /* Planner */,
 				A00000000000000000000035 /* Sources */,
 				A00000000000000000000036 /* Frameworks */,
 				A00000000000000000000037 /* Resources */,
@@ -248,7 +277,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A00000000000000000000020 /* Build configuration list for PBXNativeTarget "Ptv" */;
 			buildPhases = (
-				A00000000000000000000007 /* Planner */,
 				A00000000000000000000008 /* Sources */,
 				A00000000000000000000009 /* Frameworks */,
 				A0000000000000000000000A /* Resources */,
@@ -447,16 +475,20 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Card.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Card-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Connie;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1;
+				OTHER_LDFLAGS = "-lptvbridge";
 				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.card;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../blood/apple";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -484,16 +516,20 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Card.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Card-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Connie;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1;
+				OTHER_LDFLAGS = "-lptvbridge";
 				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.card;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../blood/apple";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;

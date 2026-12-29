@@ -65,8 +65,8 @@ enum Height: CaseIterable { case low, half, full }
     /// How much room the open screen needs for what matters most on it, which shows even when the sheet is low.
     var head: CGFloat = 0
     var nearby: [NearbyLine]?
-    /// Which way each line faces, by the line's ID.
-    var ways: [String: Int] = [:]
+    /// The direction that each line was last turned to, by the line's ID.
+    var directions: [String: Int] = [:]
     /// The trips that `.trips` shows.
     var journey: Journey?
     /// The trip that the rider ended, for as long as they can still bring it back.
@@ -94,5 +94,5 @@ enum Height: CaseIterable { case low, half, full }
         }
     }
 
-    func turn(_ near: NearbyLine) { ways[near.line.id] = ((ways[near.line.id] ?? 0) + 1) % near.ways.count }
+    func turn(_ near: NearbyLine) { directions[near.line.id] = near.turned(near.way(directions[near.line.id])).direction }
 }

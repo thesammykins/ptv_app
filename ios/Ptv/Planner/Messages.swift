@@ -132,14 +132,22 @@ struct Near: Encodable {
     let now: Int
 }
 
-struct Nearby: Decodable {
+struct Nearby: Codable {
+    /// Where the rider is, or empty a long way from any stop and outside Victoria.
+    let suburb: String
     let lines: [NearbyLine]
 }
 
-struct NearbyLine: Decodable, Hashable {
+struct NearbyLine: Codable, Hashable {
     let line: Line
     let ways: [Way]
     let notices: [Notice]
+
+    /// The way that goes in this `direction`, or the first when nothing does.
+    func way(_ direction: Int?) -> Way? { ways.first { $0.direction == direction } ?? ways.first }
+
+    /// The way after this one.
+    func turned(_ way: Way?) -> Way { ways[((ways.firstIndex { $0 == way } ?? -1) + 1) % ways.count] }
 }
 
 /// The line with this ID, from the closest of its stops wherever the rider is.
@@ -178,11 +186,13 @@ struct Replaced: Decodable, Hashable {
 }
 
 /// One direction of a line, from the closest stop.
-struct Way: Decodable, Hashable {
+struct Way: Codable, Hashable {
+    /// Tells a line's two ways apart, whichever of them have anything soon.
+    let direction: Int
     let stop: String
     let metres: Int
     /// Every bus at each of a few times when these are replacement buses, because several leave together.
-    let next: [Due]
+    var next: [Due]
     /// The street that replacement buses leave from, or empty when nobody knows.
     let street: String
     /// Where replacement buses go, the closest first.
@@ -191,12 +201,12 @@ struct Way: Decodable, Hashable {
     let bus: String
 }
 
-struct Due: Decodable, Hashable {
+struct Due: Codable, Hashable {
     let toward: String
     let platform: String
     let at: Int
     /// Seconds late, or nil when only the timetable is known.
-    let late: Int?
+    var late: Int?
     let gone: Gone
     /// From here to the end of its run.
     let ride: RideKey

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// The whole app.
 struct RootView: View {
@@ -35,7 +36,11 @@ struct RootView: View {
             // A trip that can still be brought back needs the timetable it came from.
             if phase != .background { await parts.timetables.refresh(parts.internet, isBusy: parts.follower.current != nil || screens.ended != nil || !screens.path.isEmpty) }
         }
-        .onChange(of: phase) { parts.whereabouts.isSeen = phase != .background }
+        .onChange(of: phase) {
+            parts.whereabouts.isSeen = phase != .background
+            // It takes what the first screen has just heard.
+            if phase == .background { WidgetCenter.shared.reloadTimelines(ofKind: NearNews.widget) }
+        }
         .task(id: phase == .background) {
             while phase != .background, !Task.isCancelled {
                 now = parts.now()
@@ -43,10 +48,14 @@ struct RootView: View {
             }
         }
         .task(id: parts.push.reason) { await parts.push.tell() }
-        // The page behind a server's invitation opens the app with one, and an alert in ntfy with the other.
+        // The page behind a server's invitation opens the app with one, an alert in ntfy with another, and a line in a widget with the third.
         .onOpenURL { link in
             if let found = Invitation(link.absoluteString) { invitation = found }
             if let line = parts.follows.lines.first(where: { link.absoluteString == "ptv://line?id=\($0.line.id)" }) { parts.watcher.tapped = .followed(line, nil) }
+            if let asked = NearLink(link), let news = NearNews.kept, let near = news.near.lines.first(where: { $0.line.id == asked.id }) {
+                screens.directions[asked.id] = asked.direction
+                parts.watcher.tapped = .followed(FollowedLine(line: near.line, spot: news.here), nil)
+            }
         }
         .font(.plex(.body))
     }
@@ -108,7 +117,10 @@ private struct Rooms: View {
         // It goes on behind the other screens, because a line that's open gets its times from here too.
         .task(id: [parts.whereabouts.here.hashValue, parts.keys.live.hashValue, parts.hasLiveTimes.hashValue, ObjectIdentifier(planner).hashValue, (phase == .background).hashValue]) {
             while phase != .background, let here = parts.whereabouts.here, !Task.isCancelled {
-                if let lines = try? await parts.timetables.ask(planner, { try await $0.near(Near(lat: here.lat, lon: here.lon, now: parts.now())) }) { withAnimation(.move) { screens.nearby = lines } }
+                if let near = try? await parts.timetables.ask(planner, { try await $0.near(Near(lat: here.lat, lon: here.lon, now: parts.now())) }) {
+                    withAnimation(.move) { screens.nearby = near.lines }
+                    _ = NearNews(at: parts.now(), here: here, near: near, live: near.lines.isEmpty || parts.feeds.isAnswering).keep()
+                }
                 try? await Task.sleep(for: .seconds(30))
             }
         }
@@ -211,7 +223,7 @@ private struct Rooms: View {
                 .navigationDestination(for: Screen.self) { screen in
                     Group {
                         switch screen {
-                        case .line(let near): LineScreen(parts: parts, planner: planner, screens: screens, near: screens.latest(near), at: screens.ways[near.line.id] ?? 0, now: now, clock: clock, sights: $sights) { showsSettings = true }
+                        case .line(let near): LineScreen(parts: parts, planner: planner, screens: screens, near: screens.latest(near), direction: screens.directions[near.line.id], now: now, clock: clock, sights: $sights) { showsSettings = true }
                         case .followed(let followed, let said): FollowedScreen(parts: parts, planner: planner, screens: screens, followed: followed, said: said, now: now, clock: clock, sights: $sights) { showsSettings = true }
                         case .service(let service): ServiceScreen(parts: parts, planner: planner, screens: screens, service: service, now: now, clock: clock, sights: $sights)
                         case .services(let all): ServiceList(parts: parts, planner: planner, screens: screens, services: all, now: now, clock: clock, sights: $sights) { showsSettings = true }

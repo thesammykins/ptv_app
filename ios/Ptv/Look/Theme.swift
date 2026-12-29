@@ -5,11 +5,6 @@ extension Color {
     static let ground = Color(.systemGroupedBackground)
 }
 
-/// The app's own spring, for what the system doesn't move.
-extension Animation {
-    static let move = snappy(duration: 0.4)
-}
-
 /// The space between what's on the sheet and its edge.
 let edge: CGFloat = 20
 
@@ -83,33 +78,6 @@ struct WordsAndCount<Words: View, Count: View>: View {
 extension View {
     /// Keeps what has a shape to fit in from growing until it hides the rest.
     func staysCompact() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2) }
-}
-
-/// How long until something leaves, or when it does. It's struck out when it won't.
-struct Countdown: View {
-    let due: Due
-    let now: Int
-    let clock: Clock
-
-    var body: some View {
-        let left = minutes(to: due.at, from: now), counts = due.counts(now)
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(!counts ? clock.time(due.at) : left == 0 ? "Now" : "\(left)")
-                .font(counts ? .plex(.largeTitle, .bold) : .plex(.title2, .semibold))
-                .strikethrough(due.gone != .no)
-                .contentTransition(.numericText(countsDown: true))
-            if counts, left > 0 { Text("min").font(.plex(.footnote, .medium)) }
-        }
-        .lineLimit(1).fixedSize()
-        .animation(.move, value: counts ? left : due.at)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(!counts ? clock.time(due.at) : left == 0 ? "Now" : "\(left) min")
-    }
-}
-
-extension Due {
-    /// Whether to count down to it. Only live times are sure enough, and past an hour a clock is easier.
-    func counts(_ now: Int) -> Bool { gone == .no && late != nil && at - now < 3_600 }
 }
 
 /// What matters most, which stays in sight while the rest scrolls below it. Large text needs all of the room.

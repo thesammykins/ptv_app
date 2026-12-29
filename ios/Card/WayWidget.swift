@@ -1,10 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-@main struct Cards: WidgetBundle {
-    var body: some Widget { WayWidget() }
-}
-
 /// The trip under way on the lock screen, and in the Dynamic Island. A tap opens the trip in the app.
 struct WayWidget: Widget {
     var body: some WidgetConfiguration {

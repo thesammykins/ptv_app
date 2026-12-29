@@ -22,6 +22,11 @@ enum Bridge {
         } == 1
     }
 
+    /// Answers one question from a part of a timetable. Returns false as `open` does.
+    static func glance(_ pack: Data, for questions: Questions) throws(PlannerError) -> Bool {
+        try serve(questions) { pack.withUnsafeBytes { ptvbridge_glance($0.bindMemory(to: UInt8.self).baseAddress!, $0.count) } } == 1
+    }
+
     /// Takes the steps of making a timetable, as `open` answers questions about one.
     static func make(for questions: Questions) throws(PlannerError) {
         _ = try serve(questions) { ptvbridge_prepare() }
@@ -38,6 +43,15 @@ enum Bridge {
             throw PlannerError("the planner stopped: \(why) (\(blood_last_trap_code()))")
         }
         return ended
+    }
+}
+
+/// Runs something that takes a while, or a lot of stack, on a thread of its own. A second thread gets only 512 KB from iOS.
+func onThread<Answer: Sendable>(_ name: String, _ work: @escaping @Sendable () throws -> Answer) async throws -> Answer {
+    try await withCheckedThrowingContinuation { said in
+        let thread = Thread { said.resume(with: Result(catching: work)) }
+        (thread.name, thread.qualityOfService, thread.stackSize) = (name, .userInitiated, 4 << 20)
+        thread.start()
     }
 }
 

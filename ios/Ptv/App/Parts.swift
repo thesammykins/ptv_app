@@ -19,7 +19,7 @@ import Observation
     let city = City()
     let now: () -> Int
 
-    init(feedsFrom: String? = nil, server: Server = Server(), inside: URL = Bundle.main.resourceURL!, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.standard), shared: UserDefaults = .shared, relay: String = Push.relay, now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
+    init(feedsFrom: String? = nil, server: Server = Server(), shelf: Shelf = .own, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.standard), shared: UserDefaults = .shared, relay: String = Push.relay, now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
         let feeds = LiveFeeds(keys, server, from: feedsFrom)
         self.server = server
         self.feeds = feeds
@@ -27,7 +27,7 @@ import Observation
         self.saved = saved
         follows = Follows(shared)
         self.now = now
-        timetables = Timetables(inside: inside, folder: .applicationSupportDirectory.appending(path: "timetable"), published: Published(published, folder: .cachesDirectory.appending(path: "timetable")), server: server, now: now) { Planner(pack: $0, hear: feeds.latest, shared: { server.joined != nil }) }
+        timetables = Timetables(shelf, published: Published(published, folder: .cachesDirectory.appending(path: "timetable")), server: server, now: now) { Planner(pack: $0, hear: feeds.latest, shared: { server.joined != nil }) }
         streets = Streets(internet)
         follower = Follower(timetables, streets, now: now)
         keeper = WayKeeper(follower, whereabouts, now: now)

@@ -22,7 +22,7 @@ struct FollowedScreen: View {
 
     var body: some View {
         ZStack {
-            if let near { LineScreen(parts: parts, planner: planner, screens: screens, near: near, away: isAway ? followed.spot : nil, said: said, at: screens.ways[near.line.id] ?? 0, now: now, clock: clock, sights: $sights, onKeys: onKeys) } else {
+            if let near { LineScreen(parts: parts, planner: planner, screens: screens, near: near, away: isAway ? followed.spot : nil, said: said, direction: screens.directions[near.line.id], now: now, clock: clock, sights: $sights, onKeys: onKeys) } else {
                 Color.clear.toolbar { ToolbarItem(placement: .principal) { LineTitle(line: followed.line, toward: nil) } }
             }
         }

@@ -7,7 +7,7 @@ import UserNotifications
     let follows: Follows
     /// Whether iOS lets the app alert the rider.
     private(set) var isAllowed = false
-    /// A followed line that the rider tapped an alert about, until the app shows it.
+    /// The line that the rider tapped in an alert or a widget, until the app shows it.
     var tapped: Screen?
     /// Whether the rider reads trouble somewhere else, which gets it from the server.
     @ObservationIgnored var isCovered: () -> Bool = { false }

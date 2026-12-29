@@ -89,7 +89,7 @@ struct NearbyScreen: View {
                 if lines.isEmpty { Text("Nothing leaves near here in the next hour and a half").foregroundStyle(.secondary).padding(.vertical, 12).plainRow() } else {
                     Axis().staysCompact().plainRow()
                     ForEach(lines, id: \.line.id) { near in
-                        if !near.ways.isEmpty { LineRow(near: near, at: min(screens.ways[near.line.id] ?? 0, near.ways.count - 1), screens: screens, now: now, clock: clock).plainRow() }
+                        if let way = near.way(screens.directions[near.line.id]) { LineRow(near: near, way: way, screens: screens, now: now, clock: clock).plainRow() }
                     }
                 }
             }
@@ -102,17 +102,17 @@ struct NearbyScreen: View {
 /// A line and its next half hour. A swipe turns it around.
 private struct LineRow: View {
     let near: NearbyLine
-    let at: Int
+    let way: Way
     let screens: Screens
     let now: Int
     let clock: Clock
 
     var body: some View {
-        let way = near.ways[at], line = way.bus.isEmpty ? near.line : near.line.asBus, best = way.best(now), due = best ?? way.next.first
+        let line = way.bus.isEmpty ? near.line : near.line.asBus, best = way.best(now), due = best ?? way.next.first
         Button { screens.path = [.line(near)] } label: {
             VStack(alignment: .leading, spacing: 0) {
                 WordsAndCount {
-                    LineAnd(line: line) { Name(text: toward(way, due)).multilineTextAlignment(.leading) }
+                    LineAnd(line: line) { Name(text: near.toward(way, due)).multilineTextAlignment(.leading) }
                 } count: {
                     if let due { Countdown(due: due, now: now, clock: clock) } else { Text("No set times").font(.plex(.subheadline, .medium)) }
                 }
@@ -130,8 +130,6 @@ private struct LineRow: View {
         .tint(.primary)
         .swipeActions(edge: .trailing) { if near.ways.count > 1 { Button("Turn around", image: .turn) { withAnimation(.move) { screens.turn(near) } }.tint(.blue) } }
     }
-
-    private func toward(_ way: Way, _ due: Due?) -> String { way.bus.isEmpty ? near.line.replaces ? list(way.ends.map(sign)) : due.map { sign($0.toward) } ?? "" : shortName(way.bus) }
 }
 
 extension NearbyLine {

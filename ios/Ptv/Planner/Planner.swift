@@ -52,7 +52,7 @@ final class Planner: Sendable {
     /// The middle of each of these suburbs, or nil for one that has no stops.
     func middles(of suburbs: [String]) async throws -> [Here?] { try await (ask(Question(suburbs: Suburbs(names: suburbs))) as Middles).at }
 
-    func near(_ near: Near) async throws -> [NearbyLine] { try await (ask(Question(near: near)) as Nearby).lines }
+    func near(_ near: Near) async throws -> Nearby { try await ask(Question(near: near)) }
 
     /// A line that the rider follows, however far away it is. It has no ways when nothing leaves in the next day.
     func line(_ id: String, from spot: Here, now: Int) async throws -> NearbyLine {

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 extension Color {
     /// Between things that would otherwise touch, such as a vehicle and its line. The system's own styles would let glass show through.
@@ -73,15 +74,43 @@ extension Line {
     var glyph: Image { Image(picture) }
 }
 
+/// A picture in a circle. A clear or tinted home screen keeps only how solid each part is, so there the picture is a hole in it.
+struct Coin: View {
+    let picture: Image
+    let fill: Color
+    let ink: Color
+    let side: CGFloat
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        let isHole = mode != .fullColor
+        ZStack {
+            Circle().fill(fill)
+            picture.resizable().scaledToFit().padding(side * 0.175).foregroundStyle(ink).blendMode(isHole ? .destinationOut : .normal)
+        }
+        .frame(width: side, height: side).compositingGroup(isHole)
+    }
+}
+
+extension View {
+    /// Whether something in it cuts away what's behind, which should stop at its own edge.
+    @ViewBuilder func compositingGroup(_ cuts: Bool) -> some View { if cuts { compositingGroup() } else { self } }
+}
+
 /// A line as PTV's signs have it: what kind of service it is, in a circle, and then its name in its own colour.
 struct LineChip: View {
     let line: Line
+    /// Whether to leave out the vehicle, where one beside it says the same.
+    var isBare = false
+    @Environment(\.widgetRenderingMode) private var mode
     @ScaledMetric(relativeTo: .subheadline) private var side = 25
 
     var body: some View {
         HStack(spacing: 4) {
-            line.glyph.resizable().scaledToFit().padding(side * 0.175).frame(width: side, height: side).foregroundStyle(line.coatInk).background(line.coat, in: .circle)
-            Text(line.name).font(.plex(.subheadline, .bold)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 8).frame(minHeight: side).foregroundStyle(line.ink).background(line.fill, in: .rect(cornerRadius: 6))
+            if !isBare { Coin(picture: line.glyph, fill: line.coat, ink: line.coatInk, side: side) }
+            let name = Text(line.name).font(.plex(.subheadline, .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            // A box around it would be as white as the name on a clear or tinted home screen.
+            if mode == .fullColor { name.padding(.horizontal, 8).frame(minHeight: side).foregroundStyle(line.ink).background(line.fill, in: .rect(cornerRadius: 6)) } else { name }
         }
         // A dark bar of glass would lighten what's in it, and PTV's colours have to stay as they are.
         .environment(\.backgroundMaterial, nil)

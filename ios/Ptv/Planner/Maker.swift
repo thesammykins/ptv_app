@@ -20,20 +20,11 @@ enum Maker {
 
     private static func take<Answer: Decodable>(_ step: MakerStep) async throws -> Answer {
         let step = try JSONEncoder().encode(step)
-        let answer = try await withCheckedThrowingContinuation { said in
-            let thread = Thread {
-                said.resume(with: Result {
-                    let desk = Desk(step)
-                    try Bridge.make(for: desk)
-                    guard let answer = desk.said else { throw PlannerError("the planner said nothing") }
-                    return answer
-                })
-            }
-            thread.name = "timetable"
-            thread.qualityOfService = .userInitiated
-            // A second thread gets only 512 KB from iOS.
-            thread.stackSize = 4 << 20
-            thread.start()
+        let answer = try await onThread("timetable") {
+            let desk = Desk(step)
+            try Bridge.make(for: desk)
+            guard let answer = desk.said else { throw PlannerError("the planner said nothing") }
+            return answer
         }
         if answer.starts(with: Data(#"{"stuck":"#.utf8)) { throw StuckError(errorDescription: try JSONDecoder().decode(Stuck.self, from: answer).stuck) }
         return try read(answer)

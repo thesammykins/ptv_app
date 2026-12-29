@@ -1,15 +1,12 @@
 import Foundation
 import Security
 
-/// What only this phone may know. None of it goes into a backup.
+/// What only this phone may know, for the app and its extensions. None of it goes into a backup.
 enum Keychain {
     enum Name: String { case live, timetable, server, letterbox }
 
     private static func query(_ name: Name) -> [CFString: Any] {
-        var query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.sammykins.ptv", kSecAttrAccount: name.rawValue, kSecUseDataProtectionKeychain: true]
-        // `Alert` opens letters too.
-        if name == .letterbox { query[kSecAttrAccessGroup] = "group.com.sammykins.ptv" }
-        return query
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.sammykins.ptv", kSecAttrAccount: name.rawValue, kSecAttrAccessGroup: group, kSecUseDataProtectionKeychain: true]
     }
 
     static func read(_ name: Name) -> Data? {

@@ -13,7 +13,8 @@ struct LineScreen: View {
     var away: Here?
     /// What an alert about it said.
     var said: Said?
-    let at: Int
+    /// The direction that the rider turned it to, or nil for the first there is.
+    let direction: Int?
     let now: Int
     let clock: Clock
     @Binding var sights: Sights?
@@ -30,7 +31,7 @@ struct LineScreen: View {
     @Environment(\.isLarge) private var isLarge
 
     /// Nil when nothing leaves in the next day.
-    private var way: Way? { near.ways.isEmpty ? nil : near.ways[min(at, near.ways.count - 1)] }
+    private var way: Way? { near.way(direction) }
     private var line: Line { way?.bus.isEmpty ?? true ? near.line : near.line.asBus }
     /// Where the rider is, unless they're a long way from here.
     private var here: Here? { away == nil ? parts.whereabouts.here : nil }
@@ -74,12 +75,12 @@ struct LineScreen: View {
         }
         .safeAreaBar(edge: .bottom) { if off != nil, screens.height != .low { GoButton(act: go).disabled(isGoing) } }
         .toolbar {
-            ToolbarItem(placement: .principal) { LineTitle(line: line, toward: isLarge || line.isLong ? nil : toward, isCut: $isCut) }
+            ToolbarItem(placement: .principal) { LineTitle(line: line, toward: isLarge || line.isLong ? nil : toward, isCut: $isCut).id(screens.path.count) }
             ToolbarItem(placement: .topBarTrailing) { FollowButton(watcher: parts.watcher, line: near.line, spot: away ?? here, seen: near.notices.map(\.id)) }
             if near.ways.count > 1 { ToolbarItem(placement: .topBarTrailing) { Button("Turn around", image: .turn) { withAnimation(.move) { screens.turn(near) } } } }
         }
         .onAppear { chosen = best?.ride }
-        .onChange(of: at) { (chosen, offAt) = (best?.ride, nil) }
+        .onChange(of: way?.direction) { (chosen, offAt) = (best?.ride, nil) }
         .task(id: due?.ride) { await load() }
         .task(id: Chosen(ride: due?.ride, off: off)) { await draw() }
     }
@@ -152,7 +153,7 @@ struct LineScreen: View {
         let rider = here
         // The whole ride once they've said where they get off, and until then where they get on. A vehicle that's still a long way off would leave nothing else to see.
         let look = off == nil ? [stop] + [rider, seen?.spot].compactMap(\.self).filter { $0.isBeside(stop) } : track.stops
-        sights = Sights(about: "\(near.line.id) \(at) \(off ?? 0)", line: line, track: track, ends: off != nil, names: [stopName(way?.stop ?? ""), off.map { stopName(calls[$0].name) } ?? ""], rides: due.map { [$0.ride] } ?? [], seen: seen, rider: rider, look: look)
+        sights = Sights(about: "\(near.line.id) \(way?.direction ?? 0) \(off ?? 0)", line: line, track: track, ends: off != nil, names: [stopName(way?.stop ?? ""), off.map { stopName(calls[$0].name) } ?? ""], rides: due.map { [$0.ride] } ?? [], seen: seen, rider: rider, look: look)
     }
 
     private func go() {
