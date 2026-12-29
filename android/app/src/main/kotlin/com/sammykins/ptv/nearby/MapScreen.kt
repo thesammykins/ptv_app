@@ -231,7 +231,8 @@ internal fun MapScreen(
                 }
                 if (showing.isEmpty()) {
                     if (!hasLiveTimes(parts)) TextLink("Add live times") { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
-                    else Text("No ${line?.kind?.words() ?: "vehicles"} are running", Modifier.padding(24.dp), style = Type.body)
+                    // PTV never says where coaches are, and nobody hears it with no internet, so this can't say that none are running.
+                    else Text("Can’t see any ${line?.kind?.words() ?: "vehicles"} right now", Modifier.padding(24.dp), style = Type.body)
                 }
                 LazyColumn(Modifier.padding(horizontal = 10.dp), userScrollEnabled = scroll, contentPadding = PaddingValues(bottom = bottomInset() + 12.dp)) {
                     itemsIndexed(showing) { i, (v, stop) ->
