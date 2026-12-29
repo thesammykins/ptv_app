@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,11 +22,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,12 +90,15 @@ fun CityMap(
     sights: Sights?,
     size: Size,
     clear: Rect,
+    bottom: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val colours = MaterialTheme.colorScheme
     Box(modifier.size(size.width.dp, size.height.dp).clipToBounds().background(colours.item)) {
         if (sights == null) return@Box
-        val view = sights.look.view((clear.width - 2 * EDGE).coerceAtLeast(1f), (clear.height - 2 * EDGE).coerceAtLeast(1f)).with(size, clear)
+        val fit = sights.look.view((clear.width - 2 * EDGE).coerceAtLeast(1f), (clear.height - 2 * EDGE).coerceAtLeast(1f))
+        val middle = fit.middle.copy(x = fit.middle.x + (size.center.x - clear.center.x) / fit.world)
+        val view = View(middle, fit.world)
         val camera = remember { Camera(view) }
         var moved by remember(sights.of) { mutableStateOf<View?>(null) }
         val streets = rememberStreets(tiles, sights, moved ?: view, size, camera, moved != null)
@@ -103,25 +107,28 @@ fun CityMap(
                 moved = camera.move(centre / density - size.center, pan / density, zoom)
             }
         }
-        Canvas(Modifier.fillMaxSize().then(gestures).clearAndSetSemantics { contentDescription = sights.about }) {
-            streets.under?.let { paint(it, camera.view, 1f) }
-            streets.over?.let { paint(it, camera.view, streets.fade.value) }
+        // Move the map with the sheet without redrawing the streets. Stop before the rider disappears under the status bar.
+        Box(Modifier.fillMaxSize().offset {
+            val height = (bottom() - clear.top * density).coerceAtLeast(84.dp.toPx())
+            IntOffset(0, (height / 2 + (clear.top - size.center.y) * density).roundToInt())
+        }) {
+            Canvas(Modifier.fillMaxSize().then(gestures).clearAndSetSemantics { contentDescription = sights.about }) {
+                streets.under?.let { paint(it, camera.view, 1f) }
+                streets.over?.let { paint(it, camera.view, streets.fade.value) }
+            }
+            Routes(sights, camera)
+            sights.rider?.let { Marker(it, camera) { Rider() } }
+            for (vehicle in sights.vehicles) key(vehicle.key) { Marker(vehicle.spot, camera) { VehicleMark(vehicle.line) } }
         }
-        Routes(sights, camera)
-        sights.rider?.let { Marker(it, camera) { Rider() } }
-        for (vehicle in sights.vehicles) key(vehicle.key) { Marker(vehicle.spot, camera) { VehicleMark(vehicle.line) } }
-        Notes(sights.note, streets.over?.hasTown == true, clear)
-        if (moved != null) {
-            RoundButton(Glyphs.Here, "Recenter map", Modifier.offset((clear.right - 60).dp, (clear.bottom - 84).dp)) { moved = null }
+        val edge by rememberUpdatedState(bottom)
+        val density = LocalDensity.current.density
+        val room by remember(clear, density) { derivedStateOf { edge() >= (clear.top + 84) * density } }
+        if (room) Notes(sights.note, streets.over?.hasTown == true, clear, bottom)
+        if (room && moved != null) {
+            RoundButton(Glyphs.Here, "Recenter map", Modifier.offset { IntOffset((clear.right - 60).dp.roundToPx(), bottom().roundToInt() - 84.dp.roundToPx()) }) { moved = null }
         }
     }
 }
-
-/** Moves the middle of a view to the middle of what's [clear]. */
-private fun View.with(
-    size: Size,
-    clear: Rect,
-) = View(Spot(middle.x + (size.width / 2 - clear.center.x) / world, middle.y + (size.height / 2 - clear.center.y) / world), world)
 
 /** How far a camera is from where it's going, in dp, and how much closer it is, as a percentage of a natural logarithm. */
 private data class Shift(
@@ -378,10 +385,9 @@ private fun Notes(
     note: String?,
     hasTown: Boolean,
     clear: Rect,
+    bottom: () -> Float,
 ) {
-    val spring = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    val bottom by animateFloatAsState(clear.bottom, spring, label = "notes")
-    Box(Modifier.offset { IntOffset(clear.left.dp.roundToPx(), (bottom.dp - NOTES).roundToPx()) }.size(clear.width.dp, NOTES).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Box(Modifier.offset { IntOffset(clear.left.dp.roundToPx(), bottom().roundToInt() - NOTES.roundToPx()) }.size(clear.width.dp, NOTES).padding(horizontal = 12.dp, vertical = 6.dp)) {
         if (note != null) Note(note, Modifier.align(Alignment.BottomStart))
         if (hasTown) Note("© OpenMapTiles © OpenStreetMap", Modifier.align(Alignment.BottomEnd), small = true)
     }

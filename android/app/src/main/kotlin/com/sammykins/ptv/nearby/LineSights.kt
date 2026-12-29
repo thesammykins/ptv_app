@@ -31,6 +31,7 @@ import com.sammykins.ptv.planner.Gone
 import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Planner
+import com.sammykins.ptv.planner.RideKey
 import com.sammykins.ptv.planner.Track
 import kotlinx.coroutines.delay
 
@@ -94,20 +95,21 @@ fun sightsNearby(
     now: Long,
 ): Sights? {
     val here = screens.here?.let(::Spot) ?: return Sights("city", Look.Around(Spot(CITY), emptyList(), View.CLOSE / 16), emptyList(), emptyList(), null, "Map of Melbourne")
-    val routes = remember(planner) { mutableStateMapOf<String, Route>() }
-    val vehicles = remember(planner) { mutableStateMapOf<String, Vehicle>() }
+    val routes = remember(planner) { mutableStateMapOf<RideKey, Route>() }
+    val vehicles = remember(planner) { mutableStateMapOf<RideKey, Vehicle>() }
     val lines = screens.nearby.orEmpty()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val next = lines.mapNotNull { near -> near.ways.getOrNull(screens.ways[near.line.id] ?: 0)?.best(now)?.let { near.line to it.ride } }
     LaunchedEffect(planner, next) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            routes.keys.retainAll(next.map { it.first.id }.toSet())
-            vehicles.keys.retainAll(next.map { it.first.id }.toSet())
-            for ((line, ride) in next) if (line.id !in routes) parts.ask(planner) { track(listOf(ride)) }?.takeIf { it.whole.isNotEmpty() }?.let { routes[line.id] = Route(line, it.whole.map(::Spot)) }
+            val rides = next.map { it.second }.toSet()
+            routes.keys.retainAll(rides)
+            vehicles.keys.retainAll(rides)
+            for ((line, ride) in next) if (ride !in routes) parts.ask(planner) { track(listOf(ride)) }?.takeIf { it.whole.isNotEmpty() }?.let { routes[ride] = Route(line, it.whole.map(::Spot)) }
             while (true) {
                 for ((line, ride) in next) {
                     val seen = parts.ask(planner) { seen(listOf(ride)) }?.takeIf { it.isFresh(parts.now()) }
-                    if (seen == null) vehicles -= line.id else vehicles[line.id] = Vehicle(line.id, line, Spot(seen.here))
+                    if (seen == null) vehicles -= ride else vehicles[ride] = Vehicle(ride, line, Spot(seen.here))
                 }
                 delay(LOOK_EVERY)
             }
@@ -117,8 +119,8 @@ fun sightsNearby(
         of = "near",
         look = Look.Around(here, emptyList(), View.CLOSE * 0.6),
         // A line that comes later in the list is less often the one that people want.
-        routes = lines.mapNotNull { routes[it.line.id] }.asReversed(),
-        vehicles = lines.mapNotNull { vehicles[it.line.id] }.asReversed(),
+        routes = next.mapNotNull { routes[it.second] }.asReversed(),
+        vehicles = next.mapNotNull { vehicles[it.second] }.asReversed(),
         rider = here,
         about = "Map of the lines near you",
     )

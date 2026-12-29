@@ -91,7 +91,7 @@ class Screens : ViewModel() {
     val canGoBack: Boolean get() = behind.size > 1
 
     /** Where the rider was when the first screen last looked. */
-    var here: Here? = null
+    var here by mutableStateOf<Here?>(null)
 
     /** The last answer, so the first screen isn't empty while it asks again. */
     var nearby by mutableStateOf<List<NearbyLine>?>(null)

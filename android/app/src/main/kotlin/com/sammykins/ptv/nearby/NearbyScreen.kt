@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestMultiple
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -88,6 +89,7 @@ import com.sammykins.ptv.ui.travels
 import com.sammykins.ptv.ui.warning
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -100,6 +102,7 @@ fun NearbyScreen(
     planner: Planner,
     screens: Screens,
     barHeight: Dp,
+    sheet: AnchoredDraggableState<Height>?,
     onSee: (Sights?) -> Unit,
 ) {
     val live = hasLiveTimes(parts)
@@ -121,17 +124,17 @@ fun NearbyScreen(
         }
     }
     val now = rememberNow(parts.now)
-    val sights = if (LocalRoom.current.wide) sightsNearby(parts, planner, screens, now) else null
+    val sights = if (sheet != null || LocalRoom.current.wide) sightsNearby(parts, planner, screens, now) else null
     LaunchedEffect(sights) { onSee(sights) }
     val lines = screens.nearby
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
+        NearbySheet(sheet) {
             if (!live) TextLink("Add live times", Modifier.arrives()) { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
             when {
                 !allowed -> TextLink("Show lines near me", Modifier.arrives()) { ask.launch(PhoneWhereabouts.PERMISSIONS) }
                 lines == null -> if (lost) Note("Your phone can’t find where you are")
                 lines.isEmpty() -> Note("Nothing leaves near here in the next hour and a half")
-                else -> Lines(lines, now, screens, barHeight)
+                else -> Lines(lines, now, screens, barHeight, sheet == null || sheet.settledValue == Height.Full)
             }
         }
         Dock(parts.saved, screens, Modifier.align(Alignment.BottomCenter))
@@ -148,13 +151,14 @@ private fun Lines(
     now: Long,
     screens: Screens,
     barHeight: Dp,
+    scroll: Boolean,
 ) = Column(Modifier.fillMaxSize()) {
     Axis(Modifier.arrives(down = true).padding(horizontal = 24.dp))
     val arrival = rememberArrival()
     // The other lines move out of the way of the one that opens, and close in again behind it.
     val other = LocalPassage.current?.other
     val middle = if (other is Screen.Line || other == Screen.OnTheWay) lines.indexOfFirst { it.line.id == screens.pivot } else -1
-    LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = FLOATING + barHeight + bottomInset())) {
+    LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), userScrollEnabled = scroll, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = FLOATING + barHeight + bottomInset())) {
         itemsIndexed(lines, key = { _, near -> near.line.id }) { i, near ->
             val first = lines.getOrNull(i - 1)?.group != near.group
             val last = lines.getOrNull(i + 1)?.group != near.group
@@ -201,7 +205,8 @@ private fun Modifier.turns(
     val scope = rememberCoroutineScope()
     val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val far = with(LocalDensity.current) { FAR.toPx() }
-    val drag = rememberDraggableState { scope.launch { by.snapTo(by.value + it) } }
+    // The last move and the lift can arrive together. A queued move would cancel the spring back.
+    val drag = rememberDraggableState { scope.launch(start = CoroutineStart.UNDISPATCHED) { by.snapTo(by.value + it) } }
     return onSizeChanged { width = it.width }
         .semantics {
             customActions = listOf(

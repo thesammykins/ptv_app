@@ -8,6 +8,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -74,8 +76,10 @@ import com.sammykins.ptv.live.KeyScreen
 import com.sammykins.ptv.map.CityMap
 import com.sammykins.ptv.map.Sights
 import com.sammykins.ptv.map.Tiles
+import com.sammykins.ptv.nearby.Height
 import com.sammykins.ptv.nearby.LineScreen
 import com.sammykins.ptv.nearby.NearbyScreen
+import com.sammykins.ptv.nearby.rememberNearbySheet
 import com.sammykins.ptv.search.SearchScreen
 import com.sammykins.ptv.server.JoinSheet
 import com.sammykins.ptv.server.ServerScreen
@@ -178,8 +182,9 @@ private fun Ready(
     var sights by remember { mutableStateOf<Sights?>(null) }
     // The bar lies over the screens, and only those that show it leave room. Then one on its way out doesn't jump.
     var barHeight by remember { mutableIntStateOf(0) }
+    val sheet = if (room.map) rememberNearbySheet(with(LocalDensity.current) { if (following == null) 0.dp else barHeight.toDp() }) else null
     SharedTransitionLayout(Modifier.fillMaxSize()) {
-        Ground(parts.tiles, sights, screens.top) { sights = null }
+        Ground(parts.tiles, sights, screens.top, sheet) { sights = null }
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).width(room.pane).fillMaxHeight()) {
             AnimatedContent(screens.shown, Modifier.fillMaxSize(), { move(motion, shift) }, contentKey = { it.number }, label = "screen") { (number, screen) ->
                 val on = number == screens.number
@@ -198,7 +203,7 @@ private fun Ready(
                         }
                         Box(if (on && settled.value) Modifier else Modifier.untouchable()) {
                             when (screen) {
-                                Screen.Nearby -> NearbyScreen(parts, planner, screens, bar, see)
+                                Screen.Nearby -> NearbyScreen(parts, planner, screens, bar, sheet, see)
                                 is Screen.Line -> LineScreen(parts, planner, screens, screen, bar, see, onGo, onFollow)
                                 is Screen.Search -> Whole { SearchScreen(parts, planner, screens, screen) }
                                 is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, bar, see, onGo)
@@ -243,6 +248,7 @@ private fun Ground(
     tiles: Tiles,
     sights: Sights?,
     top: Screen,
+    sheet: AnchoredDraggableState<Height>?,
     onCovered: () -> Unit,
 ) {
     val room = LocalRoom.current
@@ -250,30 +256,49 @@ private fun Ground(
     val sides = WindowInsets.safeDrawing.asPaddingValues()
     val start = sides.calculateStartPadding(LayoutDirection.Ltr)
     val above = sides.calculateTopPadding()
-    val high = if (!room.map) null else if (top is Screen.Line || top is Screen.Trips) LINE_MAP else if (top == Screen.OnTheWay) RIDE_MAP else null
-    val edge by animateDpAsState(if (room.wide) start + room.pane else if (high != null) above + high else 0.dp, MaterialTheme.motionScheme.slowSpatialSpec(), label = "sheet")
-    val shows by remember(room) { derivedStateOf { room.wide || edge > 0.5.dp } }
+    val density = LocalDensity.current
+    val half = with(density) { sheet?.anchors?.positionOf(Height.Half)?.toDp() }
+    val high = when {
+        !room.map -> null
+        top == Screen.Nearby -> half
+        top is Screen.Line || top is Screen.Trips -> LINE_MAP
+        top == Screen.OnTheWay -> RIDE_MAP
+        else -> null
+    }
+    val motion = MaterialTheme.motionScheme
+    val base by animateDpAsState(if (room.wide) start + room.pane else if (high != null) above + high else 0.dp, motion.slowSpatialSpec(), label = "sheet")
+    val nearby by animateFloatAsState(if (top == Screen.Nearby) 1f else 0f, motion.slowSpatialSpec(), label = "nearby")
+    // Follow the finger directly. Only animate the handover to another screen.
+    val edge = {
+        with(density) {
+            val drag = if (sheet == null || half == null) 0f else sheet.requireOffset() - half.toPx()
+            (base.toPx() + nearby * drag).coerceAtLeast(0f)
+        }
+    }
+    val shows by remember(room) { derivedStateOf { room.wide || base > 0.5.dp } }
     LaunchedEffect(shows) { if (!shows) onCovered() }
     val last = remember { arrayOf(LINE_MAP) }
     if (high != null) last[0] = high
     if (shows) {
         // Its round corners show a little more of the map.
-        val size = if (room.wide) Size((window.width - start - room.pane + ROUND).value, window.height.value) else Size(window.width.value, (above + RIDE_MAP + ROUND).value)
+        val size = Size(if (room.wide) (window.width - start - room.pane + ROUND).value else window.width.value, window.height.value)
         val clear =
             if (room.wide) {
                 Rect(ROUND.value, above.value, size.width - sides.calculateEndPadding(LayoutDirection.Ltr).value, size.height - sides.calculateBottomPadding().value)
             } else {
                 Rect(0f, (above + if (last[0] == RIDE_MAP || top is Screen.Trips) GOAL else 0.dp).value, size.width, (above + last[0]).value)
             }
-        CityMap(tiles, sights, size, clear, Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
+        val bottom = { if (room.wide) clear.bottom * density.density else edge() }
+        CityMap(tiles, sights, size, clear, bottom, Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
     }
     val colour = MaterialTheme.colorScheme.ground
-    Canvas(Modifier.fillMaxSize()) {
-        val at = edge.toPx().coerceAtLeast(0f)
+    val surface = if (room.wide) Modifier.width(start + room.pane).fillMaxHeight() else Modifier.fillMaxSize().offset { IntOffset(0, edge().toInt()) }
+    Canvas(surface.untouchable()) {
+        val at = edge()
         val round = CornerRadius(minOf(at, ROUND.toPx()))
         // The corners at the far side are past the edge of the screen.
         val over = ROUND.toPx()
-        if (room.wide) drawRoundRect(colour, Offset(-over, 0f), Size(at + over, size.height), round) else drawRoundRect(colour, Offset(0f, at), Size(size.width, size.height - at + over), round)
+        if (room.wide) drawRoundRect(colour, Offset(-over, 0f), Size(at + over, size.height), round) else drawRoundRect(colour, Offset.Zero, Size(size.width, size.height + over), round)
     }
 }
 
