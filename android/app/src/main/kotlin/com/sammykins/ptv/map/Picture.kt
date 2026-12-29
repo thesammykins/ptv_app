@@ -102,8 +102,6 @@ fun draw(
     if (view.world > View.CLOSE / 5) all(stroke.apply { strokeWidth = 2.2f * thin }, Town::streets)
     all(stroke.apply { strokeWidth = 4.4f * thin }, Town::roads)
     all(stroke.apply { strokeWidth = 6f * thin }, Town::mainRoads)
-    stroke.color = inks.quiet
-    all(stroke.apply { strokeWidth = 1.2f * thin }, Town::railways)
 
     fun List<Spot>.pixels() = FloatArray(size * 2) { i -> (if (i % 2 == 0) this[i / 2].x * world - left else this[i / 2].y * world - top).toFloat() }
     Names(canvas, bitmap.width, bitmap.height, density, inks, typeface, lines.map { it.pixels() }).draw(placed)

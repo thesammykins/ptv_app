@@ -15,7 +15,6 @@ class Town(
     val streets = Path()
     val roads = Path()
     val mainRoads = Path()
-    val railways = Path()
     val names = mutableListOf<Name>()
     val ways = mutableListOf<Name>()
 
@@ -106,7 +105,6 @@ class Town(
                         "motorway", "trunk", "primary", "secondary" -> mainRoads
                         "tertiary" -> roads
                         "minor" -> streets
-                        "rail" -> railways.takeIf { about["subclass"] == "rail" && "service" !in about }
                         else -> null
                     }
                 else -> {

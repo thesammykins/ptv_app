@@ -14,6 +14,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen.MapPick
 import com.sammykins.ptv.Screens
+import com.sammykins.ptv.live.hasLiveTimes
 import com.sammykins.ptv.planner.Area
 import com.sammykins.ptv.planner.DrawnLine
 import com.sammykins.ptv.planner.Here
@@ -34,14 +35,18 @@ class Network {
     internal var buses by mutableStateOf(emptyList<Trace>())
     internal var fleet by mutableStateOf(emptyList<MovingVehicle>())
     internal var area by mutableStateOf<Area?>(null)
-    internal var nearby by mutableStateOf(emptySet<String>())
+    internal var nearby by mutableStateOf(emptyList<Line>())
     internal var nextPoll = 0L
 }
 
 internal class MovingVehicle(val line: Line, val row: VehicleRow) {
     val spot = Spot(Here(row.lat, row.lon))
     fun stale(now: Long) = now - row.at >= 180
+    fun lost(now: Long) = now - row.at >= 600
 }
+
+/** A line on the map can cover several route IDs, such as Traralgon and Bairnsdale trains. */
+internal fun Line.matches(other: Line?) = kind == other?.kind && name == other.name && replaces == other.replaces
 
 internal val Line.bus get() = kind == Kind.Bus || kind == Kind.Coach
 
@@ -60,8 +65,8 @@ internal fun View.busArea(size: Size): Area? {
 @Composable
 internal fun Network.Listen(parts: Parts, planner: Planner, screens: Screens) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val nearbyLines = screens.nearby.orEmpty().map { it.line }.filter { it.bus }.map { it.id }.toSet()
-    LaunchedEffect(nearbyLines) { nearby = nearbyLines }
+    val nearbyLines = screens.nearby.orEmpty().map { it.line }.filter { it.bus }
+    LaunchedEffect(this, nearbyLines) { nearby = nearbyLines }
     LaunchedEffect(this) {
         if (rail == null) rail = withContext(Dispatchers.Default) {
             parts.ask(planner) { lines().sortedBy { it.line.kind == Kind.Train }.map(::Trace) }
@@ -73,7 +78,12 @@ internal fun Network.Listen(parts: Parts, planner: Planner, screens: Screens) {
         delay(180)
         buses = withContext(Dispatchers.Default) { parts.ask(planner) { lines(wanted).map(::Trace) }.orEmpty() }
     }
-    LaunchedEffect(this, lifecycle) {
+    val live = hasLiveTimes(parts)
+    LaunchedEffect(this, lifecycle, live) {
+        if (!live) {
+            fleet = emptyList()
+            return@LaunchedEffect
+        }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Let the first location fix and the nearby lines arrive together.
             delay(350)
@@ -85,16 +95,18 @@ internal fun Network.Listen(parts: Parts, planner: Planner, screens: Screens) {
                     is MapPick.Service -> fleet.find { it.row.ride == pick.ride }?.line
                     else -> null
                 }
-                val ids = nearby + listOfNotNull(line?.takeIf { it.bus }?.id)
+                val ids = nearby.map { it.id } + listOfNotNull(line?.takeIf { it.bus }?.id)
                 val box = area
                 val now = parts.now()
                 nextPoll = SystemClock.elapsedRealtime() + LOOK_EVERY
-                withContext(Dispatchers.Default) {
+                val found = withContext(Dispatchers.Default) {
                     parts.ask(planner) {
-                        val all = moving(now, box, ids.toList())
+                        val all = moving(now, box, ids.distinct())
                         all.vehicles.map { MovingVehicle(all.lines[it.line], it) }
                     }
-                }?.let { fleet = it }
+                }
+                // A lost connection looks like an empty network. Never renew the age of a sighting.
+                fleet = if (found.isNullOrEmpty()) fleet.filterNot { it.lost(now) } else found
             }
         }
     }

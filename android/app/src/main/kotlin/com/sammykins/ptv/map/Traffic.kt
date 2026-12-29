@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.VectorPath
@@ -46,7 +47,7 @@ internal class Traffic(
     private val marks = mutableListOf<Mark>()
 
     private class StrokeOnMap(val line: Line, val points: List<Offset>, val width: Float, val alpha: Float)
-    private class Mark(val vehicle: MovingVehicle, val at: Offset, val radius: Float, val chosen: Boolean, val stale: Boolean)
+    private class Mark(val vehicle: MovingVehicle, val at: Offset, val radius: Float, val chosen: Boolean, val stale: Boolean, val priority: Int)
 
     init {
         fun at(spot: Spot) = size.center + Offset(((spot.x - view.middle.x) * view.world).toFloat(), ((spot.y - view.middle.y) * view.world).toFloat())
@@ -54,8 +55,8 @@ internal class Traffic(
         val dy = (height / 2 + 48) / view.world
         for (trace in network.buses + network.rail.orEmpty()) {
             val line = trace.line
-            val own = line == along
-            val near = line.id in network.nearby
+            val own = line.matches(along)
+            val near = line.bus && network.nearby.any(line::matches)
             val strength = when {
                 own || !line.bus -> 1f
                 near -> if (zoom > 0.45f) 0.9f else 0f
@@ -76,15 +77,16 @@ internal class Traffic(
         val bounds = Rect(0f, size.center.y - height / 2, size.width, size.center.y + height / 2).inflate(28f)
         for (v in network.fleet) {
             val point = at(v.spot)
-            if (point !in bounds || now - v.row.at >= 600) continue
+            if (point !in bounds || v.lost(now)) continue
             val chosen = v.row.ride == service
-            val own = chosen || v.line == along
-            if (v.line.bus && !own && zoom <= (if (v.line.id in network.nearby) 0.45f else 0.52f)) continue
+            val own = chosen || v.line.matches(along)
+            val near = v.line.bus && network.nearby.any(v.line::matches)
+            if (v.line.bus && !own && zoom <= (if (near) 0.45f else 0.52f)) continue
             val radius = if (zoom < 0.4f && !own) 3.4f else (7 + zoom * 6).coerceIn(9.5f, 14f) * if (chosen) 1.3f else 1f
-            marks += Mark(v, point, radius, chosen, v.stale(now))
+            marks += Mark(v, point, radius, chosen, v.stale(now), if (own) 2 else if (near) 1 else 0)
         }
-        if (along != null) lines.sortBy { it.line == along }
-        marks.sortBy { if (it.chosen || it.vehicle.line == along) 2 else if (it.vehicle.line.id in network.nearby) 1 else 0 }
+        if (along != null) lines.sortBy { it.line.matches(along) }
+        marks.sortBy { it.priority }
     }
 
     fun pick(point: Offset): MapPick? {
@@ -120,12 +122,14 @@ internal class Traffic(
 
     fun DrawScope.vehicles(ground: Color, grey: Color, text: Paint) {
         val occupied = marks.mapTo(mutableListOf()) { Rect(it.at, it.radius + 1) }
+        val faded = lerp(ground, grey, 0.22f)
         for (mark in marks) {
             val line = mark.vehicle.line
-            val alpha = if (dim && !mark.chosen && line != along) 0.38f else 1f
+            val alpha = if (dim && mark.priority < 2) 0.38f else 1f
             val r = mark.radius
             val point = mark.at
-            val colour = if (mark.stale) grey else line.coat
+            val colour = if (mark.stale) faded else line.coat
+            val ink = if (mark.stale) grey else colour.ink
             val dot = r < 5
             translate(point.x, point.y) {
                 mark.vehicle.row.bearing?.takeUnless { dot }?.let { angle ->
@@ -143,7 +147,7 @@ internal class Traffic(
                 drawCircle(ground, r + if (dot) 1.4f else 2f, Offset.Zero, alpha)
                 drawCircle(colour, r, Offset.Zero, alpha)
                 if (!dot) scale(r * 1.3f / 24f, Offset.Zero) {
-                    translate(-12f, -12f) { drawPath(glyphs.getValue(Glyphs.of(line)), colour.ink, alpha) }
+                    translate(-12f, -12f) { drawPath(glyphs.getValue(Glyphs.of(line)), ink, alpha) }
                 }
             }
             if (!mark.chosen && (alpha < 1f || zoom <= 0.85f || line.kind == Kind.Train)) continue
@@ -152,9 +156,9 @@ internal class Traffic(
             if (!mark.chosen && occupied.any { it.overlaps(label) }) continue
             occupied += label
             val canvas = drawContext.canvas.nativeCanvas
-            text.color = (if (mark.stale) grey else line.fill).toArgb()
+            text.color = line.fill.toArgb()
             canvas.drawRoundRect(label.left, label.top, label.right, label.bottom, 4f, 4f, text)
-            text.color = (if (mark.stale) grey else line.fill).ink.toArgb()
+            text.color = line.fill.ink.toArgb()
             canvas.drawText(line.name, point.x, label.center.y - (text.ascent() + text.descent()) / 2, text)
         }
     }

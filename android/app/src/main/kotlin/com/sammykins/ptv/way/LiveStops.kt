@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.map.VehicleMark
+import com.sammykins.ptv.planner.Call
 import com.sammykins.ptv.trips.Stage
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.MissedStops
@@ -30,12 +31,13 @@ import com.sammykins.ptv.ui.railMiddle
 import kotlin.math.roundToInt
 
 /** Where a ride is along its stops, such as 2.5 for halfway from the third to the fourth, or null before it leaves. */
-fun Stage.Ride.along(now: Long): Float? {
-    if (now < depart) return null
-    val next = calls.indexOfFirst { it.at > now }
-    if (next < 0) return calls.lastIndex.toFloat()
+fun Stage.Ride.along(now: Long): Float? = if (now < depart) null else calls.along(now)
+
+internal fun List<Call>.along(now: Long): Float {
+    val next = indexOfFirst { it.at > now }
+    if (next < 0) return lastIndex.toFloat()
     if (next == 0) return 0f
-    val (from, to) = calls[next - 1].at to calls[next].at
+    val (from, to) = this[next - 1].at to this[next].at
     return next - 1 + (now - from).toFloat() / (to - from).coerceAtLeast(1)
 }
 

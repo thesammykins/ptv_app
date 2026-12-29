@@ -1,5 +1,6 @@
 package com.sammykins.ptv.nearby
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,16 +31,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.sammykins.ptv.Parts
+import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screen.MapPick
 import com.sammykins.ptv.Screens
+import com.sammykins.ptv.live.hasLiveTimes
 import com.sammykins.ptv.map.Look
 import com.sammykins.ptv.map.MovingVehicle
 import com.sammykins.ptv.map.Sights
 import com.sammykins.ptv.map.Spot
 import com.sammykins.ptv.map.VehicleMark
 import com.sammykins.ptv.map.ask
+import com.sammykins.ptv.map.matches
 import com.sammykins.ptv.map.rememberTrack
 import com.sammykins.ptv.planner.Boardable
 import com.sammykins.ptv.planner.Gone
@@ -52,6 +58,7 @@ import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.Hero
 import com.sammykins.ptv.ui.LineAnd
 import com.sammykins.ptv.ui.LineAndSign
+import com.sammykins.ptv.ui.LineChip
 import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Name
 import com.sammykins.ptv.ui.Reach
@@ -59,10 +66,12 @@ import com.sammykins.ptv.ui.RoundButton
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.StopIs
 import com.sammykins.ptv.ui.StopRow
+import com.sammykins.ptv.ui.TextLink
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.bottomInset
 import com.sammykins.ptv.ui.follow
 import com.sammykins.ptv.ui.item
+import com.sammykins.ptv.ui.late
 import com.sammykins.ptv.ui.minutesTo
 import com.sammykins.ptv.ui.on
 import com.sammykins.ptv.ui.quiet
@@ -72,6 +81,7 @@ import com.sammykins.ptv.ui.shortName
 import com.sammykins.ptv.ui.sign
 import com.sammykins.ptv.ui.word
 import com.sammykins.ptv.ui.words
+import com.sammykins.ptv.way.along
 import kotlin.math.roundToInt
 
 @Composable
@@ -85,7 +95,7 @@ internal fun MapScreen(
     onGo: () -> Unit,
 ) {
     val now = rememberNow(parts.now)
-    val fleet = screens.network.fleet
+    val fleet = screens.network.fleet.filterNot { it.lost(now) }
     val scroll = sheet == null || sheet.settledValue == Height.Full
     Box(Modifier.fillMaxSize()) {
         if (pick is MapPick.Service) {
@@ -136,14 +146,18 @@ internal fun MapScreen(
                 }
                 LaunchedEffect(sights) { onSee(sights) }
                 NearbySheet(sheet, detail = true) {
-                    ServiceCard(trip, ride, now, mine, on, aboard, off, next, vehicle) { other ->
+                    // Once Go takes the bottom row, keep the other departures on the expanded sheet.
+                    ServiceCard(trip, ride, now, mine, on, aboard, off, next, vehicle, chosen == null || scroll) { other ->
                         if (other != ride) screens.replace(MapPick.Service(other)) else {
                             on = mine
                             off = null
                         }
                     }
-                    val first = (next - 1).coerceAtLeast(0)
-                    val list = rememberLazyListState(initialFirstVisibleItemIndex = (mine ?: first) - first)
+                    val position = trip.calls.along(now)
+                    val first = minOf(position.toInt(), (next - 1).coerceAtLeast(0))
+                    val glide by animateFloatAsState(position, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "vehicle")
+                    val height = maxOf(48.dp, with(LocalDensity.current) { Type.body.lineHeight.toDp() } + 12.dp)
+                    val list = rememberLazyListState()
                     // The sheet translates over the map. At half height part of the list is below the screen.
                     val hidden = with(LocalDensity.current) {
                         if (sheet == null || sheet.settledValue != Height.Half) 0.dp else
@@ -153,13 +167,11 @@ internal fun MapScreen(
                         if (chosen != null) list.follow(chosen.off - first + if (mine == null) 1 else 0)
                     }
                     val colour = trip.line.on(MaterialTheme.colorScheme.item)
-                    val reach = Reach({ ((from ?: next) - first).toFloat() }, { ((off ?: trip.calls.lastIndex) - first).toFloat() })
+                    val reach = Reach({ if (aboard || from == null) glide - first else (from - first).toFloat() }, { ((off ?: trip.calls.lastIndex) - first).toFloat() })
                     LazyColumn(Modifier.padding(horizontal = 10.dp), list, userScrollEnabled = scroll, contentPadding = PaddingValues(bottom = hidden + FLOATING + bottomInset())) {
                         if (mine == null) item {
-                            Row(Modifier.fillMaxWidth().selectable(aboard) { aboard = !aboard; on = null; off = null }.padding(start = railMiddle() - 17.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                                VehicleMark(trip.line)
-                                Text("I’m on it", color = if (aboard) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground, style = Type.button)
-                            }
+                            Text("I’m on it", Modifier.fillMaxWidth().selectable(aboard) { aboard = !aboard; on = null; off = null }
+                                .padding(start = railMiddle() + 18.dp, top = 12.dp, bottom = 12.dp), color = if (aboard) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground, style = Type.button)
                         }
                         itemsIndexed(trip.calls.drop(first)) { i, call ->
                             val index = first + i
@@ -180,8 +192,14 @@ internal fun MapScreen(
                                     }
                                 }
                             Box {
-                                StopRow(call, i, last, colour, maxOf(48.dp, with(LocalDensity.current) { Type.body.lineHeight.toDp() } + 12.dp), reach, tap, what, if (index == on) "On" else null)
-                                if (index == next && mine != null) Box(Modifier.align(Alignment.CenterStart).padding(start = railMiddle() - 17.dp)) { VehicleMark(trip.line) }
+                                StopRow(call, i, last, colour, height, reach, tap, what, if (index == on) "On" else null)
+                                // Draw from the later row so its background can't hide the marker as it crosses the seam.
+                                if (index == minOf(first + 1, trip.calls.lastIndex)) {
+                                    val middle = railMiddle() - 17.dp
+                                    Box(Modifier.align(Alignment.CenterStart).offset { IntOffset(middle.roundToPx(), ((glide - index) * height.toPx()).roundToInt()) }) {
+                                        VehicleMark(trip.line)
+                                    }
+                                }
                             }
                         }
                     }
@@ -194,7 +212,7 @@ internal fun MapScreen(
             val line = (pick as? MapPick.Along)?.line
             val vehicles = remember(fleet, pick) {
                 if (pick is MapPick.Together) pick.rides.mapNotNull { key -> fleet.find { it.row.ride == key } }
-                else fleet.filter { it.line == line }.sortedBy { it.row.toward }
+                else fleet.filter { it.line.matches(line) }.sortedBy { it.row.toward }
             }
             var rows by remember { mutableStateOf<List<Pair<MovingVehicle, Next>>?>(null) }
             LaunchedEffect(vehicles, now / 30) {
@@ -208,9 +226,13 @@ internal fun MapScreen(
             NearbySheet(sheet, detail = true) {
                 val showing = rows ?: return@NearbySheet
                 if (line != null) Hero(line, Corners(28.dp), Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    LineAnd(line, turned = true) { Text("${showing.size} ${if (showing.size == 1) line.kind.word() else line.kind.words()}", style = Type.sign) }
+                    if (showing.isEmpty()) LineChip(line, turned = true)
+                    else LineAnd(line, turned = true) { Text("${showing.size} ${if (showing.size == 1) line.kind.word() else line.kind.words()}", style = Type.sign) }
                 }
-                if (showing.isEmpty()) Text("No live positions", Modifier.padding(24.dp), style = Type.body)
+                if (showing.isEmpty()) {
+                    if (!hasLiveTimes(parts)) TextLink("Add live times") { screens.open(Screen.Key(Screen.Key.For.LiveTimes)) }
+                    else Text("No ${line?.kind?.words() ?: "vehicles"} are running", Modifier.padding(24.dp), style = Type.body)
+                }
                 LazyColumn(Modifier.padding(horizontal = 10.dp), userScrollEnabled = scroll, contentPadding = PaddingValues(bottom = bottomInset() + 12.dp)) {
                     itemsIndexed(showing) { i, (v, stop) ->
                         Column(Modifier.padding(bottom = SEAM).clip(Corners.down(i, showing.size).shape()).background(MaterialTheme.colorScheme.item).clickable {
@@ -245,12 +267,14 @@ private fun ServiceCard(
     off: Int?,
     next: Int,
     vehicle: MovingVehicle?,
+    showTimes: Boolean,
     change: (RideKey) -> Unit,
 ) {
     val clock = LocalClock.current
     val times = trip.way?.next.orEmpty().filter { it.at >= now && it.gone == Gone.No }
     val chosen = times.indexOfFirst { it.ride.trip == ride.trip && it.ride.day == ride.day }
-    val other = !aboard && (times.size > 1 || times.isNotEmpty() && chosen == -1)
+    val due = times.getOrNull(chosen)?.takeIf { on != null && on == mine }
+    val other = showTimes && !aboard && (times.size > 1 || times.isNotEmpty() && chosen == -1)
     val corners = if (other) Corners(28.dp, 28.dp, 8.dp, 8.dp) else Corners(28.dp)
     Hero(trip.line, corners, Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
         LineAnd(trip.line, turned = true) { Name(sign(trip.toward), Type.sign) }
@@ -270,16 +294,20 @@ private fun ServiceCard(
             on == null && missed != null -> "Left ${name(missed)} at ${clock.time(calls[missed].at)}"
             on == null -> null
             on != mine -> "On at ${name(on)}, ${clock.time(calls[on].at)}"
-            else -> name(on) + (trip.way?.walk()?.takeIf { it > 0 }?.let { ", $it min walk" } ?: "")
+            else -> {
+                val platform = due?.platform?.takeIf { it.isNotEmpty() }?.let { if (it.first().isDigit()) "platform $it" else it }
+                val walk = trip.way?.walk()?.takeIf { it > 0 }?.let { "$it min walk" }
+                listOfNotNull(name(on), platform, walk).joinToString()
+            }
         }
         Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if (title != null) Text(title, style = Type.title)
                 if (fact != null) Text(fact, style = Type.body)
+                late(due?.late)?.let { Text(it, style = Type.body) }
                 if (vehicle != null && vehicle.stale(now)) Text(vehicle.age(now), style = Type.small)
             }
             if (on != null && on == mine) {
-                val due = times.getOrNull(chosen)
                 if (due != null) Countdown(due, now, huge = true) else Text(clock.time(calls[on].at), style = Type.time)
             }
         }
