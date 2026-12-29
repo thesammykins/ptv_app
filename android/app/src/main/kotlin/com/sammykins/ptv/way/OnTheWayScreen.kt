@@ -129,7 +129,10 @@ fun OnTheWayScreen(
                     val goal = ride?.from?.name ?: trip.bused?.from ?: following.destination
                     val gone = if (sights?.rider == null) walk.metres * (now - stage.depart) / (stage.arrive - stage.depart) else walk.place(sights.rider)?.first ?: 0.0
                     TurnList(walk, stopName(goal), gone)
-                    if (ride != null || trip.bused != null) StageList(trip, following.destination, trip.stages.indexOf(stage) + 1)
+                    if (ride != null || trip.bused != null) {
+                        Spacer(Modifier.height(8.dp))
+                        StageList(trip, following.destination, trip.stages.indexOf(stage) + 1)
+                    }
                 } else {
                     if (ride != null) LiveStops(ride, now) { y, stop -> spot = y to stop }
                     Rest(trip, following.destination, step, ride, now)

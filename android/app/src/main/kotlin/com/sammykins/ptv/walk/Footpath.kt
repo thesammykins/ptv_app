@@ -71,6 +71,7 @@ internal class StreetsBetween(foot: Foot) {
     private data class Edge(val to: Spot, val name: String)
     private class Segment(val a: Spot, val b: Spot, val name: String)
     private val streets = mutableMapOf<Spot, MutableList<Edge>>()
+    private val roads = mutableListOf<Segment>()
 
     private fun join(a: Spot, b: Spot, name: String) {
         if (a == b) return
@@ -92,7 +93,10 @@ internal class StreetsBetween(foot: Foot) {
             }
         }
         val names = mutableMapOf<Pair<Spot, Spot>, String>()
-        segments(town.names) { a, b, line -> names[a to b] = line.text }
+        segments(town.names) { a, b, line ->
+            names[a to b] = line.text
+            if (line.street && a != b) roads += Segment(a, b, line.text)
+        }
         val ground = mutableListOf<Segment>()
         val degree = mutableMapOf<Spot, Int>()
         segments(town.ways) { a, b, line ->
@@ -183,12 +187,47 @@ internal class StreetsBetween(foot: Foot) {
         return last?.let(::directions)
     }
 
+    /** A footpath can run on either side of a street drawn in the opposite direction. Check both ends
+     * of the stretch, or a park path could pick up the name of a short street halfway along it. */
+    private fun alongside(a: Spot, b: Spot): String {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val length = a.distance(b)
+        fun nearest(point: Spot): String {
+            var best = 15 / scale
+            var name = ""
+            for (road in roads) {
+                val x = road.b.x - road.a.x
+                val y = road.b.y - road.a.y
+                // Within about 25 degrees of parallel, never a crossing street.
+                if (abs(dx * x + dy * y) < 0.9 * length * hypot(x, y)) continue
+                val distance = point.distance(point.on(road.a, road.b))
+                if (distance < best) {
+                    best = distance
+                    name = road.name
+                }
+            }
+            return name
+        }
+        val near = nearest(a.toward(b, 0.2f))
+        return if (near.isNotEmpty() && near == nearest(a.toward(b, 0.8f))) near else ""
+    }
+
     private fun directions(last: Step): Footpath? {
         val steps = generateSequence(last) { it.before }.toList().asReversed()
         val length = last.metres + last.at.distance(end) * scale
         // A large detour often means the square is missing a junction or a footpath.
         if (steps.size < 2 || length > 2 * start.distance(end) * scale + 50) return null
-        val turns = mutableListOf(Turn("Along ${steps[1].name}", 0.0, Turn.Direction.Ahead))
+        val names = steps.zipWithNext { a, b -> b.name.ifEmpty { alongside(a.at, b.at) } }.toMutableList()
+        // A footpath often bends away from its street for a few metres at a side road.
+        for (i in 1 until names.lastIndex) {
+            val street = names[i - 1]
+            if (street.isEmpty() || names[i] == street) continue
+            var j = i
+            while (j < names.size && names[j] != street && steps[j + 1].name.isEmpty() && steps[j + 1].metres - steps[i].metres <= 20) j++
+            if (names.getOrNull(j) == street) names.subList(i, j).fill(street)
+        }
+        val turns = mutableListOf(Turn("Along ${names.first().ifEmpty { "the footpath" }}", 0.0, Turn.Direction.Ahead))
         for (i in 1 until steps.lastIndex) {
             val a = steps[i - 1].at
             val here = steps[i]
@@ -198,12 +237,13 @@ internal class StreetsBetween(foot: Foot) {
             val cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
             val dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)
             val angle = Math.toDegrees(atan2(cross, dot))
-            // A bend in a street isn't a turn unless there's a choice of ways to go.
-            if (next.name == here.name && (abs(angle) < 35 || streets.getValue(b).size == 2)) continue
+            // Keep turns at forks in unnamed paths, but give one distance for a street.
+            if (names[i] == names[i - 1] && (names[i].isNotEmpty() || abs(angle) < 35 || streets.getValue(b).size == 2)) continue
+            val name = names[i].ifEmpty { "the footpath" }
             val turn = when {
-                angle < -35 -> Turn("Left on ${next.name}", here.metres, Turn.Direction.Left)
-                angle > 35 -> Turn("Right on ${next.name}", here.metres, Turn.Direction.Right)
-                else -> Turn("Straight on to ${next.name}", here.metres, Turn.Direction.Ahead)
+                angle < -35 -> Turn("Left on $name", here.metres, Turn.Direction.Left)
+                angle > 35 -> Turn("Right on $name", here.metres, Turn.Direction.Right)
+                else -> Turn("Straight on to $name", here.metres, Turn.Direction.Ahead)
             }
             turns += turn
         }

@@ -24,6 +24,7 @@ class Town(
         val text: String,
         val along: FloatArray,
         val ground: Boolean = true,
+        val street: Boolean = false,
     )
 
     init {
@@ -63,12 +64,13 @@ class Town(
             if (!forWalking) {
                 add(name, about, shape ?: continue, side)
             } else if (type == 2 && name == "transportation" && walkable(about)) {
-                val text = if (about["subclass"] == "steps") "the steps" else "the footpath"
+                val text = if (about["subclass"] == "steps") "the steps" else ""
                 val ground = "layer" !in about && "brunnel" !in about && "level" !in about
                 shape?.lines(side) { ways += Name(text, it, ground) }
             } else if (type == 2 && name == "transportation_name") {
                 val text = about["name"] ?: continue
-                shape?.lines(side) { names += Name(text, it) }
+                val street = about["class"] in NAMED || about["class"] == "service"
+                shape?.lines(side) { names += Name(text, it, street = street) }
             }
         }
     }
