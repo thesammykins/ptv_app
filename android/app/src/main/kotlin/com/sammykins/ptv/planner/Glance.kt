@@ -13,6 +13,13 @@ class Glance(
     /** Waits for the internet. */
     fun near(near: Near): Nearby = ask(Question(near = near))
 
+    /** As [Planner.line] is. Waits for the internet. */
+    fun line(
+        id: String,
+        spot: Here,
+        now: Long,
+    ): NearbyLine = ask(Question(line = LineAt(id, spot.lat, spot.lon, now)))
+
     private inline fun <reified T> ask(question: Question): T {
         val once = Once(json.encodeToString(question).encodeToByteArray())
         val opened =

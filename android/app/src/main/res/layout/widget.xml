@@ -30,6 +30,20 @@
         android:visibility="gone" />
 
     <FrameLayout
+        android:id="@+id/first"
+        android:layout_width="0dp"
+        android:layout_height="46dp"
+        android:background="?android:attr/actionBarItemBackground"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/second"
+        android:layout_width="0dp"
+        android:layout_height="46dp"
+        android:background="?android:attr/actionBarItemBackground"
+        android:visibility="gone" />
+
+    <FrameLayout
         android:id="@+id/update"
         android:layout_width="48dp"
         android:layout_height="46dp"

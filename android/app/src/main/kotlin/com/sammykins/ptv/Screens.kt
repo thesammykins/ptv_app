@@ -50,6 +50,8 @@ sealed interface Screen {
         val from: Place?,
         val to: Place?,
         val time: Time = Time.Now,
+        /** The [com.sammykins.ptv.trips.Itinerary.name] of the trip to open, for one that a widget showed. */
+        val shown: String? = null,
     ) : Screen {
         init {
             require(from != null || to != null)
@@ -171,8 +173,8 @@ class Screens : ViewModel() {
     var network = Network()
         private set
 
-    /** A line to show once there's a timetable. */
-    private var asked: Screen.Line? = null
+    /** What to show once there's a timetable. */
+    private var asked: Screen? = null
 
     /** Shows a line that the rider follows, on top of whatever is open. */
     fun openLine(
@@ -180,7 +182,12 @@ class Screens : ViewModel() {
         said: Said? = null,
     ) {
         val line = Screen.Line(null, directions[followed.line.id], followed, said)
-        if (planner == null) asked = line else if (top is Screen.Line) replace(line) else open(line)
+        show(line)
+    }
+
+    /** Shows something that was asked for outside the app, on top of whatever is open or in place of another one like it. */
+    fun show(screen: Screen) {
+        if (planner == null) asked = screen else if (top::class == screen::class) replace(screen) else open(screen)
     }
 
     /** Whether a trip is open to look at, or a stop to get off at is chosen. Its button then takes the place of the bar for the trip under way. */

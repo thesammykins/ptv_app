@@ -42,8 +42,9 @@ pub fn serve(pack: [u8]) -> i32 needs { Phone } {
     }
 }
 
-/// Answers one question about what leaves close by, or about one line, and returns as `run` does. It opens only that part
-/// of the timetable, because a widget on an iPhone gets too little memory for the rest. Its trips have other numbers than `run`'s.
+/// Answers one question about what leaves close by, about one line or about how to get somewhere, and returns as `run` does.
+/// It opens only that part of the timetable, because a widget on an iPhone gets too little memory for the rest. Its trips and
+/// stops have other numbers than `run`'s.
 @export("ptvbridge_glance")
 pub fn glance(pack: [u8]) -> i32 { provide { Phone } { look(pack) } }
 
@@ -54,10 +55,13 @@ pub fn look(pack: [u8]) -> i32 needs { Phone } {
     let question: Vec<u8> = Vec.filled(n.to_u64(), 0)
     Phone.take(mut question)
     let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return 1 }
-    let (part, now): (ptv.pack.Part, i64) = if q.near is .Some(x) { (.Near(ptv.pack.Point { lat: x.lat, lon: x.lon }, NEAR), x.now) } else if q.line is .Some(l) { (.Line(l.id.clone()), l.now) } else { return 1 }
+    let (part, now): (ptv.pack.Part, i64) = if q.near is .Some(x) { (.Near(ptv.pack.Point { lat: x.lat, lon: x.lon }, NEAR), x.now) } else if q.line is .Some(l) { (.Line(l.id.clone()), l.now) } else if q.plan is .Some(p) { (.Trip(end(p.from, p.here), end(p.to, p.there), WALK, p.also.clone()), p.leave ?? (p.arrive ?? p.now)) } else { return 1 }
     let zone = ptv.clock.melbourne() catch { time.TzError { .. } => return 2 }
     let t = ptv.pack.decode_part(pack, part, ptv.clock.day_of(zone, now)) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => return 2 }
+    t.stretch_walks(WINDING)
     let said = reply(mut t, zone, question)
     let _ = Phone.answer(said)
     1
 }
+
+fn end(id: str, at: Option<Here>) -> ptv.pack.End { if at is .Some(h) { .At(point(h)) } else { .Place(id.clone()) } }

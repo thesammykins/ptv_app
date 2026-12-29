@@ -5,5 +5,7 @@
     <string name="trouble_channel">Trouble on your lines</string>
     <string name="works_channel">Planned works on your lines</string>
     <string name="near_widget">Near you</string>
+    <string name="line_widget">Your line</string>
+    <string name="trip_widget">Home, work</string>
     <string name="update">Update</string>
 </resources>

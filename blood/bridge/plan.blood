@@ -12,8 +12,12 @@ struct Plan {
     leave: Option<i64> = .None
     arrive: Option<i64> = .None
     now: i64
-    /// Whether the live feeds come from a server, which sends only the bus lines that it's asked for.
+    /// Whether to hear only of the bus lines that it asks for, because a server sends no others or because it's `glance` that
+    /// asks, which has no memory for them.
     shared: bool = false
+    /// The numbers of buses that trips between these ends have used before. Only `glance` needs telling, because it leaves out
+    /// most of those that stop at neither end.
+    also: Vec<str> = []
     /// How long some of the walks in earlier answers really take, by the `foot` that each had.
     walked: Vec<Walked> = []
 }
@@ -121,11 +125,11 @@ fn plan(mut t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { 
         let chosen = try {
             let found = ptv.plan.plan(t, zone, q)?
             if look == 0 { for j in found { add(mut buses, bus_lines_on(t, j.legs)) } }
-            ptv.trips.choose(mut t, zone, q, move found, mut news, { f => hear_if(soon, f, buses) })?
+            ptv.trips.choose(mut t, zone, q, move found, mut news, { f => hear_if(soon, f, buses, p.shared) })?
         } catch { ptv.plan.NotCovered { .. } => return refused("the timetable doesn't cover that day") }
         let all = chosen.choices.clone()
         // Without set times on the way there, more trips the long way round are no help.
-        if chosen.bused is .None { all.append_move(ptv.trips.others(mut t, zone, q, all, ptv.trips.ENOUGH_TO_LIST, mut news, { f => hear_if(soon, f, buses) })) }
+        if chosen.bused is .None { all.append_move(ptv.trips.others(mut t, zone, q, all, ptv.trips.ENOUGH_TO_LIST, mut news, { f => hear_if(soon, f, buses, p.shared) })) }
         let known = buses.len()
         for c in all { add(mut buses, bus_lines_on(t, c.j.legs)) }
         if p.shared && soon && buses.len() > known && look < MOST_LOOKS { continue }
@@ -149,7 +153,7 @@ const MOST_LOOKS: u64 = 3
 
 fn add(mut to: Vec<str>, more: [str]) { for x in more { if !to.contains(x) { to.push(x.clone()) } } }
 
-fn hear_if(soon: bool, f: ptv.realtime.Feed, buses: [str]) -> Option<ptv.realtime.Snapshot> needs { Phone } { if soon { hear(f, buses) } else { .None } }
+fn hear_if(soon: bool, f: ptv.realtime.Feed, buses: [str], only: bool) -> Option<ptv.realtime.Snapshot> needs { Phone } { if !soon { .None } else if only { hear_only(f, buses) } else { hear(f, buses) } }
 
 /// Where to get on or off for a place with this ID, or for anywhere `at`. `.None` when there's no such place.
 fn ways_in(t: ptv.pack.Network, id: str, at: Option<Here>, walked: [Walked], starts: bool) -> Option<Vec<ptv.plan.Access>> {

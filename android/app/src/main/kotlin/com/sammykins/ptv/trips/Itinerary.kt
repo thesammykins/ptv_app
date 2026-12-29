@@ -28,6 +28,9 @@ class Itinerary(
     val depart: Long = stages.firstOrNull()?.depart ?: trip.depart
     val arrive: Long = stages.lastOrNull()?.arrive ?: trip.arrive
 
+    /** What it rides and when each is due, by which [among] finds it again in a later answer. */
+    val name: String get() = rides.joinToString { "${it.line.id} ${it.due}" }
+
     /** Seconds to spare at the tightest change, or null without a change. */
     val spare: Long? = rides.mapNotNull { it.spare }.minOrNull()
 
@@ -46,6 +49,12 @@ class Itinerary(
     }
 
     companion object {
+        /** Which of [trips] is the one with this [name], or else starts with the same ride. */
+        fun among(
+            trips: List<Itinerary>,
+            name: String,
+        ): Int? = listOf<(Itinerary) -> Boolean>({ it.name == name }, { it.name.substringBefore(", ") == name.substringBefore(", ") }).firstNotNullOfOrNull { same -> trips.indexOfFirst(same).takeIf { it >= 0 } }
+
         /** A change with less than this to spare could be missed. The planner goes by the same number. */
         const val TIGHT = 120L
 

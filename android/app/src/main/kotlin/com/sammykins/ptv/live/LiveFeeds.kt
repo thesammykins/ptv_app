@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -50,7 +51,14 @@ class LiveFeeds(
      * The latest from this address, or null when it can't be had or the rider has no key for it. An address can end with
      * `?lines=` and the bus lines to hear about, but only a server can leave the others out. Waits for the internet.
      */
-    fun latest(url: String): ByteArray? {
+    fun latest(url: String): ByteArray? = find(url).also { if (it != null && "/trip-updates" in url) given.incrementAndGet() }
+
+    private val given = AtomicInteger()
+
+    /** How often a feed has said how services are running. */
+    val times get() = given.get()
+
+    private fun find(url: String): ByteArray? {
         val timetable = url.startsWith(TIMETABLE_SITE)
         val lasts = if (timetable) NOTICES else OTHER
         server.joined.value?.let { joined ->

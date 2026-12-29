@@ -1,5 +1,5 @@
 Package {
     name: "ptvpack"
     entry: "ptvpack.main"
-    deps: [Dep { name: "ptv", source: .Git { url: "https://github.com/thesammykins/ptv_cli", rev: "7094842bfbaf427f48e45ffce5380a0f2891ab98", path: "core" }, caps: [.Fs] }]
+    deps: [Dep { name: "ptv", source: .Git { url: "https://github.com/thesammykins/ptv_cli", rev: "5a4f882db17693bb046510372a557f7755d158be", path: "core" }, caps: [.Fs] }]
 }

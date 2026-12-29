@@ -38,6 +38,7 @@ import com.sammykins.ptv.ui.LocalClock
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.coat
 import com.sammykins.ptv.ui.counts
+import com.sammykins.ptv.ui.fill
 import com.sammykins.ptv.ui.ink
 import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.list
@@ -88,7 +89,7 @@ fun Strip(
     val glyph = rememberVectorPainter(Glyphs.of(line))
     val cross = rememberVectorPainter(Glyphs.Remove)
     val clock = LocalClock.current
-    Canvas(modifier.fillMaxWidth().height(STRIP).clearAndSetSemantics { contentDescription = words(way, way.best(now), now, clock) }) { strip(line, way, now, colours, colours.item, glyph, cross) }
+    Canvas(modifier.fillMaxWidth().height(STRIP).clearAndSetSemantics { contentDescription = words(way, way.best(now), now, clock) }) { strip(way, now, Inks.of(line, colours), glyph, cross) }
 }
 
 val STRIP = 28.dp
@@ -96,38 +97,67 @@ val STRIP = 28.dp
 /** What's still to come within the half hour that a strip shows. */
 fun Way.soon(now: Long): List<Due> = ahead(now).filter { it.at - now < SPAN * 60 }
 
-/** Draws a [Strip] over everything there is to draw on, which is in the colour [item]. [glyph] is the line's vehicle, and [cross] is for one that isn't coming. */
+/** What to draw a line's strip in. */
+class Inks(
+    /** Behind it. */
+    val ground: Color,
+    val strong: Color,
+    val quiet: Color,
+    /** Around something that the rider can't catch. */
+    val over: Color,
+    val error: Color,
+    /** Around a vehicle, which is in [mark]. */
+    val coat: Color,
+    val mark: Color,
+    /** The road that they come along. */
+    val road: Color,
+) {
+    companion object {
+        /** In the colours of the phone's wallpaper, with the line's own on its road and its vehicles. */
+        fun of(
+            line: Line,
+            colours: ColorScheme,
+            ground: Color = colours.item,
+        ) = Inks(ground, colours.onBackground, colours.quiet, colours.surfaceContainerHighest, colours.error, line.coat, line.coat.ink, line.on(ground).copy(alpha = 0.34f).compositeOver(ground))
+
+        /** On the line's own colour, where everything is in black or white. */
+        fun on(line: Line): Inks {
+            val (ground, ink) = line.fill to line.fill.ink
+            val faint = { alpha: Float -> ink.copy(alpha = alpha).compositeOver(ground) }
+            return Inks(ground, ink, faint(0.76f), faint(0.24f), ink, ink, ground, faint(0.34f))
+        }
+    }
+}
+
+/** Draws a [Strip] over everything there is to draw on. [glyph] is the line's vehicle, and [cross] is for one that isn't coming. */
 fun DrawScope.strip(
-    line: Line,
     way: Way,
     now: Long,
-    colours: ColorScheme,
-    item: Color,
+    inks: Inks,
     glyph: Painter,
     cross: Painter,
 ) {
-    val (quiet, strong) = colours.quiet to colours.onBackground
-    val over = colours.surfaceContainerHighest
-    val coat = line.coat
+    val (quiet, strong) = inks.quiet to inks.strong
+    val item = inks.ground
     val walk = way.walk()
     val best = way.best(now)
     val x = { at: Long -> (size.width * (at - now) / (SPAN * 60f)).coerceAtLeast(0f) }
     val far = size.width * walk / SPAN
     if (walk > 0) {
         val dot = 3.dp.toPx()
-        drawLine(quiet, Offset(10.dp.toPx(), 14.dp.toPx()), Offset(far - 5.dp.toPx(), 14.dp.toPx()), dot, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(0f, dot * 2)))
+        drawLine(quiet, Offset(10.dp.toPx(), 14.dp.toPx()), Offset(far.coerceAtMost(size.width) - 5.dp.toPx(), 14.dp.toPx()), dot, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(0f, dot * 2)))
     }
-    if (far < size.width) drawRoundRect(line.on(item).copy(alpha = 0.34f).compositeOver(item), Offset(far, 12.dp.toPx()), Size(size.width - far, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
+    if (far < size.width) drawRoundRect(inks.road, Offset(far, 12.dp.toPx()), Size(size.width - far, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
     drawRoundRect(strong, Offset(0f, 4.dp.toPx()), Size(4.dp.toPx(), 20.dp.toPx()), CornerRadius(2.dp.toPx()))
     // The next one is on top of those behind it.
     clipRect(left = -6.dp.toPx(), top = -6.dp.toPx(), bottom = size.height + 6.dp.toPx()) {
         for (due in way.soon(now).asReversed()) {
             val missed = due.at - now < walk * 60
             when {
-                due.gone != Gone.No -> mark(x(due.at), 24.dp.toPx(), over, colours.error, item, cross)
-                missed -> mark(x(due.at), 24.dp.toPx(), over, quiet, item, glyph)
-                due.late == null -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), item, strong, item, glyph, edge = coat.on(item))
-                else -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), coat, coat.ink, item, glyph)
+                due.gone != Gone.No -> mark(x(due.at), 24.dp.toPx(), inks.over, inks.error, item, cross)
+                missed -> mark(x(due.at), 24.dp.toPx(), inks.over, quiet, item, glyph)
+                due.late == null -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), item, strong, item, glyph, edge = inks.coat.on(item))
+                else -> mark(x(due.at), if (due === best) 28.dp.toPx() else 24.dp.toPx(), inks.coat, inks.mark, item, glyph)
             }
         }
     }

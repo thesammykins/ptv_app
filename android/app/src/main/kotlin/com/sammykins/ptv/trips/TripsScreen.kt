@@ -141,7 +141,7 @@ fun TripsScreen(
                 return@LaunchedEffect
             }
         }
-        answer = ask(parts, planner, screen, here)
+        answer = ask(parts, planner, screen, here).also { if (screen.shown != null && it is Answer.Found) chosen = Itinerary.among(it.trips, screen.shown) }
     }
     DisposableEffect(chosen != null) {
         screens.choosing = chosen != null
