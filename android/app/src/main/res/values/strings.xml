@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PTV</string>
+    <string name="app_name">Connie</string>
     <string name="trip_channel">Your trip</string>
     <string name="trouble_channel">Trouble on your lines</string>
     <string name="works_channel">Planned works on your lines</string>

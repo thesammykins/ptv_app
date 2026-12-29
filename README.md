@@ -1,6 +1,6 @@
-# PTV app
+# Connie
 
-Apps for Victorian public transport that plan trips on the phone. They open on the lines leaving near you, with the next half hour of each on a strip that says which ones you can still walk to. They find trips between any two stops, stations or addresses, and follow the trip stop by stop and on a map while you travel, on the lock screen too.
+Connie plans public transport trips in Victoria on the phone. There's an app for Android and one for iPhone and iPad. They open on the lines leaving near you, with the next half hour of each on a strip that says which ones you can still walk to. They find trips between any two stops, stations or addresses, and follow the trip stop by stop and on a map while you travel, on the lock screen too.
 
 Nobody needs a server. A timetable comes inside the app, so it works offline from the start, apart from the streets on the map, which come from [OpenFreeMap](https://openfreemap.org). For live delays and cancellations, people add their own free Transport Victoria Open Data key. A second free key, for PTV's Timetable API, adds notices about buses and V/Line.
 

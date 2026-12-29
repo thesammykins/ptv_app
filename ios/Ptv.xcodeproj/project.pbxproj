@@ -384,7 +384,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				INFOPLIST_KEY_CFBundleDisplayName = Connie;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you, to start your trips from there, and to go on telling you when to get off while your iPhone is locked.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -409,7 +409,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				INFOPLIST_KEY_CFBundleDisplayName = Connie;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "To show what leaves near you, to start your trips from there, and to go on telling you when to get off while your iPhone is locked.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -451,7 +451,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Card-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				INFOPLIST_KEY_CFBundleDisplayName = Connie;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.card;
@@ -470,7 +470,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Alert-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				INFOPLIST_KEY_CFBundleDisplayName = Connie;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.alert;
@@ -488,7 +488,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Card-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				INFOPLIST_KEY_CFBundleDisplayName = Connie;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.card;
@@ -507,7 +507,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Alert-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = PTV;
+				INFOPLIST_KEY_CFBundleDisplayName = Connie;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sammykins.ptv.alert;
