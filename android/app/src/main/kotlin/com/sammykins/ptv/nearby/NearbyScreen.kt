@@ -188,7 +188,7 @@ private fun LineRow(
     val shown = if (way.bus.isEmpty()) near.line else near.line.asBus()
     Box(modifier) {
         val surface = rememberShared(LineKeys(shown).card)
-        Flood(surface, MaterialTheme.colorScheme.item, corners, if (surface?.isMatchFound == true) shown.fill else MaterialTheme.colorScheme.item, Corners(28.dp, 28.dp, 8.dp, 8.dp), rememberHeld(presses))
+        Flood(surface, MaterialTheme.colorScheme.item, corners, shown.fill, Corners(28.dp, 28.dp, 8.dp, 8.dp), rememberHeld(presses))
         Box(Modifier.clipToBounds().clickable(presses, LocalIndication.current, onClick = open).turns(near.ways.size > 1, turn)) { Way(near, shown, way, now) }
     }
 }

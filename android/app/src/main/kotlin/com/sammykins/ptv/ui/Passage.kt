@@ -167,7 +167,10 @@ fun BoxScope.Flood(
                 .graphicsLayer {
                     shape = corners.toward(Corners(Corners.GROUP), held?.value ?: 0f).toward(round, turn.value).shape()
                     clip = true
-                }.drawBehind { drawRect(lerp(other, colour, fill.value)) },
+                }.drawBehind {
+                    // On Back the two surfaces can find each other after composition, before the first frame.
+                    drawRect(if (surface.isMatchFound) lerp(other, colour, fill.value) else colour)
+                },
         )
     }
 }

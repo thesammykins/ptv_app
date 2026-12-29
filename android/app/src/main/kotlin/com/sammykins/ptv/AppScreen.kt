@@ -7,8 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -208,7 +209,12 @@ private fun Ready(
                         Box(if (on && settled.value) Modifier else Modifier.untouchable()) {
                             when (screen) {
                                 Screen.Nearby -> NearbyScreen(parts, planner, screens, bar, sheet, see)
-                                is Screen.MapPick -> MapScreen(parts, planner, screens, screen, detail, see, onGo)
+                                is Screen.MapPick -> {
+                                    // Keep this sheet at the height the rider left it while it fades out.
+                                    var own by remember { mutableStateOf(detail) }
+                                    if (on) own = detail
+                                    MapScreen(parts, planner, screens, screen, own, see, onGo)
+                                }
                                 is Screen.Line -> LineScreen(parts, planner, screens, screen, bar, see, onGo, onFollow)
                                 is Screen.Search -> Whole { SearchScreen(parts, planner, screens, screen) }
                                 is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, bar, see, onGo)
@@ -275,14 +281,18 @@ private fun Ground(
     }
     val motion = MaterialTheme.motionScheme
     val base by animateDpAsState(if (room.wide) start + room.pane else if (high != null) above + high else 0.dp, motion.slowSpatialSpec(), label = "sheet")
-    val nearby by animateFloatAsState(if (draggable) 1f else 0f, motion.slowSpatialSpec(), label = "nearby")
-    // Follow the finger directly. Only animate the handover to another screen.
-    val edge = {
-        with(density) {
-            val drag = if (sheet == null || half == null) 0f else sheet.requireOffset() - half.toPx()
-            (base.toPx() + nearby * drag).coerceAtLeast(0f)
-        }
+    // Follow the finger directly. When sheets change, start from the last one's actual position.
+    val active = sheet.takeIf { draggable }
+    val drag = { if (active == null) 0f else active.requireOffset() - active.anchors.positionOf(Height.Half) }
+    val previous = remember { arrayOf(drag) }
+    val handover = remember(active) { Animatable(previous[0]() - drag()) }
+    SideEffect { previous[0] = { handover.value + drag() } }
+    LaunchedEffect(handover) {
+        // A pick fades as a whole. Its extra height should be gone when the words are.
+        val pick = top is Screen.MapPick || screens.left is Screen.MapPick
+        handover.animateTo(0f, if (pick) motion.fastEffectsSpec() else motion.slowSpatialSpec())
     }
+    val edge = { (with(density) { base.toPx() } + handover.value + drag()).coerceAtLeast(0f) }
     val shows by remember(room) { derivedStateOf { room.wide || base > 0.5.dp } }
     LaunchedEffect(shows) { if (!shows) onCovered() }
     val last = remember { arrayOf(LINE_MAP) }
@@ -311,7 +321,7 @@ private fun Ground(
     }
 }
 
-private val ROUND = 30.dp
+internal val ROUND = 30.dp
 
 /** How much of the map above a ride is under where the trip ends and when. A place on the map is never closer than 40 dp to what covers it. */
 private val GOAL = 36.dp

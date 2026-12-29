@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -39,7 +40,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.ROUND
 import com.sammykins.ptv.ui.arrives
+import com.sammykins.ptv.ui.ground
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -83,6 +86,7 @@ fun NearbySheet(
     }
     Column(
         Modifier.fillMaxSize().padding(top = if (detail) 68.dp else TOP).offset { IntOffset(0, (sheet.requireOffset() - sheet.anchors.positionOf(Height.Full)).roundToInt()) }
+            .background(MaterialTheme.colorScheme.ground, RoundedCornerShape(topStart = ROUND, topEnd = ROUND))
             .anchoredDraggable(sheet, Orientation.Vertical, flingBehavior = fling),
     ) {
         Box(
