@@ -249,6 +249,8 @@ struct Plan: Encodable, Hashable {
     var arrive: Int?
     var now: Int
     var shared = false
+    /// The numbers of buses that trips between these ends have used before, which only `Glance` needs.
+    var also: [String] = []
     var walked: [Walked] = []
 }
 
@@ -390,8 +392,8 @@ struct Boardable: Decodable, Hashable {
 }
 
 /// The best trip comes first, after the one on the buses that suddenly replace trains. `lost` has the trips that live news rules out.
-struct Trips: Decodable, Hashable {
-    let trips: [Trip]
+struct Trips: Codable, Hashable {
+    var trips: [Trip]
     let bused: Bused?
     let lost: [Lost]
     /// "from" or "to" for an end that's more than half an hour's walk from any stop.
@@ -403,7 +405,7 @@ struct Trips: Decodable, Hashable {
 struct Trip: Codable, Hashable {
     let depart: Int
     let arrive: Int
-    let legs: [Leg]
+    var legs: [Leg]
     /// What is wrong on its lines right now, in a few words each.
     let trouble: [String]
 
@@ -431,7 +433,7 @@ struct Leg: Codable, Hashable {
     let walk: Int?
     /// Nil for a walk that's too short for directions, or that stays inside a station.
     let foot: Foot?
-    let ride: Ride?
+    var ride: Ride?
 }
 
 struct Ride: Codable, Hashable {
@@ -442,7 +444,7 @@ struct Ride: Codable, Hashable {
     /// The street that a replacement bus leaves from, or empty.
     let street: String
     /// Seconds late leaving, or nil when only the timetable is known.
-    let late: Int?
+    var late: Int?
     /// Seconds to spare after the last ride. Below zero means that this one will have left.
     let spare: Int?
     let gone: Gone
@@ -450,7 +452,7 @@ struct Ride: Codable, Hashable {
     let calls: [Call]
 }
 
-struct Lost: Decodable, Hashable {
+struct Lost: Codable, Hashable {
     let depart: Int
     let why: Why
     /// The service to blame, and when the timetable has it leaving.

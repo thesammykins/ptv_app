@@ -17,6 +17,15 @@ struct Itinerary: Hashable {
     var depart: Int { stages.first?.depart ?? trip.depart }
     var arrive: Int { stages.last?.arrive ?? trip.arrive }
 
+    /// What it rides and when each is due, by which `among` finds it again in a later answer.
+    var name: String { rides.map { "\($0.line.id) \($0.due)" }.joined(separator: ", ") }
+
+    /// Which of `trips` is the one with this name, or else starts with the same ride.
+    static func among(_ trips: [Itinerary], _ name: String) -> Int? {
+        let first = { (name: String) in name.components(separatedBy: ", ")[0] }
+        return trips.firstIndex { $0.name == name } ?? trips.firstIndex { first($0.name) == first(name) }
+    }
+
     /// A change with less than this to spare could be missed, in seconds. The planner goes by the same number.
     static let tight = 120
 
@@ -107,7 +116,7 @@ struct Riding: Hashable {
     /// Where to wait, such as `platform 2`, `Bourke St, stop 6` or `the bus on Hoddle St`.
     var place: String {
         if line.replaces { return street.isEmpty ? "the replacement bus" : "the bus on \(street)" }
-        if platform.isEmpty { return Ptv.street(from.name) + (stopNumber(from.name).map { ", stop \($0)" } ?? "") }
+        if platform.isEmpty { return lastStreet(from.name) + (stopNumber(from.name).map { ", stop \($0)" } ?? "") }
         return platform.first!.isNumber ? "platform \(platform)" : platform
     }
 

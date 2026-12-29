@@ -14,34 +14,35 @@ struct Countdown: View {
         var unit = Font.plex(.footnote, .medium)
     }
 
-    let due: Due
-    let now: Int
-    let clock: Clock
-    var fonts = Fonts()
+    private let at: Int
+    private let counts: Bool
+    private let isOff: Bool
+    private let now: Int
+    private let clock: Clock
+    private let fonts: Fonts
+
+    init(due: Due, now: Int, clock: Clock, fonts: Fonts = Fonts()) { (at, counts, isOff, self.now, self.clock, self.fonts) = (due.at, due.counts(now), due.gone != .no, now, clock, fonts) }
+
+    /// Until the rider has to set out, which has a live time behind it.
+    init(until at: Int, now: Int, clock: Clock, fonts: Fonts) { (self.at, counts, isOff, self.now, self.clock, self.fonts) = (at, true, false, now, clock, fonts) }
 
     var body: some View {
-        let left = minutes(to: due.at, from: now), counts = due.counts(now)
+        let left = minutes(to: at, from: now), text = !counts ? clock.time(at) : left == 0 ? "Now" : "\(left)", hasUnit = counts && left > 0
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(!counts ? clock.time(due.at) : left == 0 ? "Now" : "\(left)")
+            Text(text)
                 .font(counts ? fonts.minutes : fonts.time)
-                .strikethrough(due.gone != .no)
+                .strikethrough(isOff)
                 .contentTransition(.numericText(countsDown: true))
-            if counts, left > 0 { Text("min").font(fonts.unit) }
+            if hasUnit { Text("min").font(fonts.unit) }
         }
         .lineLimit(1).fixedSize()
-        .animation(.move, value: counts ? left : due.at)
+        .animation(.move, value: counts ? left : at)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(due.says(now, clock))
+        .accessibilityLabel(hasUnit ? "\(text) min" : text)
     }
 }
 
 extension Due {
     /// Whether to count down to it. Only live times are sure enough, and past an hour a clock is easier.
     func counts(_ now: Int) -> Bool { gone == .no && late != nil && at - now < 3_600 }
-
-    /// Such as `5 min` or `5:45`.
-    func says(_ now: Int, _ clock: Clock) -> String {
-        let left = minutes(to: at, from: now)
-        return !counts(now) ? clock.time(at) : left == 0 ? "Now" : "\(left) min"
-    }
 }

@@ -38,8 +38,8 @@ struct RootView: View {
         }
         .onChange(of: phase) {
             parts.whereabouts.isSeen = phase != .background
-            // It takes what the first screen has just heard.
-            if phase == .background { WidgetCenter.shared.reloadTimelines(ofKind: NearNews.widget) }
+            // They take what the first screen has just heard, and the rider may have moved house.
+            if phase == .background { WidgetCenter.shared.reloadAllTimelines() }
         }
         .task(id: phase == .background) {
             while phase != .background, !Task.isCancelled {
@@ -48,13 +48,19 @@ struct RootView: View {
             }
         }
         .task(id: parts.push.reason) { await parts.push.tell() }
-        // The page behind a server's invitation opens the app with one, an alert in ntfy with another, and a line in a widget with the third.
+        // The page behind a server's invitation opens the app with one, an alert in ntfy with another, and a widget with the third.
         .onOpenURL { link in
             if let found = Invitation(link.absoluteString) { invitation = found }
             if let line = parts.follows.lines.first(where: { link.absoluteString == "ptv://line?id=\($0.line.id)" }) { parts.watcher.tapped = .followed(line, nil) }
-            if let asked = NearLink(link), let news = NearNews.kept, let near = news.near.lines.first(where: { $0.line.id == asked.id }) {
-                screens.directions[asked.id] = asked.direction
-                parts.watcher.tapped = .followed(FollowedLine(line: near.line, spot: news.here), nil)
+            switch WidgetLink(link) {
+            case .line(let line, let direction)?:
+                screens.directions[line.line.id] = direction
+                parts.watcher.tapped = .followed(line, nil)
+            case .trips(let to, let fromOther, let name)?:
+                guard let place = parts.saved.place(to) else { return parts.watcher.tapped = .search(.save(to)) }
+                screens.journey = Journey(from: fromOther ? parts.saved.place(to.other) : nil, to: place, shown: name)
+                parts.watcher.tapped = .trips
+            case nil: break
             }
         }
         .font(.plex(.body))
@@ -119,7 +125,7 @@ private struct Rooms: View {
             while phase != .background, let here = parts.whereabouts.here, !Task.isCancelled {
                 if let near = try? await parts.timetables.ask(planner, { try await $0.near(Near(lat: here.lat, lon: here.lon, now: parts.now())) }) {
                     withAnimation(.move) { screens.nearby = near.lines }
-                    _ = NearNews(at: parts.now(), here: here, near: near, live: near.lines.isEmpty || parts.feeds.isAnswering).keep()
+                    NearNews(at: parts.now(), here: here, near: near, live: near.lines.isEmpty || parts.feeds.isAnswering).keep()
                 }
                 try? await Task.sleep(for: .seconds(30))
             }
@@ -134,6 +140,8 @@ private struct Rooms: View {
         // Lines from the last timetable mean nothing to this one.
         .onChange(of: ObjectIdentifier(planner)) { screens.nearby = nil }
         .onChange(of: following == nil) { if following == nil, screens.top == .way { screens.path = [] } }
+        // The widget needs to know. The rider's own questions come first.
+        .task(id: [parts.saved.place(.home).hashValue, parts.saved.place(.work).hashValue, ObjectIdentifier(planner).hashValue]) { if (try? await Task.sleep(for: .seconds(5))) != nil { await parts.learn(planner, opened) } }
         // A newer timetable can have other works in it, and the rider may have changed what iOS allows.
         .task(id: Watched(lines: parts.follows.lines, travel: parts.follows.travel, planner: ObjectIdentifier(planner), isShown: phase != .background)) {
             await parts.watcher.check()

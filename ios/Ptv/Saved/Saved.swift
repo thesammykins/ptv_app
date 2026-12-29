@@ -7,6 +7,7 @@ enum Tag: String, Codable, CaseIterable {
 
     var name: String { rawValue.upperFirst }
     var symbol: ImageResource { self == .home ? .home : .work }
+    var other: Tag { self == .home ? .work : .home }
 }
 
 /// A place that the rider wants to get to in one tap. It goes by its own name without a `tag`.
@@ -36,14 +37,10 @@ struct SavedPlace: Codable, Hashable {
 
     func find(_ place: Place) -> SavedPlace? { places.first { $0.place.isSame(place) } }
 
+    func place(_ tag: Tag) -> Place? { places.first { $0.tag == tag }?.place }
+
     /// What the rider calls it.
     func name(of place: Place) -> String { find(place)?.name ?? stopName(place.name) }
-
-    /// What it looks like in a list.
-    func symbol(of place: Place) -> ImageResource {
-        if let saved = find(place) { return saved.tag?.symbol ?? .star }
-        return place.id.isEmpty ? .address : place.railway ? .station : .stop
-    }
 
     /// There's one home and one work, so this takes the place of the last one.
     func save(_ place: Place, as tag: Tag?) {

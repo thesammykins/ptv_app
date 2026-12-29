@@ -35,7 +35,7 @@ struct StageList: View {
     }
 
     private func ride(_ ride: Riding, isAfterWalk: Bool) -> some View {
-        let start = ride.line.replaces ? isAfterWalk ? "" : "Replacement bus, " : !ride.platform.isEmpty ? "\(ride.place.upperFirst), " : isAfterWalk ? "" : "\(street(ride.from.name)), "
+        let start = ride.line.replaces ? isAfterWalk ? "" : "Replacement bus, " : !ride.platform.isEmpty ? "\(ride.place.upperFirst), " : isAfterWalk ? "" : "\(lastStreet(ride.from.name)), "
         return row(ride.depart) { RoundedRectangle(cornerRadius: 4).fill(ride.line.stroke) } words: {
             LineAnd(line: ride.line) { Name(text: sign(ride.toward), style: .subheadline) }
             Text("\(start)\(some(ride.calls.count - 1, "stop")), off at \(shortName(ride.to.name)) \(clock.time(ride.arrive))").foregroundStyle(.secondary)

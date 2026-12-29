@@ -180,6 +180,14 @@ struct PlaceList: View {
     }
 }
 
+extension Saved {
+    /// What it looks like in a list.
+    func symbol(of place: Place) -> ImageResource {
+        if let saved = find(place) { return saved.tag?.symbol ?? .star }
+        return place.id.isEmpty ? .address : place.railway ? .station : .stop
+    }
+}
+
 /// How PTV and Apple shorten the ends of streets, which riders may type in full.
 private let short = ["st": "street", "rd": "road", "av": "avenue", "ave": "avenue", "dr": "drive", "pde": "parade", "hwy": "highway", "cr": "crescent", "cres": "crescent", "ct": "court", "pl": "place", "ln": "lane", "bvd": "boulevard", "gr": "grove", "tce": "terrace", "cl": "close", "fwy": "freeway", "sq": "square"]
 

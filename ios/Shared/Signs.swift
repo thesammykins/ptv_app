@@ -108,7 +108,7 @@ struct LineChip: View {
     var body: some View {
         HStack(spacing: 4) {
             if !isBare { Coin(picture: line.glyph, fill: line.coat, ink: line.coatInk, side: side) }
-            let name = Text(line.name).font(.plex(.subheadline, .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            let name = Text(line.name).font(.plex(.subheadline, .bold)).lineLimit(1).minimumScaleFactor(0.5)
             // A box around it would be as white as the name on a clear or tinted home screen.
             if mode == .fullColor { name.padding(.horizontal, 8).frame(minHeight: side).foregroundStyle(line.ink).background(line.fill, in: .rect(cornerRadius: 6)) } else { name }
         }

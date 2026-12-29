@@ -107,12 +107,12 @@ struct LostRow {
     next_at: i64 = 0
 }
 
-fn plan(mut t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan) -> str needs { Phone } {
+fn plan(mut t: ptv.pack.Timetable, zone: time.TimeZone, p: Plan, thrifty: bool) -> str needs { Phone } {
     let when: ptv.plan.When = if p.leave is .Some(n) { .LeaveAt(n) } else if p.arrive is .Some(n) { .ArriveBy(n) } else { return refused("there was no time to plan for") }
     let .Some(to) = ways_in(t.net, p.to, p.there, p.walked, false) else { return refused("the destination isn't in this timetable") }
     let .Some(from) = ways_in(t.net, p.from, p.here, p.walked, true) else { return refused("the start isn't in this timetable") }
     if from.is_empty() || to.is_empty() { return std.json.encode(Trips { trips: [], bused: .None, lost: [], far: if to.is_empty() { "to" } else { "from" } }) }
-    let q = ptv.plan.Query { from, to, when, on_request: false, measured: measured(t, p.walked) }
+    let q = ptv.plan.Query { from, to, when, on_request: false, measured: measured(t, p.walked), thrifty }
     let asked = p.leave ?? (p.arrive ?? 0)
     let soon = asked <= p.now + ptv.trips.NEWS_REACH && asked >= p.now - ptv.trips.NEWS_REACH
     let notices = if soon { alerts(t, zone, [], p.now) } else { [] }

@@ -111,7 +111,7 @@ struct ServiceScreen: View {
 
     /// Such as `Clifton Hill Station, platform 2` or `Gold St, 2 min walk`.
     private func place(_ i: Int) -> String {
-        let name = due?.platform.isEmpty ?? true ? street(calls[i].name) : stopName(calls[i].name), walk = found?.way?.walk ?? 0
+        let name = due?.platform.isEmpty ?? true ? lastStreet(calls[i].name) : stopName(calls[i].name), walk = found?.way?.walk ?? 0
         if let platform = due?.platform, !platform.isEmpty { return "\(name), \(platform.first!.isNumber ? "platform \(platform)" : platform)" }
         return walk > 0 ? "\(name), \(walk) min walk" : name
     }

@@ -29,6 +29,7 @@ private extension Font.TextStyle {
         case .title2: (.title2, 22)
         case .title3: (.title3, 20)
         case .headline: (.headline, 17)
+        case .callout: (.callout, 16)
         case .subheadline: (.subheadline, 15)
         case .footnote: (.footnote, 13)
         case .caption: (.caption1, 12)

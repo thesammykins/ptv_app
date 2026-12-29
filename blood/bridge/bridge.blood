@@ -37,7 +37,7 @@ pub fn serve(pack: [u8]) -> i32 needs { Phone } {
         if n < 0 { return 1 }
         let question: Vec<u8> = Vec.filled(n.to_u64(), 0)
         Phone.take(mut question)
-        let said = reply(mut t, zone, question)
+        let said = reply(mut t, zone, question, false)
         if Phone.answer(said) < 0 { return 1 }
     }
 }
@@ -55,11 +55,15 @@ pub fn look(pack: [u8]) -> i32 needs { Phone } {
     let question: Vec<u8> = Vec.filled(n.to_u64(), 0)
     Phone.take(mut question)
     let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return 1 }
-    let (part, now): (ptv.pack.Part, i64) = if q.near is .Some(x) { (.Near(ptv.pack.Point { lat: x.lat, lon: x.lon }, NEAR), x.now) } else if q.line is .Some(l) { (.Line(l.id.clone()), l.now) } else if q.plan is .Some(p) { (.Trip(end(p.from, p.here), end(p.to, p.there), WALK, p.also.clone()), p.leave ?? (p.arrive ?? p.now)) } else { return 1 }
     let zone = ptv.clock.melbourne() catch { time.TzError { .. } => return 2 }
-    let t = ptv.pack.decode_part(pack, part, ptv.clock.day_of(zone, now)) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => return 2 }
+    let now = if q.near is .Some(x) { x.now } else if q.line is .Some(l) { l.now } else if q.plan is .Some(p) { p.leave ?? (p.arrive ?? p.now) } else { return 1 }
+    let day = ptv.clock.day_of(zone, now)
+    let part: ptv.pack.Part = if q.near is .Some(x) { .Near(ptv.pack.Point { lat: x.lat, lon: x.lon }, NEAR) } else if q.line is .Some(l) { .Line(l.id.clone()) } else if q.plan is .Some(p) {
+        .Trip(end(p.from, p.here), end(p.to, p.there), WALK, p.also.clone(), ptv.pack.within_a_day(now - ptv.clock.service_start(zone, day), p.arrive is .Some(_)))
+    } else { return 1 }
+    let t = ptv.pack.decode_part(pack, part, day) catch { ptv.pack.Unusable.NotAPack | ptv.pack.Unusable.OtherFormat(_) | ptv.pack.Unusable.Damaged => return 2 }
     t.stretch_walks(WINDING)
-    let said = reply(mut t, zone, question)
+    let said = reply(mut t, zone, question, true)
     let _ = Phone.answer(said)
     1
 }

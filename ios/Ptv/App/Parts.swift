@@ -19,7 +19,7 @@ import Observation
     let city = City()
     let now: () -> Int
 
-    init(feedsFrom: String? = nil, server: Server = Server(), shelf: Shelf = .own, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.standard), shared: UserDefaults = .shared, relay: String = Push.relay, now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
+    init(feedsFrom: String? = nil, server: Server = Server(), shelf: Shelf = .own, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.shared), shared: UserDefaults = .shared, relay: String = Push.relay, now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
         let feeds = LiveFeeds(keys, server, from: feedsFrom)
         self.server = server
         self.feeds = feeds
@@ -45,6 +45,26 @@ import Observation
             try await timetables.ask(planner) { try await $0.board(ride, here: here, now: now(), walked: walked.first?.seconds) }
         }
         return Following(itinerary: Itinerary(boarded.trip), to: boarded.to, planner: planner)
+    }
+
+    /// Finds out which buses go between home and work, both ways on a weekday and on a day of the weekend, unless that's known for this timetable.
+    func learn(_ planner: Planner, _ opened: Opened) async {
+        guard let home = saved.place(.home), let work = saved.place(.work), Commute.between(home, work)?.builtAt != opened.builtAt else { return }
+        let today = day(of: now()), days = [0...4, 5...6].compactMap { kind in (today + 1...today + 7).first { kind.contains(weekday($0)) } }
+        var buses: Set<String> = []
+        // 7 am, 9 am, 1 pm, 5:30 pm and 9:30 pm.
+        for at in days.flatMap({ day in [14, 18, 26, 35, 43].map { time($0, on: day) } }) {
+            for (from, to) in [(home, work), (work, home)] {
+                let plan = Plan(from: from.id, here: from.spot, to: to.id, there: to.spot, leave: at, now: now())
+                do {
+                    let trips = try await timetables.ask(planner) { try await $0.plan(plan) }.trips
+                    buses.formUnion(trips.flatMap(\.legs).compactMap(\.ride?.line).filter { $0.kind == .bus && !$0.replaces }.map(\.name))
+                } catch is RefusedError {
+                    // The timetable ends before that day.
+                } catch { return }
+            }
+        }
+        Commute(home: home, work: work, builtAt: opened.builtAt, buses: buses.sorted()).keep()
     }
 
     /// Trips whose walks take as long as Apple's maps say.

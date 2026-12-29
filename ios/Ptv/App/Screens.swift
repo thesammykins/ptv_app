@@ -40,6 +40,8 @@ struct Journey: Hashable {
     var from: Place?
     var to: Place?
     var time = Time.now
+    /// The `Itinerary.name` of the one to open, when a widget showed it.
+    var shown: String?
 }
 
 enum Time: Hashable {

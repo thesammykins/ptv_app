@@ -61,6 +61,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Alerts/Alerts.swift,
+				Alerts/Follows.swift,
 				Alerts/Travel.swift,
 				Live/Keys.swift,
 				Live/LiveFeeds.swift,
@@ -70,14 +71,19 @@
 				Nearby/Strip.swift,
 				Planner/Bridge.swift,
 				Planner/Glance.swift,
+				Planner/Here.swift,
 				Planner/Maker.swift,
 				Planner/Messages.swift,
 				Planner/Planner.swift,
+				Saved/Commute.swift,
+				Saved/Saved.swift,
 				Server/Invitation.swift,
 				Server/Server.swift,
 				Timetable/Internet.swift,
 				Timetable/Published.swift,
 				Timetable/Shelf.swift,
+				Trips/Bars.swift,
+				Trips/Itinerary.swift,
 			);
 			target = A00000000000000000000034 /* Card */;
 		};

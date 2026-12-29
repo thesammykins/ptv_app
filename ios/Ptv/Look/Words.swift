@@ -134,7 +134,7 @@ func stopName(_ name: String) -> String {
 func shortName(_ name: String) -> String { stopName(name).without(suffix: " Station") }
 
 /// The last street of a corner, which is the one across the line.
-func street(_ name: String) -> String { shortName(name).components(separatedBy: "/").last! }
+func lastStreet(_ name: String) -> String { shortName(name).components(separatedBy: "/").last! }
 
 /// What the front of the vehicle says. Trams that stop short add a stop number.
 func sign(_ toward: String) -> String { toward.replacing(/\ - Stop \w+$/, with: "").without(suffix: " Station") }

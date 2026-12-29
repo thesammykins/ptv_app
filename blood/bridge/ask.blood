@@ -37,14 +37,15 @@ fn opened(t: ptv.pack.Network) -> Opened {
     Opened { first_day: t.first_day, last_day: t.first_day + t.days.to_i64() - 1, built_at: t.feed.built_at, places: t.places.len() }
 }
 
-fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8]) -> str needs { Phone } {
+/// `thrifty` is for a widget, which gets too little memory to plan a trip quickly.
+fn reply(mut t: ptv.pack.Timetable, zone: time.TimeZone, question: [u8], thrifty: bool) -> str needs { Phone } {
     let q: Question = std.json.decode_bytes(question) catch { std.json.Bad { .. } => return refused("the question can't be read") }
     if q.find is .Some(f) { return std.json.encode(find(t.net, f)) }
     if q.suburbs is .Some(s) { return std.json.encode(middles(t.net, s)) }
     if q.near is .Some(n) { return near(mut t, zone, n) }
     if q.calls is .Some(k) { return calls(mut t, zone, k) }
     if q.board is .Some(b) { return board(mut t, zone, b) }
-    if q.plan is .Some(p) { return plan(mut t, zone, p) }
+    if q.plan is .Some(p) { return plan(mut t, zone, p, thrifty) }
     if q.follow is .Some(f) { return follow(mut t, zone, f) }
     if q.track is .Some(r) { return track(t, zone, r) }
     if q.seen is .Some(r) { return seen(mut t, zone, r) }

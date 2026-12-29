@@ -202,6 +202,8 @@ struct TripsScreen: View {
         do {
             let said = try await parts.plan(plan, planner)
             withAnimation(.move) { answer = said.far.isEmpty ? .found((said.bused.map { [Itinerary($0, now: now)] } ?? []) + said.trips.map { Itinerary($0) }, said.lost) : .tooFar(said.far == "to" ? to : from) }
+            // A screen that's still opening can't scroll to the one from a widget yet.
+            if let shown = journey.shown, let i = Itinerary.among(trips, shown), (try? await Task.sleep(for: .milliseconds(500))) != nil { withAnimation(.move) { chosen = i } }
         } catch is RefusedError {
             answer = .found([], [])
         } catch {}

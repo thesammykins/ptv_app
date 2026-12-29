@@ -43,17 +43,6 @@ struct Sights: Equatable {
     var isPicky: Bool { line != nil || only != nil || !routes.isEmpty || !walks.isEmpty }
 }
 
-extension Here {
-    var spot: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
-
-    /// In a straight line.
-    func metres(to other: Here) -> Double { MKMapPoint(spot).distance(to: MKMapPoint(other.spot)) }
-}
-
-extension Place {
-    var at: Here { Here(lat: lat, lon: lon) }
-}
-
 extension Seen {
     var spot: Here { Here(lat: lat, lon: lon) }
 

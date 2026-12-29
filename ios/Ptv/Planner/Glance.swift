@@ -8,6 +8,17 @@ struct Glance: Sendable {
 
     func near(_ near: Near) async throws -> Nearby { try await ask(Question(near: near)) }
 
+    /// As `Planner` has it.
+    func line(_ id: String, from spot: Here, now: Int) async throws -> NearbyLine { try await ask(Question(line: LineAt(id: id, lat: spot.lat, lon: spot.lon, now: now))) }
+
+    /// As `Planner` has it. `Plan.also` has the buses to open that go nowhere near either end.
+    func plan(_ plan: Plan) async throws -> Trips {
+        var plan = plan
+        // There's no memory for the times of every bus.
+        plan.shared = true
+        return try await ask(Question(plan: plan))
+    }
+
     private func ask<Answer: Decodable>(_ question: Question) async throws -> Answer {
         let desk = Desk(try JSONEncoder().encode(question), hear)
         return try read(await onThread("glance") {

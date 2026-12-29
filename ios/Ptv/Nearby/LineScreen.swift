@@ -88,7 +88,7 @@ struct LineScreen: View {
     /// Where to get on, such as `Platform 2` or `Gold St, 2 min walk`.
     private var place: String? {
         guard let way, let due, !near.line.replaces else { return nil }
-        if due.platform.isEmpty { return street(way.stop) + (way.walk > 0 && away == nil ? ", \(way.walk) min walk" : "") }
+        if due.platform.isEmpty { return lastStreet(way.stop) + (way.walk > 0 && away == nil ? ", \(way.walk) min walk" : "") }
         return due.platform.first!.isNumber ? "Platform \(due.platform)" : due.platform
     }
 
