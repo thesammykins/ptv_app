@@ -76,11 +76,12 @@ private struct LockCard: View {
                     RailView(rail: rail, line: way.line, isOld: isOld)
                     if namesStops {
                         HStack(spacing: 12) {
-                            Name(text: isOld && rail.at != nil ? "" : rail.next, style: .footnote, weight: .medium).foregroundStyle(.secondary)
+                            Name(text: isOld && rail.isMoving ? "" : rail.next, style: .footnote, weight: .medium).foregroundStyle(.secondary)
                             Spacer(minLength: 0)
                             Name(text: rail.end, style: .footnote, weight: .medium)
                         }
-                        .lineLimit(1).minimumScaleFactor(0.85).yields()
+                        // Text that may shrink does so for a fraction of a point of height too, so only the width may shrink these.
+                        .lineLimit(1).minimumScaleFactor(0.85).yields().fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(.top, 4)
@@ -141,30 +142,50 @@ private struct Left: View {
     }
 }
 
-/// The ride from where the rider gets on to where they get off, with the vehicle where it is now. A walk is the same without stops.
+/// What's left of the ride: the vehicle, the next few stops, how many more there are, and where the rider gets off. A walk
+/// has no stops, so the rider moves along it.
 private struct RailView: View {
     let rail: WayCard.Rail
     let line: Line?
     let isOld: Bool
 
+    /// How many stops to draw before the rest are only counted.
+    private static let few = 3
+
     var body: some View {
-        let ride = rail.stops.isEmpty ? nil : line, colour = ride?.stroke ?? Color(.systemGray)
+        // Nobody knows where a vehicle is once the app has stopped.
+        let isLost = isOld && rail.isMoving
         GeometryReader { space in
-            let edge: CGFloat = 14, wide = space.size.width - 2 * edge, small = min(9, max(4, wide / CGFloat(rail.stops.count + 1) * 0.6)), last = rail.stops.count - 1
+            let edge: CGFloat = 14, x = { (part: Double) in edge + (space.size.width - 2 * edge) * part }
             ZStack {
-                Capsule().fill(colour).frame(height: 6)
-                ForEach(rail.stops.indices, id: \.self) { i in
-                    Circle().fill(Color(.systemBackground)).strokeBorder(colour, lineWidth: i == last ? 4 : small / 3.5)
-                        .frame(width: i == last ? 15 : small, height: i == last ? 15 : small).position(x: edge + wide * rail.stops[i], y: 14)
-                }
-                // Nobody knows where a vehicle is once the app has stopped.
-                if !isOld || rail.at == nil {
-                    Mark(line: rail.at == nil ? nil : ride).frame(width: 28, height: 28).background(Color(.systemBackground), in: .circle.inset(by: -3)).position(x: edge + wide * (rail.at ?? 0), y: 14)
+                switch rail.leg {
+                case .walk(let at):
+                    Capsule().fill(Color(.systemGray)).frame(height: 6)
+                    if !isLost { mark(nil).position(x: x(at), y: 14) }
+                case .ride(let left, let isOn):
+                    let colour = line?.stroke ?? Color(.systemGray), few = min(left - 1, Self.few), rest = left - 1 - few, slots = Double(rest > 0 ? few + 2 : left)
+                    Capsule().fill(colour).frame(height: 6)
+                    if !isLost {
+                        // A stop is known by how far it is from the last one, so it moves along when the one before it goes.
+                        ForEach(left - few..<left, id: \.self) { stop in
+                            dot(colour, 9, 9 / 3.5).position(x: x(Double(left - stop) / slots), y: 14).transition(.opacity)
+                        }
+                        if rest > 0 {
+                            Text("\(rest) more").font(.plex(.footnote, .semibold)).contentTransition(.numericText(countsDown: true)).fixedSize()
+                                .padding(.horizontal, 7).background(Color(.systemBackground)).position(x: x(Double(few + 1) / slots), y: 14).transition(.opacity)
+                        }
+                    }
+                    dot(colour, 15, 4).position(x: x(1), y: 14)
+                    if !isLost { mark(isOn ? line : nil).position(x: x(0), y: 14) }
                 }
             }
         }
         .frame(height: 28).accessibilityHidden(true)
     }
+
+    private func dot(_ colour: Color, _ size: CGFloat, _ rim: CGFloat) -> some View { Circle().fill(Color(.systemBackground)).strokeBorder(colour, lineWidth: rim).frame(width: size, height: size) }
+
+    private func mark(_ line: Line?) -> some View { Mark(line: line).frame(width: 28, height: 28).background(Color(.systemBackground), in: .circle.inset(by: -3)) }
 }
 
 /// The vehicle, or someone on foot.

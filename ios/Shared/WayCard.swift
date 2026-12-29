@@ -24,14 +24,21 @@ struct WayCard: ActivityAttributes {
         var rail: Rail?
     }
 
-    /// A ride or a walk, from its start to its end. What's along it is between 0 and 1.
+    /// What's left of a ride or a walk.
     struct Rail: Codable, Hashable {
-        /// Where a ride stops. A walk has none.
-        var stops: [Double] = []
-        /// Where the rider is, or nil until they're on their way.
-        var at: Double?
+        enum Leg: Codable, Hashable {
+            /// How far along it the rider is, between 0 and 1.
+            case walk(Double)
+            /// How many stops are ahead, with the one where the rider gets off, and whether they're on board yet.
+            case ride(left: Int, isOn: Bool)
+        }
+
+        let leg: Leg
         /// What the rider goes past next, or where they get on.
-        var next: String
-        var end: String
+        let next: String
+        let end: String
+
+        /// Whether it's wrong soon after the app stops.
+        var isMoving: Bool { if case .ride(_, isOn: false) = leg { false } else { true } }
     }
 }

@@ -150,15 +150,16 @@ private extension Itinerary {
         guard let i = stages.firstIndex(where: { now < $0.arrive }) else { return nil }
         let next = i + 1 < stages.count ? stages[i + 1].ride : nil
         if case .walk(let from, let to, _) = stages[i], now >= from || next == nil {
-            return .init(at: now < from ? nil : share(now, from, to), next: "Walk", end: next.map { shortName($0.from.name) } ?? bused.map { shortName($0.from) } ?? destination)
+            return .init(leg: .walk(share(now, from, to)), next: "Walk", end: next.map { shortName($0.from.name) } ?? bused.map { shortName($0.from) } ?? destination)
         }
         guard let ride = stages[i].ride ?? next else { return nil }
-        let calls = ride.calls.filter { !$0.passes }, ahead = now < ride.depart ? calls.first : calls.first { $0.at > now }
-        return .init(stops: calls.map { share($0.at, ride.depart, ride.arrive) }, at: now < ride.depart ? nil : share(now, ride.depart, ride.arrive), next: ahead.flatMap { $0 == calls.last ? nil : shortName($0.name) } ?? "", end: shortName(ride.to.name))
+        let calls = ride.calls.filter { !$0.passes }, isOn = now >= ride.depart, ahead = isOn ? calls.filter { $0.at > now } : Array(calls.dropFirst())
+        let coming = isOn ? ahead.dropLast().first : calls.first
+        return .init(leg: .ride(left: max(1, ahead.count), isOn: isOn), next: coming.map { shortName($0.name) } ?? "", end: shortName(ride.to.name))
     }
 }
 
-/// How far `at` is from one time to another, between 0 and 1. An update has room for 4 KB, so it's only as exact as a screen can show.
+/// How far `at` is from one time to another, between 0 and 1. It's only as exact as a screen can show, so that nothing is sent twice.
 private func share(_ at: Int, _ from: Int, _ to: Int) -> Double { min(1, max(0, (Double(at - from) / Double(max(1, to - from)) * 200).rounded() / 200)) }
 
 extension Riding {
