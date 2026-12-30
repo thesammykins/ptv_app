@@ -60,6 +60,9 @@ sealed interface Screen {
 
     data object Settings : Screen
 
+    /** What the app says out loud on every trip. */
+    data object Speech : Screen
+
     /** Joins a server, or shows the one that this phone has joined. */
     data object Server : Screen
 

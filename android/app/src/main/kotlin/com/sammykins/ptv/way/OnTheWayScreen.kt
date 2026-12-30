@@ -22,12 +22,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,9 +39,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screens
 import com.sammykins.ptv.map.Sights
+import com.sammykins.ptv.nearby.rememberAsk
 import com.sammykins.ptv.planner.Foot
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.trips.Itinerary
@@ -48,7 +52,7 @@ import com.sammykins.ptv.trips.StageList
 import com.sammykins.ptv.ui.ACT
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.FLOATING
-import com.sammykins.ptv.ui.FloatingRow
+import com.sammykins.ptv.ui.FloatingRows
 import com.sammykins.ptv.ui.Glyphs
 import com.sammykins.ptv.ui.Hero
 import com.sammykins.ptv.ui.LARGE
@@ -79,6 +83,9 @@ import com.sammykins.ptv.ui.top
 import com.sammykins.ptv.ui.travels
 import com.sammykins.ptv.ui.walkMinutes
 import com.sammykins.ptv.ui.warning
+import com.sammykins.ptv.voice.Detail
+import com.sammykins.ptv.voice.Speaker
+import com.sammykins.ptv.voice.Speech
 import com.sammykins.ptv.walk.Footpath
 import com.sammykins.ptv.walk.TurnList
 import kotlinx.coroutines.delay
@@ -113,6 +120,7 @@ fun OnTheWayScreen(
     LaunchedEffect(step.line?.id) { step.line?.let { screens.pivot = it.id } }
     val room = LocalRoom.current
     val head = @Composable { Head(step, count(trip, ride, now), trip.rides.lastOrNull()?.line) }
+    var floats by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = room.top(RIDE_MAP))) {
             if (room.tall) head()
@@ -137,7 +145,7 @@ fun OnTheWayScreen(
                     if (ride != null) LiveStops(ride, now) { y, stop -> spot = y to stop }
                     Rest(trip, following.destination, step, ride, now)
                 }
-                Spacer(Modifier.height(FLOATING + bottomInset()))
+                Spacer(Modifier.height(maxOf(FLOATING + bottomInset(), with(LocalDensity.current) { floats.toDp() })))
             }
         }
         Row(Modifier.above(3f).fillMaxWidth().padding(12.dp), Arrangement.spacedBy(24.dp, Alignment.End)) {
@@ -146,7 +154,15 @@ fun OnTheWayScreen(
             // The card already says where someone gets off who is there once they do.
             if (!step.arrived && trip.bused == null && (trip.stages.lastOrNull() != ride || following.switch != null)) Goal(following.destination, trip.arrive, following.switch?.was, now, Modifier.arrives(1, down = true))
         }
-        FloatingRow(Modifier.align(Alignment.BottomEnd).above(3f)) {
+        FloatingRows(Modifier.align(Alignment.BottomEnd).above(3f).onSizeChanged { floats = it.height }) {
+            if (!step.arrived) {
+                val usual by parts.speech.said.collectAsStateWithLifecycle()
+                val ask = rememberAsk(parts.whereabouts)
+                Speaker(following.speech ?: usual ?: Speech(), usual ?: Speech(), Modifier.arrives(1)) {
+                    parts.follower.hear(it)
+                    if (it.detail == Detail.Turns) ask()
+                }
+            }
             if (!step.arrived && following.ways(now).size > 1) SideButton("Other ways", Modifier.arrives(1), onOther)
             Box(Modifier.arrives(1)) { SideButton(if (step.arrived) "Done" else "End trip", Modifier.travels(ACT, null, above = 3f), if (step.arrived) onDone else onEnd) }
         }

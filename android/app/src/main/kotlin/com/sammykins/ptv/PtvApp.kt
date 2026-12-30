@@ -24,6 +24,7 @@ import com.sammykins.ptv.timetable.Published
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.timetable.UpdateJob
 import com.sammykins.ptv.ui.Melbourne
+import com.sammykins.ptv.voice.SpeechChoice
 import com.sammykins.ptv.walk.Streets
 import com.sammykins.ptv.way.Follower
 import com.sammykins.ptv.widget.Means
@@ -60,6 +61,7 @@ class Parts(
     val addresses: Addresses,
     val tiles: Tiles,
     val streets: Streets,
+    val speech: SpeechChoice,
     /** Unix time. */
     val now: () -> Long,
 ) {
@@ -83,7 +85,7 @@ class Parts(
             val tiles = Tiles(File(app.cacheDir, "map"))
             val streets = Streets(tiles)
             val widgets = Widgets(Means(app, timetables, feeds, whereabouts, now), saved, streets)
-            return Parts(key, timetableKey, server, feeds, timetables, whereabouts, Recents(app), saved, follows, watcher, push, widgets, PhoneAddresses(app), tiles, streets, now)
+            return Parts(key, timetableKey, server, feeds, timetables, whereabouts, Recents(app), saved, follows, watcher, push, widgets, PhoneAddresses(app), tiles, streets, SpeechChoice(app), now)
         }
     }
 }

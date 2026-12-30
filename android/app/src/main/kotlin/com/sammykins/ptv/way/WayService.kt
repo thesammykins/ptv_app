@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -15,13 +16,28 @@ import android.text.format.DateFormat
 import androidx.core.app.ServiceCompat
 import com.sammykins.ptv.PtvApp
 import com.sammykins.ptv.R
+import com.sammykins.ptv.map.Spot
+import com.sammykins.ptv.planner.Foot
 import com.sammykins.ptv.planner.Rescue
 import com.sammykins.ptv.planner.RideKey
+import com.sammykins.ptv.trips.Itinerary
+import com.sammykins.ptv.trips.Stage
 import com.sammykins.ptv.ui.Clock
+import com.sammykins.ptv.voice.Cue
+import com.sammykins.ptv.voice.Detail
+import com.sammykins.ptv.voice.Narrator
+import com.sammykins.ptv.voice.OUT
+import com.sammykins.ptv.voice.Speech
+import com.sammykins.ptv.voice.Voice
+import com.sammykins.ptv.voice.cues
+import com.sammykins.ptv.voice.hasHeadphones
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 
 /** Keeps the trip on the lock screen until it ends or the rider stops it. */
@@ -34,8 +50,20 @@ class WayService : Service() {
     /** A phone in a pocket goes to sleep, and then nobody would hear that the trip has changed. */
     private val awake by lazy { power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ptv:trip").apply { setReferenceCounted(false) } }
 
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+
+    /** Null until there's something to say, because a voice takes room. */
+    private var voice: Voice? = null
+    private val narrator = Narrator()
+
+    /** The walk whose turns the rider wants to hear, or null. */
+    private val walk = MutableStateFlow<Stage.Walk?>(null)
+
     /** The last change that the rider has been told about. */
     private var told: Rescue? = null
+
+    /** Whether they've set out on their first walk, as far as the app knows. */
+    private var isOut = false
 
     /** Where the rider last heard that they have to get off. */
     private var toldStop: RideKey? = null
@@ -58,6 +86,21 @@ class WayService : Service() {
             createNotificationChannel(channel)
             // Android never lets an app change whether a channel buzzes, so this one took the place of a silent one.
             deleteNotificationChannel("trip")
+        }
+        scope.launch {
+            combine(parts.follower.current, parts.speech.said) { trip, usual -> trip?.let { it to (it.speech ?: usual ?: Speech()) } }.collectLatest { now ->
+                val (trip, speech) = now ?: return@collectLatest
+                if (!speech.isHeard(audio.hasHeadphones)) voice?.stop()
+                while (true) {
+                    val heard = speech.isHeard(audio.hasHeadphones)
+                    walk.value = if (heard && speech.detail == Detail.Turns) trip.itinerary.walkAt(parts.now()) else null
+                    if (heard) say(trip.cues(parts.now(), Clock(DateFormat.is24HourFormat(this@WayService)), isOut), speech.detail)
+                    delay(EVERY)
+                }
+            }
+        }
+        scope.launch {
+            walk.distinctUntilChangedBy { it?.foot }.collectLatest { turns(it?.foot ?: return@collectLatest) }
         }
         registerReceiver(wake, IntentFilter(Intent.ACTION_SCREEN_ON))
         scope.launch { parts.follower.run { if (power.isInteractive) SEEN else UNSEEN } }
@@ -86,6 +129,7 @@ class WayService : Service() {
     override fun onDestroy() {
         unregisterReceiver(wake)
         awake.release()
+        voice?.close()
         scope.cancel()
         super.onDestroy()
     }
@@ -115,13 +159,48 @@ class WayService : Service() {
     ) {
         val notice = wayNotice(this, following, parts.now(), Clock(DateFormat.is24HourFormat(this)), news)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        val turns = (following.speech ?: parts.speech.said.value)?.detail == Detail.Turns && parts.whereabouts.allowed
+        try {
+            // Only with this does Android say where the rider is while the phone is locked.
+            if (turns) return ServiceCompat.startForeground(this, NOTICE, notice, type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } catch (_: SecurityException) {
+            // It has to start with the app open.
+        }
         ServiceCompat.startForeground(this, NOTICE, notice, type)
     }
+
+    /** Says what the rider needs to hear now and hasn't heard yet. */
+    private fun say(
+        cues: List<Cue>,
+        detail: Detail,
+    ) {
+        val new = narrator.next(cues, parts.now(), detail).ifEmpty { return }
+        val voice = voice ?: Voice(this).also { voice = it }
+        new.forEach { voice.say(it.text) }
+    }
+
+    /** Says each turn of a walk as the rider comes to it. A guess from the time would send them the wrong way, so this goes by where they are. */
+    private suspend fun turns(foot: Foot) {
+        isOut = false
+        while (!parts.whereabouts.allowed || foot !in parts.streets.paths(listOf(foot), EVERY)) delay(EVERY)
+        val path = parts.streets.paths(listOf(foot), EVERY).getValue(foot)
+        parts.whereabouts.follow().collect { here ->
+            val gone = path.place(Spot(here))?.first ?: return@collect
+            isOut = gone >= OUT
+            say(path.cues(gone, walk.value ?: return@collect), Detail.Turns)
+        }
+    }
+
+    /** The walk that they're on, or that they could already have set out on. */
+    private fun Itinerary.walkAt(now: Long) = (stages.firstOrNull { now < it.arrive } as? Stage.Walk)?.takeIf { now > it.depart - EARLY }
 
     companion object {
         const val STOP = "stop"
         private const val NOTICE = 1
         private const val EVERY = 10_000L
+
+        /** How long before it's time to leave someone may set out, in seconds. */
+        private const val EARLY = 300L
 
         /** How far off a stop has to be, in seconds, to say again that it's close. */
         private const val AGAIN = 240L

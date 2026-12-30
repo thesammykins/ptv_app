@@ -58,6 +58,8 @@ import com.sammykins.ptv.ui.item
 import com.sammykins.ptv.ui.quiet
 import com.sammykins.ptv.ui.rememberPresses
 import com.sammykins.ptv.ui.springy
+import com.sammykins.ptv.voice.NAME
+import com.sammykins.ptv.voice.Speech
 import java.time.LocalDate
 
 /** The rider's keys, and what the app has to work with. */
@@ -71,6 +73,7 @@ fun SettingsScreen(
     val key by parts.key.current.collectAsStateWithLifecycle()
     val timetableKey by parts.timetableKey.current.collectAsStateWithLifecycle()
     val server by parts.server.joined.collectAsStateWithLifecycle()
+    val speech by parts.speech.said.collectAsStateWithLifecycle()
     val answers = server?.takeIf { it.standing == Standing.Answers }
     var allowed by remember { mutableStateOf(parts.whereabouts.allowed) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -113,6 +116,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            Setting(NAME, (speech ?: Speech()).detail.label, 0, 1) { screens.open(Screen.Speech) }
             Setting("Timetable", "Until ${dayAndMonth(LocalDate.ofEpochDay(opened.lastDay))}", 0, 2, "Last updated ${dayAndMonth(dayOf(opened.builtAt))}")
             Setting("Location", if (allowed) "Allowed" else "Not allowed", 1, 2) {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))

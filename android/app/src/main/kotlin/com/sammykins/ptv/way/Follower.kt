@@ -8,6 +8,7 @@ import com.sammykins.ptv.planner.Trip
 import com.sammykins.ptv.timetable.Timetables
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.stopName
+import com.sammykins.ptv.voice.Speech
 import com.sammykins.ptv.walk.Streets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,8 @@ data class Following(
     val planner: Planner,
     /** Set once the trip that they set out on no longer works. */
     val switch: Switch? = null,
+    /** What they changed about what the app says on this trip, or null while it goes by what they want on every trip. */
+    val speech: Speech? = null,
 ) {
     val destination get() = stopName(to.name)
 
@@ -87,6 +90,9 @@ class Follower(
     /** The rider would rather go this way. */
     fun take(way: Itinerary) = trip.update { it?.copy(itinerary = way) }
 
+    /** The rider wants to hear more or less of this trip. */
+    fun hear(speech: Speech) = trip.update { it?.copy(speech = speech) }
+
     /** Asks how the trip is running after each [wait] in milliseconds, and stops a while after it ends. */
     suspend fun run(wait: () -> Long) =
         trip.distinctUntilChangedBy { it?.planner to it?.to }.collectLatest {
@@ -114,7 +120,8 @@ class Follower(
                 return stop()
             }
         val after = before.after(said, now())
-        trip.update { if (it === before) after else it }
+        // They may have taken another way since, or changed what they hear.
+        trip.update { if (it?.itinerary === way) after.copy(speech = it.speech) else it }
     }
 
     private companion object {

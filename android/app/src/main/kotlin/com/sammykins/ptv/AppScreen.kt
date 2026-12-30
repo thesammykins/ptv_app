@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.withResumed
 import com.sammykins.ptv.live.KeyScreen
 import com.sammykins.ptv.map.CityMap
 import com.sammykins.ptv.map.Sights
@@ -82,6 +83,7 @@ import com.sammykins.ptv.nearby.Height
 import com.sammykins.ptv.nearby.LineScreen
 import com.sammykins.ptv.nearby.MapScreen
 import com.sammykins.ptv.nearby.NearbyScreen
+import com.sammykins.ptv.nearby.rememberAsk
 import com.sammykins.ptv.nearby.rememberNearbySheet
 import com.sammykins.ptv.search.SearchScreen
 import com.sammykins.ptv.server.JoinSheet
@@ -99,6 +101,9 @@ import com.sammykins.ptv.ui.RIDE_MAP
 import com.sammykins.ptv.ui.ground
 import com.sammykins.ptv.ui.rememberNow
 import com.sammykins.ptv.ui.rememberRoom
+import com.sammykins.ptv.voice.Detail
+import com.sammykins.ptv.voice.SpeechScreen
+import com.sammykins.ptv.voice.SpeechSheet
 import com.sammykins.ptv.way.Following
 import com.sammykins.ptv.way.OnTheWayScreen
 import com.sammykins.ptv.way.OtherWays
@@ -219,6 +224,7 @@ private fun Ready(
                                 is Screen.Search -> Whole { SearchScreen(parts, planner, screens, screen) }
                                 is Screen.Trips -> TripsScreen(parts, planner, timetable.opened, screens, screen, bar, see, onGo)
                                 Screen.Settings -> Whole { SettingsScreen(parts, timetable.opened, screens, onFollow) }
+                                Screen.Speech -> Whole { SpeechScreen(parts, screens::back) }
                                 Screen.Server -> Whole { ServerScreen(parts, screens) }
                                 is Screen.Key -> Whole { KeyScreen(parts, screens, screen) }
                                 Screen.OnTheWay -> OnTheWay(parts, lastOf(following), screens, see, onEnd)
@@ -344,6 +350,22 @@ private fun OnTheWay(
 ) {
     if (trip == null) return
     OnTheWayScreen(parts, screens, trip, onSee, onDone = parts.follower::stop, onEnd = { onEnd(trip) }, onOther = { screens.otherWays = true })
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val ask = rememberAsk(parts.whereabouts)
+    var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (parts.speech.said.value != null) return@LaunchedEffect
+        // Android may be asking about notices first, and one question at a time is enough.
+        delay(SETTLES)
+        lifecycle.withResumed { asking = true }
+    }
+    if (asking) {
+        SpeechSheet {
+            asking = false
+            parts.speech.choose(it)
+            if (it.detail == Detail.Turns) ask()
+        }
+    }
     val now = rememberNow(parts.now)
     if (screens.otherWays && trip.ways(now).size > 1) {
         OtherWays(trip, now, onDismiss = { screens.otherWays = false }) {
@@ -365,6 +387,9 @@ private fun AnimatedContentTransitionScope<Screens.Opened>.move(
 
 /** How long what doesn't move takes to go, in milliseconds. */
 private const val LEAVE = 110
+
+/** How long a trip that has just started takes to come in, in milliseconds. */
+private const val SETTLES = 700L
 
 /** How long the second tap of two can take, in milliseconds. */
 private const val DOUBLE_TAP = 200L
