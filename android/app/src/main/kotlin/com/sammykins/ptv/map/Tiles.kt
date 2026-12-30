@@ -31,8 +31,8 @@ class Tiles(
 
     /** The squares that were looked at last, because reading one takes longer than drawing it. */
     private val open =
-        object : LinkedHashMap<Tile, Town>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: Map.Entry<Tile, Town>) = size > OPEN
+        object : LinkedHashMap<Pair<Tile, Boolean>, Town>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<Pair<Tile, Boolean>, Town>) = size > OPEN
         }
 
     /** Where squares are, with `{z}`, `{x}` and `{y}` in it. It changes with every version of the map. */
@@ -44,28 +44,30 @@ class Tiles(
         address ?: (json.decodeFromString<About>(fetch(site).decodeToString()).tiles.firstOrNull() ?: throw IOException("the map has no address")).also { address = it }
 
     /** A square that needs no reading, or null. */
-    fun ready(tile: Tile): Town? = synchronized(open) { open[tile] }
+    fun ready(tile: Tile, forWalking: Boolean = false): Town? = synchronized(open) { open[tile to forWalking] }
 
     /** A square that's on this phone already, so that nobody else hears about it. Null when it isn't. */
-    private fun kept(tile: Tile): Town? = ready(tile) ?: read(tile)?.also { synchronized(open) { open[tile] = it } }
+    private fun kept(tile: Tile, forWalking: Boolean): Town? = ready(tile, forWalking) ?: read(tile, forWalking)?.also { synchronized(open) { open[tile to forWalking] = it } }
 
-    private fun read(tile: Tile): Town? =
+    private fun read(tile: Tile, forWalking: Boolean): Town? =
         try {
-            tile.file().takeIf { it.exists() }?.let { Town(it.readBytes(), tile.zoom == WALK_ZOOM) }
+            tile.file().takeIf { it.exists() }?.let { town(it.readBytes(), tile, forWalking) }
         } catch (_: IOException) {
             null
         } catch (_: IndexOutOfBoundsException) {
             null
         }
 
-    /** Null when it can't be had. */
-    fun get(tile: Tile): Town? {
-        kept(tile)?.let { return it }
+    private fun town(bytes: ByteArray, tile: Tile, forWalking: Boolean) = Town(bytes, forWalking, close = tile.zoom == WALK_ZOOM)
+
+    /** Null when it can't be had. One that's [forWalking] has where someone can walk, and nothing to draw. */
+    fun get(tile: Tile, forWalking: Boolean = false): Town? {
+        kept(tile, forWalking)?.let { return it }
         return try {
             val bytes = fetch(address().replace("{z}", "${tile.zoom}").replace("{x}", "${tile.x}").replace("{y}", "${tile.y}"))
-            Town(bytes, tile.zoom == WALK_ZOOM).also {
+            town(bytes, tile, forWalking).also {
                 save(tile, bytes)
-                synchronized(open) { open[tile] = it }
+                synchronized(open) { open[tile to forWalking] = it }
             }
         } catch (_: IOException) {
             // The address may be of a version that's gone.

@@ -23,6 +23,7 @@ import com.sammykins.ptv.ui.word
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the map behind the screens shows. The screen on top says so. */
 @Immutable
@@ -40,7 +41,11 @@ data class Sights(
     val end: Spot? = null,
     val start: Spot? = null,
     val walks: List<List<Spot>> = emptyList(),
+    /** The part of their trip that the rider is on, when the map can turn with them. */
+    val going: Going? = null,
 )
+
+enum class Going { OnFoot, OnBoard }
 
 /** A line, and the [ride] on it when it's one that the rider picked. */
 @Immutable
@@ -74,6 +79,16 @@ sealed interface Look {
         height: Float,
     ): View
 
+    /** Where the rider is and how close to come, when it's them that the map follows. */
+    val rider: View? get() = null
+
+    /** Keeps the rider's own [spot] in the middle, close enough to see each path that they could turn into. */
+    data class On(val spot: Spot) : Look {
+        override val rider = View(spot, View.WALKING)
+
+        override fun view(width: Float, height: Float) = rider
+    }
+
     /** All of a trip or a walk, including detours. */
     data class Fit(val path: List<Spot>) : Look {
         override fun view(width: Float, height: Float) = View.of(path, width, height, View.CLOSE * 2)
@@ -100,6 +115,8 @@ sealed interface Look {
         val next: Spot,
         val closest: Double,
     ) : Look {
+        override val rider = View(spot, closest)
+
         override fun view(
             width: Float,
             height: Float,
@@ -158,21 +175,22 @@ fun rememberSeen(
     return seen?.takeIf { it.isFresh(now) }
 }
 
-/** Where the rider is, asked for only while it's [wanted]. */
+/** Where the rider is, asked for only while it's [wanted]. With [each] it's every few steps that they take. */
 @Composable
 fun rememberRider(
     parts: Parts,
     first: Here?,
     wanted: Boolean,
+    each: Boolean = false,
 ): Here? {
     var rider by remember { mutableStateOf(first) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(wanted) {
+    LaunchedEffect(wanted, each) {
         if (!wanted) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 rider = parts.whereabouts.find()
-                delay(LOOK_EVERY)
+                if (each) withTimeoutOrNull(LOOK_EVERY) { parts.whereabouts.follow().collect { rider = it } } else delay(LOOK_EVERY)
             }
         }
     }

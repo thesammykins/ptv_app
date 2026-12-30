@@ -314,7 +314,7 @@ private fun Ground(
             }
         val bottom = { if (room.wide) clear.bottom * density.density else edge() }
         screens.network.Listen(parts, planner, screens)
-        CityMap(parts.tiles, sights, size, clear, bottom, screens, rememberNow(parts.now), Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
+        CityMap(parts.tiles, parts.compass, sights, size, clear, bottom, screens, rememberNow(parts.now), Modifier.offset(x = if (room.wide) start + room.pane - ROUND else 0.dp))
     }
     val colour = MaterialTheme.colorScheme.ground
     val surface = if (room.wide) Modifier.width(start + room.pane).fillMaxHeight() else Modifier.fillMaxSize().offset { IntOffset(0, edge().toInt()) }

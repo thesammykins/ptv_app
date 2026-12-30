@@ -27,7 +27,7 @@ class Streets(private val tiles: Tiles) {
     @Synchronized
     private fun square(tile: Tile): Deferred<Town?> {
         pending[tile]?.let { return it }
-        val job = downloads.async { tiles.get(tile) }
+        val job = downloads.async { tiles.get(tile, forWalking = true) }
         pending[tile] = job
         job.invokeOnCompletion { synchronized(this) { pending.remove(tile) } }
         return job

@@ -2,11 +2,17 @@ package com.sammykins.ptv.map
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withRotation
 import kotlin.math.PI
@@ -16,6 +22,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 data class Inks(
     val ground: Int,
@@ -23,22 +30,72 @@ data class Inks(
     val quiet: Int,
     val park: Int,
     val water: Int,
+    val building: Int,
+    val footpath: Int,
 )
 
-/** A map that's already drawn, with [view] in its middle. */
+/** A map that's already drawn, with [view] in its middle and north up. The [names] of its streets are apart from it, because they turn over when they would be upside down. */
 class Picture(
     val bitmap: Bitmap,
     val view: View,
+    /** How many pixels there are to a dp. */
+    val density: Float,
     /** Whether it shows any streets, which are other people's work. */
     val hasTown: Boolean,
-)
+    val names: List<StreetName>,
+    private val text: Paint,
+    private val halo: Paint,
+) {
+    fun write(
+        canvas: Canvas,
+        alpha: Float,
+    ) {
+        for (name in names) {
+            val strength = (alpha * name.fade.value * 255).roundToInt()
+            if (strength == 0) continue
+            for (paint in arrayOf(halo, text)) {
+                paint.alpha = strength
+                canvas.withRotation(if (name.over) name.turn + 180 else name.turn, name.x, name.y) { drawText(name.text, name.x, name.y + text.textSize * 0.35f, paint) }
+            }
+        }
+    }
+}
+
+/** The [text] along a street, [x] and [y] pixels from the top left of its picture and [turn] degrees from level. */
+class StreetName(
+    val text: String,
+    val x: Float,
+    val y: Float,
+    val turn: Float,
+) {
+    /** Whether it's the other way up than its street, so that people can read it. */
+    var over by mutableStateOf(abs(turn) > 90)
+        private set
+    val fade = Animatable(1f)
+
+    /** It waits a little past upright, or a name along the way that someone walks would keep turning over. */
+    private fun shouldBeOver(turned: Float) = abs(shorter(turn - turned)) > if (over) 82 else 98
+
+    fun isWrong(turned: Float) = !fade.isRunning && shouldBeOver(turned) != over
+
+    fun start(turned: Float) = also { over = abs(shorter(turn - turned)) > 90 }
+
+    /** Fades out one way up and in the other. */
+    suspend fun turnOver(turned: () -> Float) {
+        while (shouldBeOver(turned()) != over) {
+            fade.animateTo(0f, tween(90))
+            over = !over
+            fade.animateTo(1f, tween(160))
+        }
+    }
+}
 
 /** The squares that a map this size needs. They have four times the area of what the zoom calls for, because most of one comes in for free. */
 fun View.tiles(
     width: Float,
     height: Float,
 ): List<Tile> {
-    val zoom = floor(log2(world / SQUARE)).toInt().coerceIn(0, DEEPEST)
+    val zoom = if (world > View.CLOSE * 4) Tiles.WALK_ZOOM else floor(log2(world / SQUARE)).toInt().coerceIn(0, DEEPEST)
     val across = 1 shl zoom
     val (dx, dy) = width / world / 2 to height / world / 2
     fun index(place: Double) = floor(place * across).toInt().coerceIn(0, across - 1)
@@ -49,7 +106,7 @@ fun View.tiles(
 
 private const val SQUARE = 512.0
 
-/** Squares go one step deeper than this, and take four times the download to show the same streets. */
+/** Squares go one step deeper than this, and take four times the download to show the same streets. Only someone close enough to see the footpaths needs those. */
 private const val DEEPEST = 13
 
 /** Draws the streets that [view] shows, with no names under the [lines]. [density] is how many pixels there are to a dp. */
@@ -69,8 +126,9 @@ fun draw(
     val world = view.world * density
     val left = view.middle.x * world - bitmap.width / 2.0
     val top = view.middle.y * world - bitmap.height / 2.0
-    // Lines get thinner as the map takes in more, though not as fast as the streets get shorter.
-    val thin = (view.world / View.CLOSE).pow(0.4).toFloat() * density
+    // Lines get thinner as the map takes in more, though not as fast as the streets get shorter. From close by they're nearly as wide as the streets.
+    val near = (view.world / View.CLOSE / 2).coerceAtLeast(1.0)
+    val thin = ((view.world / View.CLOSE / near).pow(0.4) * near.pow(0.8)).toFloat() * density
     val placed =
         towns.map { (tile, town) ->
             val side = world / (1 shl tile.zoom)
@@ -98,19 +156,24 @@ fun draw(
     }
     all(fill.apply { color = inks.park }, Town::parks)
     all(fill.apply { color = inks.water }, Town::water)
+    all(fill.apply { color = inks.building }, Town::buildings)
+    stroke.strokeCap = Paint.Cap.BUTT
+    stroke.pathEffect = DashPathEffect(floatArrayOf(3 * density, 3.5f * density), 0f)
+    all(stroke.apply { color = inks.footpath; strokeWidth = 2 * density }, Town::footpaths)
+    stroke.strokeCap = Paint.Cap.ROUND
+    stroke.pathEffect = null
     stroke.color = inks.road
     if (view.world > View.CLOSE / 5) all(stroke.apply { strokeWidth = 2.2f * thin }, Town::streets)
     all(stroke.apply { strokeWidth = 4.4f * thin }, Town::roads)
     all(stroke.apply { strokeWidth = 6f * thin }, Town::mainRoads)
 
     fun List<Spot>.pixels() = FloatArray(size * 2) { i -> (if (i % 2 == 0) this[i / 2].x * world - left else this[i / 2].y * world - top).toFloat() }
-    Names(canvas, bitmap.width, bitmap.height, density, inks, typeface, lines.map { it.pixels() }).draw(placed)
-    return Picture(bitmap, view, towns.isNotEmpty())
+    val names = Names(bitmap.width, bitmap.height, density, inks, typeface, lines.map { it.pixels() })
+    return Picture(bitmap, view, density, towns.isNotEmpty(), names.along(placed), names.text, names.halo)
 }
 
-/** Writes each street's name along it, where there's room beside the line and the other names. */
+/** Finds room for each street's name along it, beside the line and the other names. A map that turns takes them all with it, so they still fit. */
 private class Names(
-    private val canvas: Canvas,
     private val width: Int,
     private val height: Int,
     private val density: Float,
@@ -118,16 +181,17 @@ private class Names(
     typeface: Typeface,
     lines: List<FloatArray>,
 ) {
+    private val names = mutableListOf<StreetName>()
     private val taken = mutableListOf<RectF>()
     private val written = mutableMapOf<String, MutableList<Pair<Float, Float>>>()
-    private val text =
+    val text =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
             textSize = 11 * density
             textAlign = Paint.Align.CENTER
             color = inks.quiet
         }
-    private val halo =
+    val halo =
         Paint(text).apply {
             style = Paint.Style.STROKE
             strokeWidth = 3 * density
@@ -155,13 +219,14 @@ private class Names(
         if (x > -across && x < width + across && y > -down && y < height + down) taken += RectF(x - across / 2, y - down / 2, x + across / 2, y + down / 2)
     }
 
-    fun draw(placed: List<Pair<Town, Matrix>>) {
+    fun along(placed: List<Pair<Town, Matrix>>): List<StreetName> {
         for ((town, matrix) in placed) {
-            for (name in town.names) write(name.text, name.along.copyOf().also(matrix::mapPoints))
+            for (name in town.names) place(name.text, name.along.copyOf().also(matrix::mapPoints))
         }
+        return names
     }
 
-    private fun write(
+    private fun place(
         name: String,
         along: FloatArray,
     ) {
@@ -175,11 +240,7 @@ private class Names(
             val (x, y) = (ax + bx) / 2 to (ay + by) / 2
             val straight = hypot(bx - ax, by - ay) > room * 0.96f
             if (straight && inside(ax, ay) && inside(bx, by) && fits(name, x, y, ax, ay, bx, by, room)) {
-                val angle = atan2(by - ay, bx - ax) * 180 / PI.toFloat()
-                canvas.withRotation(if (abs(angle) > 90) angle + 180 else angle, x, y) {
-                    drawText(name, x, y + text.textSize * 0.35f, halo)
-                    drawText(name, x, y + text.textSize * 0.35f, text)
-                }
+                names += StreetName(name, x, y, atan2(by - ay, bx - ax) * 180 / PI.toFloat())
             }
             start += room / 2
         }

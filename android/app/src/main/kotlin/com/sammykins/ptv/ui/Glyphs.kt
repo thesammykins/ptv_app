@@ -131,6 +131,7 @@ object Glyphs {
     val Left = stroked("M17 21v-9a4 4 0 0 0-4-4H4M10 2l-6 6 6 6")
     val Right = stroked("M7 21v-9a4 4 0 0 1 4-4h9M14 2l6 6-6 6")
     val Ahead = stroked("M12 21V3M5 10l7-7 7 7")
+    val Locked = stroked("M5.2 10.8h13.6v9.6H5.2zM8 10.8V7.2a4 4 0 0 1 8 0v3.6")
     val Loud = stroked("$HORN M15.6 8.4a5.1 5.1 0 0 1 0 7.2M18.7 5.3a9.5 9.5 0 0 1 0 13.4")
     val Silent = stroked("$HORN M15.6 9l6 6M21.6 9l-6 6")
 

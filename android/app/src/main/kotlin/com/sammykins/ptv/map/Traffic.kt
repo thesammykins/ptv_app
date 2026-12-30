@@ -28,12 +28,13 @@ import com.sammykins.ptv.ui.coat
 import com.sammykins.ptv.ui.fill
 import com.sammykins.ptv.ui.ink
 import com.sammykins.ptv.ui.on
+import kotlin.math.hypot
 
-/** Drawing and tapping use the same corners, including the gap between parallel lines. All distances here are dp. */
+/** Drawing and tapping use the same corners, including the gap between parallel lines. All distances here are dp, with north up: whoever draws the lines turns them. */
 internal class Traffic(
     network: Network,
-    view: View,
-    size: Size,
+    private val view: View,
+    private val size: Size,
     height: Float,
     pick: MapPick?,
     private val dim: Boolean,
@@ -51,8 +52,10 @@ internal class Traffic(
 
     init {
         fun at(spot: Spot) = size.center + Offset(((spot.x - view.middle.x) * view.world).toFloat(), ((spot.y - view.middle.y) * view.world).toFloat())
-        val dx = (size.width / 2 + 48) / view.world
-        val dy = (height / 2 + 48) / view.world
+        // A map that turns can show anything within reach of its corners.
+        val shows = if (view.turn == 0f) Offset(size.width, height) / 2f else hypot(size.width, height).let { Offset(it, it) / 2f }
+        val dx = (shows.x + 48) / view.world
+        val dy = (shows.y + 48) / view.world
         for (trace in network.buses + network.rail.orEmpty()) {
             val line = trace.line
             val own = line.matches(along)
@@ -74,7 +77,7 @@ internal class Traffic(
                 lines += StrokeOnMap(line, points, thick, if (dim && !own) strength * 0.2f else strength)
             }
         }
-        val bounds = Rect(0f, size.center.y - height / 2, size.width, size.center.y + height / 2).inflate(28f)
+        val bounds = Rect(size.center.x - shows.x, size.center.y - shows.y, size.center.x + shows.x, size.center.y + shows.y).inflate(28f)
         for (v in network.fleet) {
             val point = at(v.spot)
             if (point !in bounds || v.lost(now)) continue
@@ -89,7 +92,10 @@ internal class Traffic(
         marks.sortBy { it.priority }
     }
 
-    fun pick(point: Offset): MapPick? {
+    private fun Mark.onScreen() = size.center + (at - size.center).turned(-view.turn)
+
+    fun pick(tap: Offset): MapPick? {
+        val point = size.center + (tap - size.center).turned(view.turn)
         val close = marks.map { it to (it.at - point).getDistance() }.filter { (mark, d) -> d < maxOf(24f, mark.radius + 10) }.sortedBy { it.second }
         if (close.isNotEmpty()) {
             val rides = close.takeWhile { it.second < close.first().second + 13 }.take(8).map { it.first.vehicle.row.ride }
@@ -121,19 +127,19 @@ internal class Traffic(
     }
 
     fun DrawScope.vehicles(ground: Color, grey: Color, text: Paint) {
-        val occupied = marks.mapTo(mutableListOf()) { Rect(it.at, it.radius + 1) }
+        val occupied = marks.mapTo(mutableListOf()) { Rect(it.onScreen(), it.radius + 1) }
         val faded = lerp(ground, grey, 0.22f)
         for (mark in marks) {
             val line = mark.vehicle.line
             val alpha = if (dim && mark.priority < 2) 0.38f else 1f
             val r = mark.radius
-            val point = mark.at
+            val point = mark.onScreen()
             val colour = if (mark.stale) faded else line.coat
             val ink = if (mark.stale) grey else colour.ink
             val dot = r < 5
             translate(point.x, point.y) {
                 mark.vehicle.row.bearing?.takeUnless { dot }?.let { angle ->
-                    rotate(angle.toFloat(), Offset.Zero) {
+                    rotate(angle.toFloat() - view.turn, Offset.Zero) {
                         val arrow = Path().apply {
                             moveTo(0f, -r - 6.5f)
                             lineTo(-r * 0.52f, -r + 1.5f)

@@ -10,6 +10,7 @@ import com.sammykins.ptv.live.LiveFeeds
 import com.sammykins.ptv.live.LiveKey
 import com.sammykins.ptv.live.SealedLiveKey
 import com.sammykins.ptv.live.TimetableKey
+import com.sammykins.ptv.map.Compass
 import com.sammykins.ptv.map.Tiles
 import com.sammykins.ptv.nearby.PhoneWhereabouts
 import com.sammykins.ptv.nearby.Whereabouts
@@ -62,6 +63,7 @@ class Parts(
     val tiles: Tiles,
     val streets: Streets,
     val speech: SpeechChoice,
+    val compass: Compass,
     /** Unix time. */
     val now: () -> Long,
 ) {
@@ -85,7 +87,7 @@ class Parts(
             val tiles = Tiles(File(app.cacheDir, "map"))
             val streets = Streets(tiles)
             val widgets = Widgets(Means(app, timetables, feeds, whereabouts, now), saved, streets)
-            return Parts(key, timetableKey, server, feeds, timetables, whereabouts, Recents(app), saved, follows, watcher, push, widgets, PhoneAddresses(app), tiles, streets, SpeechChoice(app), now)
+            return Parts(key, timetableKey, server, feeds, timetables, whereabouts, Recents(app), saved, follows, watcher, push, widgets, PhoneAddresses(app), tiles, streets, SpeechChoice(app), Compass(app), now)
         }
     }
 }

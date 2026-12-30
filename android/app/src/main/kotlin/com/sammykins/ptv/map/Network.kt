@@ -22,9 +22,6 @@ import com.sammykins.ptv.planner.Kind
 import com.sammykins.ptv.planner.Line
 import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.VehicleRow
-import kotlin.math.PI
-import kotlin.math.atan
-import kotlin.math.sinh
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -58,8 +55,9 @@ internal fun View.busArea(size: Size): Area? {
     if (zoom <= 0.45f) return null
     val dx = size.width * 0.65 / world
     val dy = size.height * 0.65 / world
-    fun lat(y: Double) = atan(sinh(PI * (1 - 2 * y))) * 180 / PI
-    return Area(lat(middle.y + dy), (middle.x - dx) * 360 - 180, lat(middle.y - dy), (middle.x + dx) * 360 - 180)
+    val low = Spot(middle.x - dx, middle.y + dy).here()
+    val high = Spot(middle.x + dx, middle.y - dy).here()
+    return Area(low.lat, low.lon, high.lat, high.lon)
 }
 
 @Composable

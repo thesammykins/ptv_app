@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screens
+import com.sammykins.ptv.map.Going
 import com.sammykins.ptv.map.Look
 import com.sammykins.ptv.map.Route
 import com.sammykins.ptv.map.Sights
@@ -25,6 +26,7 @@ import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.trips.Stage
 import com.sammykins.ptv.walk.Footpath
 import com.sammykins.ptv.walk.path
+import kotlin.math.hypot
 
 /**
  * The [ride] that the rider is on or waiting for, on the map: the vehicle coming to them, and then taking them along.
@@ -42,20 +44,17 @@ fun sightsOf(
     val rides = ride?.keys.orEmpty()
     val track = rememberTrack(parts, following.planner, rides)
     val seen = rememberSeen(parts, following.planner, rides, now)
-    val rider = rememberRider(parts, screens.here, wanted = ride == null || now < ride.depart || seen == null)?.let(::Spot)
+    val rider = rememberRider(parts, screens.here, wanted = ride == null || now < ride.depart || seen == null, each = ride == null || now < ride.depart)?.let(::Spot)
     val trip = following.itinerary
     val remaining = trip.stages.dropWhile { it.arrive <= now }
     val foot = (remaining.firstOrNull() as? Stage.Walk)?.foot
     val walks = remaining.filterIsInstance<Stage.Walk>().mapNotNull { it.foot?.path(paths) }
-    val ahead = foot?.let {
-        val path = it.path(paths)
-        val next = rider?.let { here -> paths[it]?.place(here)?.second }
-        Look.Fit(if (next != null) listOf(rider) + path.drop(next) else path)
-    }
+    // Someone who looks at the trip from somewhere else sees all of the walk.
+    val ahead = foot?.let { it.path(paths).let { path -> if (rider != null && rider.isNear(path)) Look.On(rider) else Look.Fit(path) } }
     val to = Spot(Here(following.to.lat, following.to.lon)).takeIf { trip.bused == null }
     if (ride == null) {
         val goal = to ?: foot?.let { Spot(it.end) } ?: rider ?: return null
-        return Sights(foot ?: goal, ahead ?: Look.Around(goal, listOfNotNull(rider), View.CLOSE), emptyList(), emptyList(), rider, "Map of the way there", end = goal, walks = walks)
+        return Sights(foot ?: goal, ahead ?: Look.Around(goal, listOfNotNull(rider), View.CLOSE), emptyList(), emptyList(), rider, "Map of the way there", end = goal, walks = walks, going = Going.OnFoot)
     }
     // The ride before stays until the planner has said where this one goes.
     var route by remember { mutableStateOf<Route?>(null) }
@@ -84,5 +83,9 @@ fun sightsOf(
         note = ago,
         end = to.takeIf { trip.stages.lastOrNull() is Stage.Walk },
         walks = walks,
+        going = if (along == null) Going.OnFoot else Going.OnBoard,
     )
 }
+
+/** Whether a walk along this [path] is about half a kilometre away at most. */
+private fun Spot.isNear(path: List<Spot>) = path.any { hypot(it.x - x, it.y - y) * View.WALKING < 700 }

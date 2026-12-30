@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.sammykins.ptv.alerts.FollowedLine
 import com.sammykins.ptv.alerts.Said
+import com.sammykins.ptv.map.Aim
+import com.sammykins.ptv.map.Lock
 import com.sammykins.ptv.map.Network
 import com.sammykins.ptv.planner.Here
 import com.sammykins.ptv.planner.Line
@@ -96,7 +98,7 @@ class Screens : ViewModel() {
         val screen: Screen,
     ) {
         /** Where they had panned before opening another sheet from the map. */
-        var map: com.sammykins.ptv.map.View? = null
+        var map: Aim? = null
     }
 
     private var count = 0
@@ -150,8 +152,12 @@ class Screens : ViewModel() {
     /** Whether the rider is looking at the other ways to go on their trip. */
     var otherWays by mutableStateOf(false)
 
+    /** How the rider locked the map of their trip, or null while it follows them. */
+    var locked by mutableStateOf<Lock?>(null)
+
     /** Shows the trip that the rider just chose, which starts on this [line]. They're done with choosing, so only the first screen is behind it. */
     fun setOff(line: Line?) {
+        locked = null
         val from = top
         while (canGoBack) back()
         openWay(line)

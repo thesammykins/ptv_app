@@ -9,12 +9,16 @@ import android.graphics.Path
 class Town(
     bytes: ByteArray,
     private val forWalking: Boolean = false,
+    /** Whether it's for a map so close that the footpaths and buildings show. */
+    private val close: Boolean = false,
 ) {
     val parks = Path()
     val water = Path()
     val streets = Path()
     val roads = Path()
     val mainRoads = Path()
+    val footpaths = Path()
+    val buildings = Path()
     val names = mutableListOf<Name>()
     val ways = mutableListOf<Name>()
 
@@ -47,7 +51,7 @@ class Town(
                 else -> layer.skip()
             }
         }
-        if (name !in LAYERS || side <= 0 || forWalking && name in FILLED) return
+        if (name !in LAYERS || side <= 0 || forWalking && name in FILLED || name == "building" && !close) return
         for (feature in features) {
             var about = emptyMap<String, String>()
             var shape: Bytes? = null
@@ -98,6 +102,7 @@ class Town(
             when (layer) {
                 "water" -> water
                 "park" -> parks
+                "building" -> buildings
                 "landcover" -> parks.takeIf { kind == "grass" || kind == "wood" }
                 "landuse" -> parks.takeIf { kind == "cemetery" || kind == "pitch" }
                 "transportation" ->
@@ -105,6 +110,7 @@ class Town(
                         "motorway", "trunk", "primary", "secondary" -> mainRoads
                         "tertiary" -> roads
                         "minor" -> streets
+                        "path" -> footpaths.takeIf { close }
                         else -> null
                     }
                 else -> {
@@ -129,7 +135,7 @@ class Town(
     }
 
     private companion object {
-        val FILLED = setOf("water", "park", "landcover", "landuse")
+        val FILLED = setOf("water", "park", "landcover", "landuse", "building")
         val LAYERS = FILLED + "transportation" + "transportation_name"
         val NAMED = setOf("trunk", "primary", "secondary", "tertiary", "minor")
     }
