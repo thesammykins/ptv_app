@@ -7,7 +7,9 @@ extension Font {
     /// The same letters with a `width` of their own, from 100 down to 75. SwiftUI can't ask for one, so this doesn't grow by itself.
     static func plex(_ style: TextStyle, _ weight: Weight, width: CGFloat, at size: DynamicTypeSize) -> Font {
         let (apple, points) = style.apple, heavy: CGFloat = weight == .bold ? 700 : weight == .semibold ? 600 : weight == .medium ? 500 : 400
-        return Font(UIFont.plex(UIFontMetrics(forTextStyle: apple).scaledValue(for: points, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))), heavy, width: width))
+        let font = UIFont.plex(UIFontMetrics(forTextStyle: apple).scaledValue(for: points, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))), heavy, width: width)
+        // SwiftUI makes fonts again from their names when it stores a card or a widget, and keeps them all in one dictionary. Made from `font` itself, this would equal the one from its name but hash differently, which can crash it.
+        return .custom(font.fontName, fixedSize: font.pointSize)
     }
 }
 
