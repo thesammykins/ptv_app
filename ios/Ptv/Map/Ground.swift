@@ -163,13 +163,13 @@ final class SizedMap: MKMapView {
         // The rider comes back to the map as they left it.
         if isNew, isBack { isBack = false } else if isNew || was != nil && was?.aims != ground?.aims {
             isMoved = false
-            if isLocked, !isNew, let at = led ?? sights?.rider { return keep(at) }
+            if isLocked, !isNew, let at = sights?.lead?.at ?? sights?.rider { return keep(at) }
         }
         if isLocked, was?.up != .locked || isMoved { letGo() }
         shine()
         if isMoved || map.bounds.width == 0 { return }
         if !isLocked { return follow(going, isFirst: before == nil) }
-        guard let sights, let at = led ?? sights.rider, !helm.isMoving else { return }
+        guard let sights, let at = sights.lead?.at ?? sights.rider, !helm.isMoving else { return }
         if let before, before.going != going { return keep(at, scale: sights.lead?.scale) }
         let room = map.bounds.inset(by: map.layoutMargins).insetBy(dx: 30, dy: 30)
         if !room.contains(map.convert(at.spot, toPointTo: map)) { keep(at) }
@@ -182,7 +182,7 @@ final class SizedMap: MKMapView {
         // A phone that isn't sure leaves the map as it is.
         let heading = turns ? compass.facing ?? helm.aim?.heading ?? map.camera.heading : 0
         var on = CGPoint(x: room.midX, y: room.midY)
-        guard let lead = sights.lead, let at = led, turns || going == .onFoot else {
+        guard let lead = sights.lead, turns || going == .onFoot else {
             isCarried = false
             if sights.look.isEmpty { return }
             let all = around(sights.look, least: sights.least ?? 0)
@@ -193,13 +193,7 @@ final class SizedMap: MKMapView {
         // More of what's ahead of the rider than behind them.
         if turns { on.y += room.height * 0.2 }
         isCarried = lead.at == sights.rider
-        helm.go(to: .init(at: MKMapPoint(at.spot), on: on, scale: lead.scale * MKMapPointsPerMeterAtLatitude(at.lat), heading: heading), isStill: isStill || isFirst)
-    }
-
-    /// Where what the map goes along with is now. The map's own vehicles can have been seen later than the trip knows.
-    private var led: Here? {
-        guard let sights, let lead = sights.lead else { return nil }
-        return lead.at == sights.seen?.spot ? sights.rides.first.flatMap { cars[$0.run]?.spotted.at } ?? lead.at : lead.at
+        helm.go(to: .init(at: MKMapPoint(lead.at.spot), on: on, scale: lead.scale * MKMapPointsPerMeterAtLatitude(lead.at.lat), heading: heading), isStill: isStill || isFirst)
     }
 
     /// Goes along on a locked map, as it was turned.
@@ -281,7 +275,7 @@ final class SizedMap: MKMapView {
         if isMoved { return }
         if let going = sights?.going {
             if ground?.up != .locked { return follow(going, isFirst: true) }
-            if let at = led ?? sights?.rider { keep(at) }
+            if let at = sights?.lead?.at ?? sights?.rider { keep(at) }
             return
         }
         aim(isFirst: true)

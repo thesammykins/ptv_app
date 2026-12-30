@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 
 /// Puts the walk or the ride that the rider is on or waiting for on the map, and the walks still to come.
@@ -12,6 +13,9 @@ struct RideSights: View {
     @State private var looked: [RideKey]?
     @Environment(\.scenePhase) private var phase
 
+    /// Where the vehicle was last seen. The map asks about every vehicle at other times than this does, and draws this one where it was seen last.
+    private var latest: Seen? { ([seen] + (ride?.keys ?? []).map { parts.city.spotted[$0.run].map { Seen(lat: $0.at.lat, lon: $0.at.lon, at: $0.seen) } }).compactMap(\.self).max { $0.at < $1.at } }
+
     private var trip: Itinerary { following.itinerary }
     private var ride: Riding? { trip.rides.first { now < $0.arrive } }
     /// The walk that the rider is on, or will set out on.
@@ -24,7 +28,7 @@ struct RideSights: View {
             .task(id: Watched(ride: ride?.keys, isShown: phase != .background)) { if phase != .background { await look() } }
             .task(id: feet) { await walk() }
             // The tasks keep the time and the trip that they started with, so they leave this to the view.
-            .onChange(of: Known(now: now, rider: parts.whereabouts.close, track: track, seen: seen, paths: feet.map(parts.streets.path)), initial: true) { see() }
+            .onChange(of: Known(now: now, rider: parts.whereabouts.close, track: track, seen: latest, paths: feet.map(parts.streets.path)), initial: true) { see() }
     }
 
     private func look() async {
@@ -52,7 +56,7 @@ struct RideSights: View {
     }
 
     private func see() {
-        let rider = parts.whereabouts.close, fresh = seen.flatMap { $0.isFresh(now) ? $0 : nil }, walks = feet.map(path)
+        let rider = parts.whereabouts.close, fresh = latest.flatMap { $0.isFresh(now) ? $0 : nil }, walks = feet.map(path)
         // Nobody says where the buses that suddenly replace trains leave from.
         let goal = trip.bused == nil && (ride == nil || trip.stages.last?.foot != nil) ? following.to : nil
         guard let ride else {
@@ -68,8 +72,9 @@ struct RideSights: View {
             let near = [rider, fresh?.spot].compactMap(\.self).filter { $0.isBeside(track.stops[0]) }
             return sights = Sights(about: "wait \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: rider, goal: goal, look: [track.stops[0]] + near, going: .onFoot)
         }
-        let next = min(Int(along) + 1, track.stops.count - 1), at = fresh?.spot ?? rider ?? track.stops[Int(along)]
-        sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]], going: .onBoard, lead: Lead(at: at, scale: Lead.riding(line)))
+        // When nobody sees the vehicle, the rider says where it is, unless they look at the ride from somewhere else.
+        let next = min(Int(along) + 1, track.stops.count - 1), at = fresh?.spot ?? rider.flatMap { $0.isAlong(track.ride) ? $0 : nil } ?? track.stops[Int(along)]
+        sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [at, track.stops[next]], going: .onBoard, lead: Lead(at: at, scale: Lead.riding(line)))
     }
 }
 
@@ -91,6 +96,11 @@ private struct Known: Equatable {
 private struct Watched: Hashable {
     let ride: [RideKey]?
     let isShown: Bool
+}
+
+private extension Here {
+    /// Whether it's within 2 km of this path.
+    func isAlong(_ path: [Here]) -> Bool { path.map { MKMapPoint($0.spot) }.away(from: MKMapPoint(spot)) < 2_000 * MKMapPointsPerMeterAtLatitude(lat) }
 }
 
 extension Here {
