@@ -9,6 +9,8 @@ import Observation
     private(set) var leave = Leave.unasked
     /// Nil until the phone knows.
     private(set) var here: Here?
+    /// The same after every few steps, for a map that goes along with them.
+    private(set) var close: Here?
     /// The same as the phone knows it each second, for as long as that's `isExact`.
     @ObservationIgnored private(set) var exact: (here: Here, at: Date)?
     private let manager = CLLocationManager()
@@ -29,7 +31,7 @@ import Observation
     /// Somewhere that the rider always is.
     init(at here: Here) {
         super.init()
-        self.here = here
+        (self.here, close) = (here, here)
         leave = .given
     }
 
@@ -43,6 +45,7 @@ import Observation
 
     /// How far the rider has to move before it matters, in metres.
     private static let move = 20.0
+    private static let step = 3.0
 
     func ask() { manager.requestWhenInUseAuthorization() }
 
@@ -59,7 +62,9 @@ import Observation
         MainActor.assumeIsolated {
             let next = Here(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
             exact = (next, last.timestamp)
-            if isSeen, here.map({ $0.metres(to: next) >= Self.move }) ?? true { here = next }
+            if !isSeen { return }
+            if here.map({ $0.metres(to: next) >= Self.move }) ?? true { here = next }
+            if close.map({ $0.metres(to: next) >= Self.step }) ?? true { close = next }
         }
     }
 

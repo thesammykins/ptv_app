@@ -19,6 +19,7 @@ import Observation
     let city = City()
     let speech: SpeechChoice
     let voice = Voice()
+    let compass: Compass
     let now: () -> Int
 
     init(feedsFrom: String? = nil, server: Server = Server(), shelf: Shelf = .own, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.shared), shared: UserDefaults = .shared, relay: String = Push.relay, now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
@@ -33,6 +34,7 @@ import Observation
         streets = Streets(internet)
         follower = Follower(timetables, streets, now: now)
         speech = SpeechChoice(shared)
+        compass = Compass(shared)
         keeper = WayKeeper(follower, whereabouts, streets, speech, voice, now: now)
         watcher = Watcher(follows, timetables, now: now)
         push = Push(shared, server, watcher, relay: relay)

@@ -107,7 +107,7 @@ private struct Rooms: View {
 
     var body: some View {
         ZStack {
-            Ground(sights: sights, city: parts.city, near: lines, path: screens.path, covered: covered, size: window?.whole ?? .zero, aims: aims, now: now, onTouch: touch).ignoresSafeArea()
+            Ground(sights: sights, city: parts.city, compass: parts.compass, up: sights?.going.map(parts.compass.up), near: lines, path: screens.path, covered: covered, size: window?.whole ?? .zero, aims: aims + parts.compass.taps, now: now, isSeen: phase != .background, onTouch: touch).ignoresSafeArea()
             Color.clear.onGeometryChange(for: Window.self) { Window(size: $0.size, sides: $0.safeAreaInsets) } action: { window = $0 }.ignoresSafeArea(.keyboard)
         }
         .background { looks }
@@ -139,7 +139,10 @@ private struct Rooms: View {
         }
         // Lines from the last timetable mean nothing to this one.
         .onChange(of: ObjectIdentifier(planner)) { screens.nearby = nil }
-        .onChange(of: following == nil) { if following == nil, screens.top == .way { screens.path = [] } }
+        .onChange(of: following == nil) {
+            parts.compass.isLocked = false
+            if following == nil, screens.top == .way { screens.path = [] }
+        }
         // The widget needs to know. The rider's own questions come first.
         .task(id: [parts.saved.place(.home).hashValue, parts.saved.place(.work).hashValue, ObjectIdentifier(planner).hashValue]) { if (try? await Task.sleep(for: .seconds(5))) != nil { await parts.learn(planner, opened) } }
         // A newer timetable can have other works in it, and the rider may have changed what iOS allows.
@@ -249,10 +252,15 @@ private struct Rooms: View {
     }
 
     private var tools: some View {
-        VStack(spacing: 0) {
-            Button("Settings", image: .settings) { showsSettings = true }.frame(width: 48, height: 48).contentShape(.rect)
-            Button("Back to where I am", image: .here) { if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() } else { aims += 1 } }.frame(width: 48, height: 48).contentShape(.rect)
+        HStack(alignment: .bottom, spacing: 10) {
+            if let going = sights?.going { CompassWords(up: parts.compass.up(going), taps: parts.compass.taps).frame(height: 48) }
+            VStack(spacing: 0) {
+                Button("Settings", image: .settings) { showsSettings = true }.frame(width: 48, height: 48).contentShape(.rect)
+                Button("Back to where I am", image: .here) { if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() } else { aims += 1 } }.frame(width: 48, height: 48).contentShape(.rect)
+                if let going = sights?.going { CompassButton(compass: parts.compass, going: going).transition(.opacity) }
+            }
+            .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
         }
-        .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxxLarge).glassEffect(.regular.interactive(), in: .capsule).padding(.trailing, 14).padding(.top, 4)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(.trailing, 14).padding(.top, 4).animation(.move, value: sights?.going == nil)
     }
 }

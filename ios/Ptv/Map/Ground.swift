@@ -14,6 +14,9 @@ enum Touched {
 struct Ground: UIViewRepresentable {
     let sights: Sights?
     let city: City
+    let compass: Compass
+    /// What's at the top of the map of a trip, which goes along with the rider. The others keep north there.
+    let up: Up?
     /// The lines that stop near the rider. Their vehicles are on top, and their buses show from further out.
     let near: [Line]
     /// What's open in the sheet. On the way back, the map goes back to where it was too.
@@ -24,9 +27,10 @@ struct Ground: UIViewRepresentable {
     /// Goes up when the rider wants to see what it's about again.
     let aims: Int
     let now: Int
+    let isSeen: Bool
     let onTouch: (Touched) -> Void
 
-    func makeCoordinator() -> Cartographer { Cartographer(city) }
+    func makeCoordinator() -> Cartographer { Cartographer(city, compass) }
 
     func makeUIView(context: Context) -> MKMapView { context.coordinator.map }
 
@@ -57,6 +61,8 @@ final class SizedMap: MKMapView {
     let map = SizedMap(frame: .zero)
     var onTouch: (Touched) -> Void = { _ in }
     private let city: City
+    private let compass: Compass
+    private lazy var helm = Helm(map)
     private var ground: Ground?
     private var isStill = false
 
@@ -73,16 +79,24 @@ final class SizedMap: MKMapView {
     // How far in it is.
     private var step = Int.min, radius: CGFloat = 0, heading = 0.0
     /// Whether the rider has moved the map since it last moved by itself.
-    private var isMoved = false
+    private var isMoved = false { didSet { if isMoved != oldValue { compass.isMoved = isMoved } } }
+    /// Whether the rider's dot stays where it is on the screen while the map moves under it.
+    private var isCarried = false { didSet { if oldValue, !isCarried, let rider = sights?.rider { pins[.rider]?.coordinate = rider.spot } } }
+    /// What the light that shows where the rider faces comes from.
+    private weak var lit: MKAnnotationView?
+    private var parked = 0.0
     /// Where the map was on each screen that's below the open one, for those where it has to go back there.
     private var left: [Int: MKMapCamera] = [:]
     private var isBack = false
     /// Whether a screen has just opened and hasn't said yet what it's about.
     private var isWaiting = false
 
-    init(_ city: City) {
-        self.city = city
+    init(_ city: City, _ compass: Compass) {
+        (self.city, self.compass) = (city, compass)
         super.init()
+        helm.onMove = { [weak self] at in if let self, isCarried { pins[.rider]?.coordinate = at.coordinate } }
+        helm.onRest = { [weak self] in self?.rest() }
+        compass.onFacing = { [weak self] in self?.face() }
         map.delegate = self
         map.preferredConfiguration = {
             let look = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
@@ -109,13 +123,26 @@ final class SizedMap: MKMapView {
         let was = self.ground, before = sights
         (self.ground, self.isStill, sights) = (ground, isStill, ground.sights)
         if was?.path != ground.path { turn(from: was?.path ?? [], to: ground.path) }
-        if was?.covered != ground.covered { map.layoutMargins = UIEdgeInsets(ground.covered) }
+        if was?.covered != ground.covered {
+            map.layoutMargins = UIEdgeInsets(ground.covered)
+            helm.settle()
+        }
         let hasLines = city.lines != lines || city.buses != buses || ground.near != near
         if hasLines { (lines, buses, near) = (city.lines, city.buses, ground.near) }
         if hasLines || before?.only != sights?.only { lay() }
         if before?.isPicky != sights?.isPicky { fade() }
         if before != sights || was == nil { draw() }
         park()
+        compass.isWanted = sights?.going != nil && ground.isSeen
+        if let going = sights?.going { return steer(going, before, was) }
+        if before?.going != nil {
+            letGo()
+            (lit, map.isRotateEnabled) = (nil, true)
+            if map.camera.heading != 0, let camera = map.camera.copy() as? MKMapCamera {
+                camera.heading = 0
+                fly { self.map.camera = camera }
+            }
+        }
         if was?.aims != ground.aims, was != nil { return aim() }
         if before?.about != sights?.about {
             // The rider comes back to the map as they left it.
@@ -124,6 +151,97 @@ final class SizedMap: MKMapView {
             // As a phone turns, this comes before the map's new size. What moves now would still be moving when `onSize` puts it right.
             if abs(map.bounds.width - ground.size.width) < 1, abs(map.bounds.height - ground.size.height) < 1 { aim() }
         }
+    }
+
+    // MARK: A trip
+
+    /// Has the map do what the rider wants of it on this part of their trip.
+    private func steer(_ going: Going, _ before: Sights?, _ was: Ground?) {
+        let isNew = before?.about != sights?.about, isLocked = ground?.up == .locked
+        isWaiting = false
+        map.isRotateEnabled = !isLocked
+        // The rider comes back to the map as they left it.
+        if isNew, isBack { isBack = false } else if isNew || was != nil && was?.aims != ground?.aims {
+            isMoved = false
+            if isLocked, !isNew, let at = led ?? sights?.rider { return keep(at) }
+        }
+        if isLocked, was?.up != .locked || isMoved { letGo() }
+        shine()
+        if isMoved || map.bounds.width == 0 { return }
+        if !isLocked { return follow(going, isFirst: before == nil) }
+        guard let sights, let at = led ?? sights.rider, !helm.isMoving else { return }
+        if let before, before.going != going { return keep(at, scale: sights.lead?.scale) }
+        let room = map.bounds.inset(by: map.layoutMargins).insetBy(dx: 30, dy: 30)
+        if !room.contains(map.convert(at.spot, toPointTo: map)) { keep(at) }
+    }
+
+    /// Puts what the map is about where it belongs, with the way up that the rider wants.
+    private func follow(_ going: Going, isFirst: Bool = false) {
+        guard let sights, map.bounds.width > 0 else { return }
+        let room = map.bounds.inset(by: map.layoutMargins), turns = ground?.up == .ahead
+        // A phone that isn't sure leaves the map as it is.
+        let heading = turns ? compass.facing ?? helm.aim?.heading ?? map.camera.heading : 0
+        var on = CGPoint(x: room.midX, y: room.midY)
+        guard let lead = sights.lead, let at = led, turns || going == .onFoot else {
+            isCarried = false
+            if sights.look.isEmpty { return }
+            let all = around(sights.look, least: sights.least ?? 0)
+            // It has to fit whichever way it's turned.
+            let scale = turns ? max(all.width, all.height) / min(room.width, room.height) : max(all.width / room.width, all.height / room.height)
+            return helm.go(to: .init(at: MKMapPoint(x: all.midX, y: all.midY), on: on, scale: scale, heading: heading), isStill: isStill || isFirst)
+        }
+        // More of what's ahead of the rider than behind them.
+        if turns { on.y += room.height * 0.2 }
+        isCarried = lead.at == sights.rider
+        helm.go(to: .init(at: MKMapPoint(at.spot), on: on, scale: lead.scale * MKMapPointsPerMeterAtLatitude(at.lat), heading: heading), isStill: isStill || isFirst)
+    }
+
+    /// Where what the map goes along with is now. The map's own vehicles can have been seen later than the trip knows.
+    private var led: Here? {
+        guard let sights, let lead = sights.lead else { return nil }
+        return lead.at == sights.seen?.spot ? sights.rides.first.flatMap { cars[$0.run]?.spotted.at } ?? lead.at : lead.at
+    }
+
+    /// Goes along on a locked map, as it was turned.
+    private func keep(_ at: Here, scale: Double? = nil) {
+        isCarried = false
+        let room = map.bounds.inset(by: map.layoutMargins), now = helm.aim ?? helm.now
+        helm.go(to: .init(at: MKMapPoint(at.spot), on: CGPoint(x: room.midX, y: room.midY), scale: scale.map { $0 * MKMapPointsPerMeterAtLatitude(at.lat) } ?? now.scale, heading: now.heading), isStill: isStill)
+    }
+
+    /// Leaves the map to the rider.
+    private func letGo() {
+        helm.stop()
+        isCarried = false
+    }
+
+    /// The phone has turned.
+    private func face() {
+        compass.hold(map.window?.windowScene?.effectiveGeometry.interfaceOrientation)
+        shine()
+        if let going = sights?.going, ground?.up == .ahead, !isMoved, compass.facing != nil { follow(going) }
+    }
+
+    /// Shows which way the rider faces, from under them or what they're on.
+    private func shine() {
+        guard let sights, sights.going != nil else { return }
+        let source: (any MKAnnotation)? = sights.rider != nil ? pins[.rider] : sights.rides.first.flatMap { cars[$0.run] }
+        let view = source.flatMap(map.view(for:)), way = compass.facing.map { $0 - map.camera.heading }
+        if lit !== view { light(lit, nil) }
+        lit = view
+        light(view, way)
+    }
+
+    private func light(_ view: MKAnnotationView?, _ way: Double?) {
+        (view as? PinView)?.shine(way)
+        (view as? CarView)?.shine(way)
+    }
+
+    /// What the map does once it's still, which would take too long for every frame.
+    private func rest() {
+        parked = CACurrentMediaTime()
+        city.look(at: map.visibleMapRect, isClose: closeness > 0.45)
+        park()
     }
 
     // MARK: Where it looks
@@ -159,7 +277,13 @@ final class SizedMap: MKMapView {
 
     /// Aims again for the map's new size. As a phone turns, MapKit takes in new margins a moment later, and goes by the old ones until then.
     private func fit() {
+        helm.settle()
         if isMoved { return }
+        if let going = sights?.going {
+            if ground?.up != .locked { return follow(going, isFirst: true) }
+            if let at = led ?? sights?.rider { keep(at) }
+            return
+        }
         aim(isFirst: true)
         let hasMargins = { [map] in
             let room = map.bounds.inset(by: map.layoutMargins), middle = map.convert(map.centerCoordinate, toPointTo: map)
@@ -198,14 +322,13 @@ final class SizedMap: MKMapView {
         }
         if radius != self.radius || map.camera.heading != heading {
             (self.radius, heading) = (radius, map.camera.heading)
+            compass.heading = heading
             dress(isMoving: false)
+            shine()
         }
     }
 
-    func mapView(_: MKMapView, regionDidChangeAnimated _: Bool) {
-        city.look(at: map.visibleMapRect, isClose: closeness > 0.45)
-        park()
-    }
+    func mapView(_: MKMapView, regionDidChangeAnimated _: Bool) { if !helm.isMoving || CACurrentMediaTime() - parked > 2 { rest() } }
 
     // MARK: Lines
 
@@ -313,7 +436,7 @@ final class SizedMap: MKMapView {
         map.removeAnnotations(pins.filter { wanted[$0.key] == nil }.map(\.value))
         pins = pins.filter { wanted[$0.key] != nil }
         for (spot, at) in wanted {
-            if let pin = pins[spot] { if spot == .rider { UIView.animate(withDuration: 0.5) { pin.coordinate = at.spot } } } else {
+            if let pin = pins[spot] { if spot == .rider, !isCarried { UIView.animate(withDuration: 0.5) { pin.coordinate = at.spot } } } else {
                 let pin = Pin(spot, at: at)
                 pins[spot] = pin
                 map.addAnnotation(pin)
@@ -444,7 +567,11 @@ final class SizedMap: MKMapView {
         }.filter { $0.away < max(24, radius + 10) }.sorted { $0.away < $1.away }
     }
 
-    @objc private func move(_ finger: UIGestureRecognizer) { if finger.state == .began || finger is UITapGestureRecognizer { isMoved = true } }
+    @objc private func move(_ finger: UIGestureRecognizer) {
+        guard finger.state == .began || finger is UITapGestureRecognizer else { return }
+        isMoved = true
+        letGo()
+    }
 
     @objc private func touch(_ finger: UITapGestureRecognizer) {
         let at = finger.location(in: map), hits = hits(at)

@@ -38,9 +38,25 @@ struct Sights: Equatable {
     /// How much to show at least, in metres across. Any closer and the streets lose their names. Nil leaves the map as far in
     /// as it is, and moves it only when something isn't in sight.
     var least: Double? = 500
+    /// The part of their trip that the rider is on, when the map can turn with them.
+    var going: Going?
+    /// What the map goes along with then.
+    var lead: Lead?
 
     /// Whether it's about one line or trip, and everything else steps back.
     var isPicky: Bool { line != nil || only != nil || !routes.isEmpty || !walks.isEmpty }
+}
+
+/// The rider, or what they're on, and how much a point of the screen shows around it, in metres.
+struct Lead: Equatable {
+    let at: Here
+    let scale: Double
+
+    /// Close enough to see each path that someone on foot could turn into. A phone is about 300 metres across.
+    static let walking = 0.76
+
+    /// Trains have their stops further apart.
+    static func riding(_ line: Line) -> Double { line.kind == .train || line.kind == .coach ? 8.6 : 4.3 }
 }
 
 extension Seen {

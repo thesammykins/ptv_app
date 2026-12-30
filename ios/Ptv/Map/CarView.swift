@@ -29,7 +29,7 @@ struct CarLook: Equatable {
 /// A circle with the kind of vehicle in it, in PTV's colour, and a point on the side that it goes to. Hundreds of these can
 /// be on the screen, so each is a few layers with pictures that are drawn once.
 final class CarView: MKAnnotationView {
-    private let body = CALayer(), point = CALayer(), disc = CALayer(), name = CALayer()
+    private let beam = Beam(), body = CALayer(), point = CALayer(), disc = CALayer(), name = CALayer()
     private var look: CarLook?
     private var line: Line?
     private var isDark = false
@@ -39,8 +39,9 @@ final class CarView: MKAnnotationView {
         frame.size = CGSize(width: 60, height: 60)
         // The map finds what a finger means, because there can be several under one.
         (isUserInteractionEnabled, isEnabled, displayPriority, collisionMode) = (false, false, .required, .none)
-        for part in [body, name] { layer.addSublayer(part) }
+        for part in [beam, body, name] { layer.addSublayer(part) }
         for part in [point, disc] { body.addSublayer(part) }
+        beam.position = CGPoint(x: 30, y: 30)
         (body.position, disc.bounds.size, point.bounds.size) = (CGPoint(x: 30, y: 30), CGSize(width: Art.side, height: Art.side), CGSize(width: Art.side * 1.5, height: Art.side * 1.5))
     }
 
@@ -71,8 +72,45 @@ final class CarView: MKAnnotationView {
         CATransaction.commit()
     }
 
+    func shine(_ way: Double?) { beam.show(way) }
+
     /// How much room the name of a line takes.
     static func room(for line: Line, _ traits: UITraitCollection) -> CGSize { Art.name(line, traits).size }
+}
+
+/// The way that the rider faces, as light that gets weaker further out.
+final class Beam: CALayer {
+    private static let far: CGFloat = 58
+    /// How wide it is, in degrees.
+    private static let wide = 57.0
+
+    private static let picture = UIGraphicsImageRenderer(size: CGSize(width: 2 * far, height: 2 * far)).image { drawing in
+        let middle = CGPoint(x: far, y: far), half = wide / 2 * .pi / 180, colour = UIColor.systemBlue
+        let light = CGGradient(colorsSpace: nil, colors: [colour.withAlphaComponent(0.62).cgColor, colour.withAlphaComponent(0).cgColor] as CFArray, locations: [0.1, 1])!
+        drawing.cgContext.move(to: middle)
+        drawing.cgContext.addArc(center: middle, radius: far, startAngle: -.pi / 2 - half, endAngle: -.pi / 2 + half, clockwise: false)
+        drawing.cgContext.clip()
+        drawing.cgContext.drawRadialGradient(light, startCenter: middle, startRadius: 0, endCenter: middle, endRadius: far, options: [])
+    }
+
+    override init() {
+        super.init()
+        (bounds.size, contents, opacity) = (Self.picture.size, Self.picture.cgImage, 0)
+    }
+
+    /// Core Animation makes its own copies while one moves.
+    override init(layer: Any) { super.init(layer: layer) }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    /// In degrees clockwise from the top of the screen. It fades out where it was once nobody's sure.
+    func show(_ way: Double?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let way { transform = CATransform3DMakeRotation(way * .pi / 180, 0, 0, 1) }
+        CATransaction.commit()
+        if (way != nil) != (opacity == 1) { opacity = way == nil ? 0 : 1 }
+    }
 }
 
 /// The pictures that vehicles are made of.
@@ -171,6 +209,7 @@ final class Pin: NSObject, MKAnnotation {
 /// A circle, and what the stop is called when that matters.
 final class PinView: MKAnnotationView {
     private let look: UITraitCollection
+    private let beam = Beam()
 
     init(_ pin: Pin, _ look: UITraitCollection) {
         self.look = look
@@ -183,8 +222,10 @@ final class PinView: MKAnnotationView {
         case .stop(_, _, .off(let said)): (_, name) = (circle(13, .primary, .item, 2), said)
         case .start: circle(13, .item, .primary, 3)
         case .rider:
-            circle(18, .blue, .white, 3)
-            (layer.shadowOpacity, layer.shadowRadius, layer.shadowOffset) = (0.33, 2, .zero)
+            let dot = circle(18, .blue, .white, 3)
+            (dot.shadowOpacity, dot.shadowRadius, dot.shadowOffset) = (0.33, 2, .zero)
+            beam.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            layer.insertSublayer(beam, at: 0)
         case .goal: break
         }
         if name.isEmpty { return }
@@ -196,6 +237,8 @@ final class PinView: MKAnnotationView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    func shine(_ way: Double?) { beam.show(way) }
 
     @discardableResult private func circle(_ wide: CGFloat, _ fill: Color, _ edge: Color, _ thick: CGFloat) -> CAShapeLayer {
         let shape = CAShapeLayer()

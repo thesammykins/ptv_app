@@ -23,64 +23,68 @@ struct RideSights: View {
         Color.clear
             .task(id: Watched(ride: ride?.keys, isShown: phase != .background)) { if phase != .background { await look() } }
             .task(id: feet) { await walk() }
-            .onChange(of: now) { see() }
-            .onChange(of: parts.whereabouts.here) { see() }
+            // The tasks keep the time and the trip that they started with, so they leave this to the view.
+            .onChange(of: Known(now: now, rider: parts.whereabouts.close, track: track, seen: seen, paths: feet.map(parts.streets.path)), initial: true) { see() }
     }
 
     private func look() async {
         if looked != ride?.keys || track == nil { (track, seen, looked) = (nil, nil, ride?.keys) }
-        guard let ride else { return see() }
+        guard let ride else { return }
         if track == nil { track = try? await parts.timetables.ask(following.planner) { try await $0.track(ride.keys) } }
         while !Task.isCancelled {
             if let found = try? await parts.timetables.ask(following.planner, { try await $0.seen(ride.keys) }), !Task.isCancelled { seen = found }
-            see()
             try? await Task.sleep(for: .seconds(30))
         }
     }
 
     /// Asks where the walks go, until there's an answer for each.
     private func walk() async {
-        while !Task.isCancelled, await parts.streets.paths(feet, by: .now + 10).count < feet.count {
-            see()
-            try? await Task.sleep(for: .seconds(30))
-        }
-        see()
+        while !Task.isCancelled, await parts.streets.paths(feet, by: .now + 10).count < feet.count { try? await Task.sleep(for: .seconds(30)) }
     }
 
     /// Where a walk goes. Without the street, it's a straight line.
     private func path(_ foot: Foot) -> [Here] { parts.streets.path(foot)?.path ?? [foot.start, foot.end] }
 
-    /// What's left of a walk for a rider who is on it, or else all of it.
-    private func ahead(_ foot: Foot, _ rider: Here?) -> [Here] {
-        guard let rider, let walk = parts.streets.path(foot), let place = walk.place(of: rider) else { return path(foot) + [rider].compactMap(\.self).filter { $0.isBeside(foot.start) } }
-        return [rider] + walk.path[place.next...]
+    /// The rider, unless they look at a walk from somewhere else. Then the map shows all of it.
+    private func lead(_ foot: Foot?, _ rider: Here?) -> Lead? {
+        guard let foot, let rider, path(foot).contains(where: { $0.metres(to: rider) < 500 }) else { return nil }
+        return Lead(at: rider, scale: Lead.walking)
     }
 
     private func see() {
-        let rider = parts.whereabouts.here, fresh = seen.flatMap { $0.isFresh(now) ? $0 : nil }, walks = feet.map(path)
+        let rider = parts.whereabouts.close, fresh = seen.flatMap { $0.isFresh(now) ? $0 : nil }, walks = feet.map(path)
         // Nobody says where the buses that suddenly replace trains leave from.
         let goal = trip.bused == nil && (ride == nil || trip.stages.last?.foot != nil) ? following.to : nil
         guard let ride else {
-            let look = foot.map { ahead($0, rider) } ?? [goal?.at, rider].compactMap(\.self)
-            if !look.isEmpty { sights = Sights(about: "end", walks: walks, rider: rider, goal: goal, look: look) }
+            let look = foot.map(path) ?? [goal?.at, rider].compactMap(\.self)
+            if !look.isEmpty { sights = Sights(about: "end", walks: walks, rider: rider, goal: goal, look: look, going: .onFoot, lead: lead(foot, rider)) }
             return
         }
-        guard let track, !track.stops.isEmpty else { return }
+        guard let track, looked == ride.keys, !track.stops.isEmpty else { return }
         let line = ride.part(at: now).line
         guard let along = ride.along(now) else {
-            if let foot { return sights = Sights(about: "walk \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: rider, goal: goal, look: ahead(foot, rider)) }
+            if let foot { return sights = Sights(about: "walk \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: rider, goal: goal, look: path(foot), going: .onFoot, lead: lead(foot, rider)) }
             // A vehicle that's still a long way off would leave nothing else to see.
             let near = [rider, fresh?.spot].compactMap(\.self).filter { $0.isBeside(track.stops[0]) }
-            return sights = Sights(about: "wait \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: rider, goal: goal, look: [track.stops[0]] + near)
+            return sights = Sights(about: "wait \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: rider, goal: goal, look: [track.stops[0]] + near, going: .onFoot)
         }
-        let next = min(Int(along) + 1, track.stops.count - 1)
-        sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]])
+        let next = min(Int(along) + 1, track.stops.count - 1), at = fresh?.spot ?? rider ?? track.stops[Int(along)]
+        sights = Sights(about: "ride \(ride.keys)", walks: walks, line: line, track: track, ends: true, names: ride.ends, rides: ride.keys, seen: fresh, rider: fresh == nil ? rider : nil, goal: goal, look: [fresh?.spot ?? track.stops[Int(along)], track.stops[next]], going: .onBoard, lead: Lead(at: at, scale: Lead.riding(line)))
     }
 }
 
 private extension Riding {
     /// Where the rider gets on and off, for the map.
     var ends: [String] { [stopName(from.name), stopName(to.name)] }
+}
+
+/// What the map of a trip goes by.
+private struct Known: Equatable {
+    let now: Int
+    let rider: Here?
+    let track: Track?
+    let seen: Seen?
+    let paths: [Footpath?]
 }
 
 /// What the map looks for a vehicle by. Nobody sees it while the app is out of sight.
