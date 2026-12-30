@@ -17,6 +17,8 @@ import Observation
     let feeds: LiveFeeds
     let streets: Streets
     let city = City()
+    let speech: SpeechChoice
+    let voice = Voice()
     let now: () -> Int
 
     init(feedsFrom: String? = nil, server: Server = Server(), shelf: Shelf = .own, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.shared), shared: UserDefaults = .shared, relay: String = Push.relay, now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
@@ -30,7 +32,8 @@ import Observation
         timetables = Timetables(shelf, published: Published(published, folder: .cachesDirectory.appending(path: "timetable")), server: server, now: now) { Planner(pack: $0, hear: feeds.latest, shared: { server.joined != nil }) }
         streets = Streets(internet)
         follower = Follower(timetables, streets, now: now)
-        keeper = WayKeeper(follower, whereabouts, now: now)
+        speech = SpeechChoice(shared)
+        keeper = WayKeeper(follower, whereabouts, streets, speech, voice, now: now)
         watcher = Watcher(follows, timetables, now: now)
         push = Push(shared, server, watcher, relay: relay)
     }

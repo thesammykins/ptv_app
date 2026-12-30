@@ -7,6 +7,9 @@ import UserNotifications
 @MainActor final class WayKeeper {
     private let follower: Follower
     private let whereabouts: Whereabouts
+    private let streets: Streets
+    private let choice: SpeechChoice
+    private let voice: Voice
     private let now: () -> Int
     private let clock = Clock()
     /// What iOS calls the card, once there is one.
@@ -15,14 +18,20 @@ import UserNotifications
     /// When iOS should stop trusting what the card says.
     private var goodUntil = Date.distantPast
     private var bell = Bell()
+    private var narrator = Narrator()
+    /// Whether it has said something since it last went quiet. What a choice sounds like isn't for it to stop.
+    private var isTalking = false
     /// The trip that iOS has buzzes of its own for.
     private var caught: Itinerary?
     /// What the app had leave for when it last asked for more.
     private var asked: Whereabouts.Leave?
 
-    init(_ follower: Follower, _ whereabouts: Whereabouts, now: @escaping () -> Int) {
+    init(_ follower: Follower, _ whereabouts: Whereabouts, _ streets: Streets, _ choice: SpeechChoice, _ voice: Voice, now: @escaping () -> Int) {
         self.follower = follower
         self.whereabouts = whereabouts
+        self.streets = streets
+        self.choice = choice
+        self.voice = voice
         self.now = now
         // The trip goes when the rider swipes the app away, and a card that stayed would be wrong within a minute.
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { _ in
@@ -38,12 +47,15 @@ import UserNotifications
     /// Goes on until the trip ends or the task is cancelled. Without a trip, it takes away what an earlier one left behind.
     func run() async {
         async let _: Void = ask()
-        (card, shown, bell, asked) = (nil, nil, Bell(), nil)
+        async let _: Void = listen()
+        (card, shown, bell, narrator, asked) = (nil, nil, Bell(), Narrator(), nil)
         while let following = follower.current, !Task.isCancelled {
             await show(following)
+            talk()
             try? await Task.sleep(for: .seconds(5))
         }
         whereabouts.goesOn = false
+        hush()
         caught = nil
         await Self.clear()
     }
@@ -54,6 +66,43 @@ import UserNotifications
             try? await Task.sleep(for: .seconds(30))
         }
     }
+
+    /// Whoever changes what they hear, or pulls out their headphones, hears the difference straight away.
+    private func listen() async {
+        for await _ in Observations({ @MainActor [follower, choice, voice] in [follower.current?.speech.hashValue, choice.said.hashValue, voice.hasHeadphones.hashValue] }) { talk() }
+    }
+
+    /// Says what the rider needs to hear now and hasn't heard yet.
+    private func talk() {
+        guard let following = follower.current, case let speech = following.speech ?? choice.usual, speech.isHeard(voice.hasHeadphones) else { return hush() }
+        let now = now(), walk = following.itinerary.stages.first { now < $0.arrive }.flatMap { $0.foot != nil && now > $0.depart - Self.early ? $0 : nil }
+        whereabouts.isExact = speech.detail == .turns && walk != nil
+        let on = whereabouts.isExact ? walk?.foot.flatMap(progress) : nil, turns = on.map { $0.path.cues($0.metres, on: walk!) } ?? []
+        // The phone's own buzz has a sound too, and comes first.
+        for cue in narrator.next(following.cues(at: now, clock: clock, isOut: (on?.metres ?? 0) >= Footpath.out) + turns, now, speech.detail) {
+            voice.say(cue.text, after: 1)
+            isTalking = true
+        }
+    }
+
+    private func hush() {
+        whereabouts.isExact = false
+        if isTalking { voice.stop() }
+        isTalking = false
+    }
+
+    /// How far along a walk the rider is, in metres. A guess from the time would send them the wrong way at a turn, so this goes by where they are.
+    private func progress(_ foot: Foot) -> (path: Footpath, metres: Double)? {
+        guard let (here, at) = whereabouts.exact, at > .now - 15 else { return nil }
+        guard let path = streets.path(foot) else {
+            Task { _ = await streets.paths([foot], by: .now + 5) }
+            return nil
+        }
+        return path.place(of: here).map { (path, $0.metres) }
+    }
+
+    /// How long before it's time to leave someone may set out, in seconds.
+    private static let early = 300
 
     private func show(_ following: Following) async {
         let now = now(), way = following.card(at: now, clock: clock), rings = bell.rings(following, now)

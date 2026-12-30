@@ -8,13 +8,15 @@ struct Following: Equatable {
     let planner: Planner
     /// Set once the trip that they set out on no longer works.
     var change: Switch?
+    /// What they changed about what the app says on this trip, or nil while it goes by what they want on every trip.
+    var speech: Speech?
 
     var destination: String { stopName(to.name) }
 
     /// How long it stays after it has ended, in seconds. Nobody knows how long a replacement bus takes.
     var lasts: Int { itinerary.bused == nil ? 300 : 3 * 3_600 }
 
-    static func == (a: Following, b: Following) -> Bool { a.itinerary == b.itinerary && a.to == b.to && a.planner === b.planner && a.change == b.change }
+    static func == (a: Following, b: Following) -> Bool { a.itinerary == b.itinerary && a.to == b.to && a.planner === b.planner && a.change == b.change && a.speech == b.speech }
 
     /// The other ways that they can still take, and this one.
     func ways(_ now: Int) -> [Itinerary] { change?.open(itinerary, now: now) ?? [] }
@@ -67,6 +69,9 @@ private extension Trip {
     /// The rider would rather go this way.
     func take(_ way: Itinerary) { current?.itinerary = way }
 
+    /// The rider wants to hear more or less of this trip.
+    func hear(_ speech: Speech) { current?.speech = speech }
+
     /// Asks how the trip is running, and stops a while after it ends.
     func refresh() async {
         guard let before = current else { return }
@@ -82,7 +87,9 @@ private extension Trip {
             if !Task.isCancelled { stop() }
             return
         }
-        // The rider may have ended it or changed it since.
-        if current == before { current = before.after(said, now: now()) }
+        // The rider may have ended it or changed it since, which is something else than changing what they hear.
+        var same = before
+        same.speech = current?.speech
+        if current == same { current = same.after(said, now: now()) }
     }
 }

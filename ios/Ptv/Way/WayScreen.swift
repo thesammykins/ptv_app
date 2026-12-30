@@ -9,6 +9,8 @@ struct WayScreen: View {
     let clock: Clock
     @State private var showsOthers = false
     @State private var hasOpened = false
+    @State private var asks = false
+    @Environment(\.scenePhase) private var phase
     @Environment(\.isLarge) private var isLarge
 
     private var trip: Itinerary { following.itinerary }
@@ -23,7 +25,10 @@ struct WayScreen: View {
             HeadAndRest(screens: screens) {
                 VStack(alignment: .leading, spacing: 10) {
                     if let line, isLarge || line.isLong { Name(text: sign(step.toward)) }
-                    StepWords(step: step, isTitle: true)
+                    HStack(alignment: isLarge ? .top : .center, spacing: 14) {
+                        StepWords(step: step, isTitle: true).frame(maxWidth: .infinity, alignment: .leading)
+                        if !isOver { Speaker(speech: following.speech ?? parts.speech.usual, usual: parts.speech.usual, hasHeadphones: parts.voice.hasHeadphones, onChange: parts.follower.hear) }
+                    }
                     if isPartWay { goal }
                     if !isOver, following.ways(now).count > 1 { Button("Other ways") { showsOthers = true }.fontWeight(.medium).buttonStyle(.bordered).buttonBorderShape(.capsule) }
                 }
@@ -50,6 +55,9 @@ struct WayScreen: View {
                 .accessibilityLabel(isOver ? "Done" : "End trip")
             }
         }
+        .sheet(isPresented: $asks) { SpeechSheet(choice: parts.speech, voice: parts.voice) }
+        // The trip comes in first. When iOS has a question too, its own is in front of this one.
+        .task(id: phase) { if phase == .active, parts.speech.said == nil, (try? await Task.sleep(for: .seconds(1))) != nil { asks = true } }
         .sheet(isPresented: $showsOthers) { OtherWays(following: following, now: now, clock: clock) { way in withAnimation(.move) { parts.follower.take(way) } } }
     }
 

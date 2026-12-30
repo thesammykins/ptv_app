@@ -44,6 +44,7 @@ struct SettingsSheet: View {
                         }
                     }
                 }
+                Section { NavigationLink { SpeechPage(choice: parts.speech, voice: parts.voice) } label: { LabeledContent(spokenDirections, value: parts.speech.usual.detail.label) } }
                 Section {
                     LabeledContent {
                         Text("Until \(dayAndMonth(opened.lastDay))")

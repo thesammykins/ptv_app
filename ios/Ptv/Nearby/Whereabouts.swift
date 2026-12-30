@@ -1,4 +1,5 @@
 import CoreLocation
+import Foundation
 import Observation
 
 /// Where the rider is, while the app is open. During a trip it goes on after that, because iOS then lets the app go on too.
@@ -8,11 +9,16 @@ import Observation
     private(set) var leave = Leave.unasked
     /// Nil until the phone knows.
     private(set) var here: Here?
+    /// The same as the phone knows it each second, for as long as that's `isExact`.
+    @ObservationIgnored private(set) var exact: (here: Here, at: Date)?
     private let manager = CLLocationManager()
     /// Whether to go on while the app is out of sight.
     var goesOn = false { didSet { if goesOn != oldValue { tune() } } }
     /// Whether the app is in sight. When it isn't, nobody needs to know exactly.
     var isSeen = true { didSet { if isSeen != oldValue { tune() } } }
+
+    /// Whether the app says each turn of a walk, which takes knowing exactly also while it's out of sight.
+    var isExact = false { didSet { if isExact != oldValue { tune() } } }
 
     override init() {
         super.init()
@@ -31,7 +37,7 @@ import Observation
     private func tune() {
         manager.allowsBackgroundLocationUpdates = goesOn
         manager.pausesLocationUpdatesAutomatically = !goesOn
-        manager.desiredAccuracy = isSeen ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyHundredMeters
+        manager.desiredAccuracy = isSeen || isExact ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyHundredMeters
         manager.distanceFilter = goesOn ? kCLDistanceFilterNone : Self.move
     }
 
@@ -49,9 +55,10 @@ import Observation
     }
 
     nonisolated func locationManager(_: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let last = locations.last?.coordinate else { return }
+        guard let last = locations.last else { return }
         MainActor.assumeIsolated {
-            let next = Here(lat: last.latitude, lon: last.longitude)
+            let next = Here(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
+            exact = (next, last.timestamp)
             if isSeen, here.map({ $0.metres(to: next) >= Self.move }) ?? true { here = next }
         }
     }
