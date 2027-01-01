@@ -15,10 +15,19 @@ struct TripsScreen: View {
     @Binding var sights: Sights?
     @State private var answer = Answer.notYet
     /// What that's an answer to.
-    @State private var asked: Journey?
+    @State private var asked: SearchKey?
+    @State private var revealed = false
     @State private var chosen: Int?
     @State private var asksWhen = false
     @ScaledMetric(relativeTo: .body) private var symbol = 22
+
+    private struct SearchKey: Hashable {
+        let journey: Journey
+        let stepFree: Bool
+    }
+
+    private var search: SearchKey { SearchKey(journey: journey, stepFree: parts.stepFree) }
+    private var shownAnswer: Answer { asked == search ? answer : .notYet }
 
     /// What the planner said.
     private enum Answer {
@@ -26,7 +35,8 @@ struct TripsScreen: View {
         case noLocation
         /// Nil is where the rider is.
         case tooFar(Place?)
-        case found([Itinerary], [Lost])
+        case unchecked
+        case found([Itinerary], [Lost], unknown: String)
     }
 
     var body: some View {
@@ -35,13 +45,25 @@ struct TripsScreen: View {
                 ends
             } rest: {
                 VStack(alignment: .leading, spacing: 10) {
-                    switch answer {
+                    switch shownAnswer {
                     case .notYet: ProgressView().frame(maxWidth: .infinity).padding(32)
                     case .noLocation: note("Your phone can’t find where you are")
                     case .tooFar(let from): note("No stop is within a 30 minute walk of \(from.map(parts.saved.name) ?? "you")")
-                    case .found(let trips, let lost):
-                        if !lost.isEmpty { Text(lost.map(words).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "\n")).font(.plex(.footnote)).foregroundStyle(Color.warning).padding(.horizontal, edge) }
-                        if trips.isEmpty { note(nothing) } else { self.list(trips) }
+                    case .unchecked: note("Connie couldn’t check step-free access for these trips.")
+                    case .found(let trips, let lost, let unknown):
+                        if !unknown.isEmpty, !revealed, !trips.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Step-free access unknown").font(.plex(.title3, .bold)).accessibilityAddTraits(.isHeader)
+                                Text(unknown).foregroundStyle(.secondary)
+                                Button("Show trips anyway") { withAnimation(.move) { revealed = true } }.buttonStyle(.borderedProminent)
+                            }.padding(.horizontal, edge).padding(.vertical, 12)
+                        } else {
+                            if revealed, !unknown.isEmpty {
+                                Button("Hide unconfirmed trips") { withAnimation(.move) { revealed = false; chosen = nil } }.padding(.horizontal, edge)
+                            }
+                            if !lost.isEmpty { Text(lost.map(words).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "\n")).font(.plex(.footnote)).foregroundStyle(Color.warning).padding(.horizontal, edge) }
+                            if trips.isEmpty { note(search.stepFree ? "No step-free trips found" : nothing) } else { self.list(trips) }
+                        }
                     }
                 }
             }
@@ -52,12 +74,12 @@ struct TripsScreen: View {
             ToolbarItem(placement: .principal) { Button(when) { asksWhen = true }.lineLimit(1).minimumScaleFactor(0.75).buttonStyle(.glass) }
             if let to = journey.to { ToolbarItem(placement: .topBarTrailing) { save(to) } }
         }
-        .task(id: journey) { if asked != journey { await ask() } }
+        .task(id: search) { if asked != search { await ask(search) } }
         .task(id: Shown(journey: journey, trip: trip ?? trips.first)) { await draw(trip ?? trips.first) }
-        .sheet(isPresented: $asksWhen) { WhenSheet(time: journey.time, now: now, opened: opened) { screens.journey?.time = $0 } }
+        .sheet(isPresented: $asksWhen) { WhenSheet(time: journey.time, now: now, opened: opened) { screens.journey = Journey(from: journey.from, to: journey.to, time: $0) } }
     }
 
-    private var trips: [Itinerary] { if case .found(let trips, _) = answer { trips } else { [] } }
+    private var trips: [Itinerary] { if case .found(let trips, _, let unknown) = shownAnswer, unknown.isEmpty || revealed { trips } else { [] } }
 
     /// The one that the rider has opened.
     private var trip: Itinerary? { chosen.flatMap { trips.indices.contains($0) ? trips[$0] : nil } }
@@ -153,6 +175,7 @@ struct TripsScreen: View {
                         let warnings = [trip.warning].compactMap(\.self) + trip.trip.trouble
                         if !warnings.isEmpty { Text(warnings.joined(separator: "\n")).font(.plex(.footnote)).foregroundStyle(Color.warning) }
                     }
+                    if isOpen, !trip.unknown.isEmpty { Text("Step-free access unknown").font(.plex(.footnote)).foregroundStyle(Color.warning) }
                 }
                 .multilineTextAlignment(.leading).padding(.horizontal, edge).padding(.vertical, 12).contentShape(.rect)
             }
@@ -186,27 +209,37 @@ struct TripsScreen: View {
         return "The \(clock.time(lost.depart)) trip won’t make it. \(why)"
     }
 
-    private func ask() async {
-        (answer, chosen) = (.notYet, nil)
-        defer { if !Task.isCancelled { asked = journey } }
+    private func ask(_ search: SearchKey) async {
+        (answer, chosen, revealed) = (.notYet, nil, false)
         if journey.from == nil || journey.to == nil {
             if parts.whereabouts.leave == .unasked { parts.whereabouts.ask() }
             // A phone can take a few seconds to find where it is.
             for _ in 0..<50 where parts.whereabouts.here == nil && parts.whereabouts.leave != .refused { try? await Task.sleep(for: .milliseconds(200)) }
-            if parts.whereabouts.here == nil { return answer = .noLocation }
+            guard !Task.isCancelled else { return }
+            if parts.whereabouts.here == nil { (asked, answer) = (search, .noLocation); return }
         }
         let now = parts.now()
         let (from, to) = (journey.from, journey.to), rider = parts.whereabouts.here
-        var plan = Plan(from: from?.id ?? "", here: from == nil ? rider : from?.spot, to: to?.id ?? "", there: to == nil ? rider : to?.spot, now: now)
+        var plan = Plan(from: from?.id ?? "", here: from == nil ? rider : from?.spot, to: to?.id ?? "", there: to == nil ? rider : to?.spot, now: now, stepFree: search.stepFree)
         switch journey.time { case .now: plan.leave = now; case .leave(let at): plan.leave = at; case .arrive(let at): plan.arrive = at }
         do {
             let said = try await parts.plan(plan, planner)
-            withAnimation(.move) { answer = said.far.isEmpty ? .found((said.bused.map { [Itinerary($0, now: now)] } ?? []) + said.trips.map { Itinerary($0) }, said.lost) : .tooFar(said.far == "to" ? to : from) }
+            guard !Task.isCancelled, search == self.search else { return }
+            let unknown = search.stepFree ? said.unknown ?? "" : ""
+            withAnimation(.move) {
+                asked = search
+                if !said.far.isEmpty { answer = .tooFar(said.far == "to" ? to : from) }
+                else if search.stepFree && said.unknown == nil { answer = .unchecked }
+                else { answer = .found((said.bused.map { [Itinerary($0, now: now, unknown: unknown)] } ?? []) + said.trips.map { Itinerary($0, unknown: unknown) }, said.lost, unknown: unknown) }
+            }
             // A screen that's still opening can't scroll to the one from a widget yet.
             if let shown = journey.shown, let i = Itinerary.among(trips, shown), (try? await Task.sleep(for: .milliseconds(500))) != nil { withAnimation(.move) { chosen = i } }
         } catch is RefusedError {
-            answer = .found([], [])
-        } catch {}
+            guard !Task.isCancelled, search == self.search else { return }
+            (asked, answer) = (search, .found([], [], unknown: ""))
+        } catch {
+            if search.stepFree, !Task.isCancelled, search == self.search { (asked, answer) = (search, .unchecked) }
+        }
     }
 
     /// Shows the way there on the map. Until there's a trip, that's its two ends.
@@ -215,7 +248,7 @@ struct TripsScreen: View {
         guard screens.top == .trips else { return }
         let rider = parts.whereabouts.here, about = "trips \(journey.from?.key ?? "") \(journey.to?.key ?? "")"
         let ends = [journey.from?.at ?? rider, journey.to?.at ?? rider].compactMap(\.self)
-        if sights?.about != about { sights = Sights(about: about, rider: rider, start: journey.from, goal: journey.to, look: ends) }
+        if sights?.about != about || trip == nil { sights = Sights(about: about, rider: rider, start: journey.from, goal: journey.to, look: ends) }
         guard let trip else { return }
         let feet = trip.stages.compactMap(\.foot), paths = await parts.streets.paths(feet, by: .now + 4)
         if Task.isCancelled { return }
@@ -232,9 +265,10 @@ struct TripsScreen: View {
     }
 
     private func go(_ trip: Itinerary) {
+        guard self.trip == trip else { return }
         let rider = parts.whereabouts.here
         guard let to = journey.to ?? rider.map({ Place(id: "", name: here, suburb: "", railway: false, lat: $0.lat, lon: $0.lon) }) else { return }
-        parts.follower.start(Following(itinerary: trip, to: to, planner: planner))
+        parts.follower.start(Following(itinerary: trip, to: to, planner: planner, stepFree: search.stepFree))
         screens.show(.way)
     }
 }

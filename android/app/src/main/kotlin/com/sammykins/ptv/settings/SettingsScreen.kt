@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +76,7 @@ fun SettingsScreen(
     val timetableKey by parts.timetableKey.current.collectAsStateWithLifecycle()
     val server by parts.server.joined.collectAsStateWithLifecycle()
     val speech by parts.speech.said.collectAsStateWithLifecycle()
+    val stepFree by parts.stepFree.enabled.collectAsStateWithLifecycle()
     val answers = server?.takeIf { it.standing == Standing.Answers }
     var allowed by remember { mutableStateOf(parts.whereabouts.allowed) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -116,7 +119,15 @@ fun SettingsScreen(
                     }
                 }
             }
-            Setting(NAME, (speech ?: Speech()).detail.label, 0, 1) { screens.open(Screen.Speech) }
+            Setting(NAME, (speech ?: Speech()).detail.label, 0, 2) { screens.open(Screen.Speech) }
+            StepFreeSetting(stepFree) {
+                if (it) {
+                    parts.follower.enableStepFree()
+                    screens.otherWays = false
+                }
+                parts.stepFree.choose(it)
+                parts.widgets.redrawTrips()
+            }
             Setting("Timetable", "Until ${dayAndMonth(LocalDate.ofEpochDay(opened.lastDay))}", 0, 2, "Last updated ${dayAndMonth(dayOf(opened.builtAt))}")
             Setting("Location", if (allowed) "Allowed" else "Not allowed", 1, 2) {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
@@ -126,6 +137,26 @@ fun SettingsScreen(
         }
     }
     if (travelling) TravelSheet(parts.follows) { travelling = false }
+}
+
+@Composable
+private fun StepFreeSetting(on: Boolean, onChange: (Boolean) -> Unit) {
+    val presses = rememberPresses()
+    Row(
+        Modifier.padding(bottom = 14.dp)
+            .fillMaxWidth()
+            .springy(presses, Corners.down(1, 2), Corners.GROUP, MaterialTheme.colorScheme.item)
+            .toggleable(on, presses, LocalIndication.current, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Step-free trips", style = Type.body)
+            Text("Avoid stairs at stations and steps when getting on or off. Connie asks before showing trips if PTV hasn’t confirmed access.", color = MaterialTheme.colorScheme.quiet, style = Type.small)
+        }
+        Switch(checked = on, onCheckedChange = null)
+    }
 }
 
 /** A line that the rider follows. A tap shows it. */

@@ -13,23 +13,30 @@ struct StageList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(trip.stages.enumerated()).dropFirst(from), id: \.offset) { i, stage in
                 switch stage {
-                case .walk(let from, let to, _): walk(from, to, i + 1 < trip.stages.count ? trip.stages[i + 1].ride : nil)
+                case .walk(let from, let to, _, let via): walk(from, to, via, i + 1 < trip.stages.count ? trip.stages[i + 1].ride : nil)
                 case .ride(let ride): self.ride(ride, isAfterWalk: i > 0 && trip.stages[i - 1].ride == nil)
                 }
             }
             if let bused = trip.bused {
                 loose(bused.line, shortName(bused.to), "Replacement bus from \(shortName(bused.from)), no set times")
-                ForEach(bused.after.map { Itinerary($0).rides } ?? [], id: \.keys) { loose($0.line, sign($0.toward), "From \(shortName($0.from.name)), off at \(shortName($0.to.name))") }
+                ForEach(Array((bused.after.map { Itinerary($0).stages } ?? []).enumerated()), id: \.offset) { _, stage in
+                    switch stage {
+                    case .ride(let ride): loose(ride.line, sign(ride.toward), "From \(shortName(ride.from.name)), off at \(shortName(ride.to.name))")
+                    case .walk(_, _, _, let via) where !via.isEmpty:
+                        Text(via).font(.plex(.footnote)).foregroundStyle(.secondary).padding(.horizontal, edge).padding(.bottom, 10)
+                    case .walk: EmptyView()
+                    }
+                }
             }
         }
     }
 
-    private func walk(_ from: Int, _ to: Int, _ next: Riding?) -> some View {
+    private func walk(_ from: Int, _ to: Int, _ via: String, _ next: Riding?) -> some View {
         let place = next.map { [trip.elsewhere($0), $0.place.replacing("the bus on", with: "the replacement bus on")].compactMap(\.self).joined(separator: ", ") } ?? (trip.bused == nil ? goal : "the replacement bus")
         return row(from, isQuiet: true) {
             Path { $0.move(to: .init(x: 4, y: 4)); $0.addLine(to: .init(x: 4, y: 400)) }.stroke(.secondary, style: .init(lineWidth: 2.5, lineCap: .round, dash: [0, 6]))
         } words: {
-            Text("Walk \(walkMinutes(to - from)) min to \(place)").foregroundStyle(.secondary)
+            Text(via.isEmpty ? "Walk \(walkMinutes(to - from)) min to \(place)" : "\(via) · \(walkMinutes(to - from)) min").foregroundStyle(.secondary)
             if let trouble = next?.trouble(clock) { Text(trouble).foregroundStyle(Color.warning) }
         }
     }

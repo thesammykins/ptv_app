@@ -73,8 +73,10 @@ private fun Itinerary.stepAt(
 
 /** Nobody knows when the bus leaves or how long it takes. */
 private fun boarding(bused: Bused): Step {
-    val next = bused.after?.let(::Itinerary)?.rides?.firstOrNull()
-    val then = next?.let { "Then the ${it.line.name} ${it.line.kind.word()} from ${shortName(bused.to)}" } ?: bused.notice.advice()
+    val after = bused.after?.let(::Itinerary)
+    val next = after?.rides?.firstOrNull()
+    val via = (after?.stages?.firstOrNull() as? Stage.Walk)?.via.orEmpty()
+    val then = via.takeIf { it.isNotEmpty() } ?: next?.let { "Then the ${it.line.name} ${it.line.kind.word()} from ${shortName(bused.to)}" } ?: bused.notice.advice()
     return Step("Take the replacement bus", bused.line, shortName(bused.to), "No set times", warning = bused.notice.allow(), then = then)
 }
 
@@ -85,9 +87,12 @@ private fun Itinerary.walking(
     destination: String,
     clock: Clock,
 ): Step {
-    if (next == null) return Step(if (bused == null) "Walk to $destination" else "Walk to the replacement bus", detail = "${walkMinutes(walk.arrive - maxOf(now, walk.depart))} min", beside = "")
-    if (now < walk.depart) return waiting(next, "Leave at ${clock.time(walk.depart)}", now, clock, from = true)
-    return waiting(next, "Walk to ${listOfNotNull(elsewhere(next), next.place).joinToString()}", now, clock)
+    if (next == null) return Step(walk.via.ifEmpty { if (bused == null) "Walk to $destination" else "Walk to the replacement bus" }, detail = "${walkMinutes(walk.arrive - maxOf(now, walk.depart))} min", beside = "")
+    if (now < walk.depart) {
+        val step = waiting(next, "Leave at ${clock.time(walk.depart)}", now, clock, from = true)
+        return if (walk.via.isEmpty()) step else step.copy(beside = listOf(step.beside, walk.via).filter { it.isNotEmpty() }.joinToString(" · "))
+    }
+    return waiting(next, walk.via.ifEmpty { "Walk to ${listOfNotNull(elsewhere(next), next.place).joinToString()}" }, now, clock)
 }
 
 /** Before a ride, wherever the rider is. */
@@ -148,6 +153,7 @@ private fun Itinerary.after(
 ): Pair<String?, String?> {
     val walk = stages.getOrNull(i + 1) as? Stage.Walk
     val next = stages.getOrNull(if (walk == null) i + 1 else i + 2) as? Stage.Ride
+    if (walk != null && walk.via.isNotEmpty()) return walk.via to next?.trouble(clock)
     val minutes = walk?.let { "walk ${walkMinutes(it.arrive - it.depart)} min" }
     if (next == null) return (if (bused != null) "Then take the replacement bus" else minutes?.let { "Then $it" }) to null
     val platform = next.platform.takeIf { it.firstOrNull()?.isDigit() == true }?.let { ", platform $it" }.orEmpty()

@@ -48,7 +48,7 @@ struct Switch: Hashable {
             return ("\(mine.key.off < ride.key.off ? "Get off at" : "Stay on to") \(shortName(mine.calls.last!.name))", rest)
         }
         guard let first = next.first, let i = way.stages.firstIndex(of: .ride(first)) else { return (rest, "") }
-        if i > 0, case .walk(let from, let to, _) = way.stages[i - 1] { return (rest, "\(walkMinutes(to - from)) min walk") }
+        if i > 0, case .walk(let from, let to, _, let via) = way.stages[i - 1] { return (rest, via.isEmpty ? "\(walkMinutes(to - from)) min walk" : via) }
         return (rest, "From the same stop")
     }
 
@@ -65,7 +65,8 @@ struct Switch: Hashable {
         let ways = (rescue.bused.map { [Itinerary($0.after(behind, now: now), now: now)] } ?? []) + rescue.ways.map { Itinerary($0.after(behind)) }
         guard let best = ways.first else { return nil }
         let at = best.rides.firstIndex { $0.arrive > now } ?? best.rides.count
-        return (best, Switch(rescue: rescue, was: before.change?.was ?? (old.bused == nil ? old.arrive : nil), ride: on.flatMap { legs[$0].ride }, at: at, ways: ways + [old]))
+        // While looking for step-free routes, only the new rescue candidates have been checked for this search.
+        return (best, Switch(rescue: rescue, was: before.change?.was ?? (old.bused == nil ? old.arrive : nil), ride: on.flatMap { legs[$0].ride }, at: at, ways: before.stepFree ? ways : ways + [old]))
     }
 }
 

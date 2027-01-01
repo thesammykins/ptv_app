@@ -30,15 +30,20 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +62,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
@@ -79,7 +85,10 @@ import com.sammykins.ptv.planner.Planner
 import com.sammykins.ptv.planner.RefusedException
 import com.sammykins.ptv.planner.RideKey
 import com.sammykins.ptv.planner.Way
+import com.sammykins.ptv.trips.ACCESS_UNKNOWN
+import com.sammykins.ptv.trips.AccessWarning
 import com.sammykins.ptv.trips.Itinerary
+import com.sammykins.ptv.trips.StageList
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.Countdown
 import com.sammykins.ptv.ui.FLOATING
@@ -255,29 +264,80 @@ internal fun BoxScope.BoardButton(
     here: Here?,
     onGo: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var going by remember { mutableStateOf(false) }
-    AnimatedVisibility(ride != null, Modifier.align(Alignment.BottomCenter), slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it }) {
-        FloatingRow {
-            GoButton("Go", enabled = !going && ride != null) {
-                if (ride == null || going) return@GoButton
-                going = true
-                val opened = screens.number
-                scope.launch {
-                    try {
-                        val result = parts.ask(planner) {
-                            parts.streets.settled(2_000, { said: Boarded -> said.trip.feet }) { board(ride, here, parts.now(), it.firstOrNull()?.seconds) }
+    val stepFree by parts.stepFree.enabled.collectAsStateWithLifecycle()
+    key(ride, here, planner, stepFree) {
+        val scope = rememberCoroutineScope()
+        var going by remember { mutableStateOf(false) }
+        var pending by remember { mutableStateOf<Following?>(null) }
+        var unavailable by remember { mutableStateOf<String?>(null) }
+        var revealed by remember { mutableStateOf(false) }
+        val opened = remember { screens.number }
+        val start = { trip: Following ->
+            if (screens.number == opened && parts.stepFree.enabled.value == stepFree) {
+                parts.follower.start(trip)
+                screens.setOff(line)
+                onGo()
+            }
+        }
+        AnimatedVisibility(ride != null, Modifier.align(Alignment.BottomCenter), slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it }, slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it }) {
+            FloatingRow {
+                GoButton("Go", enabled = !going && ride != null) {
+                    if (ride == null || going) return@GoButton
+                    going = true
+                    scope.launch {
+                        try {
+                            val result = parts.ask(planner) {
+                                parts.streets.settled(2_000, { said: Boarded -> said.trip?.feet.orEmpty() }) { board(ride, here, parts.now(), it.firstOrNull()?.seconds, stepFree) }
+                            }
+                            if (screens.number != opened || parts.stepFree.enabled.value != stepFree) return@launch
+                            val trip = result?.trip
+                            val to = result?.to
+                            if (trip == null || to == null) {
+                                if (stepFree) unavailable = "No step-free trip found"
+                            } else if (stepFree && result.unknown == null) {
+                                unavailable = "Connie couldn’t check step-free access for this trip"
+                            } else {
+                                val unknown = result.unknown.takeIf { stepFree }.orEmpty()
+                                val following = Following(Itinerary(trip, unknown = unknown), to, planner, checkedStepFree = stepFree)
+                                if (unknown.isEmpty()) start(following) else {
+                                    revealed = false
+                                    pending = following
+                                }
+                            }
+                        } finally {
+                            going = false
                         }
-                        if (result != null && screens.number == opened) {
-                            parts.follower.start(Following(Itinerary(result.trip), result.to, planner))
-                            screens.setOff(line)
-                            onGo()
-                        }
-                    } finally {
-                        going = false
                     }
                 }
             }
+        }
+        pending?.takeIf { screens.number == opened }?.let { trip ->
+            AlertDialog(
+                onDismissRequest = { pending = null },
+                title = { Text(if (revealed) "Trip to ${trip.destination}" else ACCESS_UNKNOWN, style = Type.title) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        if (revealed) {
+                            AccessWarning(trip.itinerary.unknown)
+                            StageList(trip.itinerary, trip.destination)
+                        } else Text(trip.itinerary.unknown, style = Type.body)
+                    }
+                },
+                confirmButton = {
+                    TextButton({ if (revealed) start(trip) else revealed = true }) {
+                        Text(if (revealed) "Go" else "Show trip anyway", style = Type.body)
+                    }
+                },
+                dismissButton = { TextButton({ pending = null }) { Text("Cancel", style = Type.body) } },
+            )
+        }
+        unavailable?.takeIf { screens.number == opened }?.let { message ->
+            AlertDialog(
+                onDismissRequest = { unavailable = null },
+                title = { Text(message, style = Type.title) },
+                text = { Text("Try another departure or stop.", style = Type.body) },
+                confirmButton = { TextButton({ unavailable = null }) { Text("OK", style = Type.body) } },
+            )
         }
     }
 }

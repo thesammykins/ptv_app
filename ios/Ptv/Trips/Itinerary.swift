@@ -4,14 +4,16 @@ struct Itinerary: Hashable {
     let trip: Trip
     let bused: Bused?
     let stages: [Stage]
+    let unknown: String
 
-    init(_ trip: Trip, bused: Bused? = nil) {
+    init(_ trip: Trip, bused: Bused? = nil, unknown: String = "") {
         self.trip = trip
         self.bused = bused
+        self.unknown = unknown
         stages = Self.stages(trip)
     }
 
-    init(_ bused: Bused, now: Int) { self.init(bused.first ?? Trip(depart: now, arrive: now, legs: [], trouble: []), bused: bused) }
+    init(_ bused: Bused, now: Int, unknown: String = "") { self.init(bused.first ?? Trip(depart: now, arrive: now, legs: [], trouble: []), bused: bused, unknown: unknown) }
 
     var rides: [Riding] { stages.compactMap(\.ride) }
     var depart: Int { stages.first?.depart ?? trip.depart }
@@ -52,7 +54,8 @@ struct Itinerary: Hashable {
         var out: [Stage] = []
         for leg in trip.legs {
             guard let ride = leg.ride else {
-                if leg.arrive - leg.depart >= shortestWalk { out.append(.walk(from: leg.depart, to: leg.arrive, foot: leg.foot)) }
+                let via = leg.via ?? ""
+                if leg.arrive - leg.depart >= shortestWalk || !via.isEmpty { out.append(.walk(from: leg.depart, to: leg.arrive, foot: leg.foot, via: via)) }
                 continue
             }
             if ride.key.stay, case .ride(let last)? = out.last {
@@ -67,13 +70,13 @@ struct Itinerary: Hashable {
 }
 
 enum Stage: Hashable {
-    case walk(from: Int, to: Int, foot: Foot?)
+    case walk(from: Int, to: Int, foot: Foot?, via: String)
     case ride(Riding)
 
-    var depart: Int { switch self { case .walk(let from, _, _): from; case .ride(let ride): ride.depart } }
-    var arrive: Int { switch self { case .walk(_, let to, _): to; case .ride(let ride): ride.arrive } }
+    var depart: Int { switch self { case .walk(let from, _, _, _): from; case .ride(let ride): ride.depart } }
+    var arrive: Int { switch self { case .walk(_, let to, _, _): to; case .ride(let ride): ride.arrive } }
     var ride: Riding? { if case .ride(let ride) = self { ride } else { nil } }
-    var foot: Foot? { if case .walk(_, _, let foot) = self { foot } else { nil } }
+    var foot: Foot? { if case .walk(_, _, let foot, _) = self { foot } else { nil } }
 }
 
 /// One ride, for as long as the rider stays on board.

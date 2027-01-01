@@ -57,7 +57,12 @@ fun StageList(
     }
     trip.bused?.let { bused ->
         LooseRow(bused.line, shortName(bused.to), "Replacement bus from ${shortName(bused.from)}, no set times")
-        bused.after?.let(::Itinerary)?.rides?.forEach { LooseRow(it.line, sign(it.toward), "From ${shortName(it.from.name)}, off at ${shortName(it.to.name)}") }
+        bused.after?.let(::Itinerary)?.stages?.forEach {
+            when (it) {
+                is Stage.Ride -> LooseRow(it.line, sign(it.toward), "From ${shortName(it.from.name)}, off at ${shortName(it.to.name)}")
+                is Stage.Walk -> if (it.via.isNotEmpty()) Text(it.via, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = Type.small)
+            }
+        }
     }
 }
 
@@ -86,7 +91,8 @@ private fun WalkRow(
     drawLine(it, Offset(x, 2.dp.toPx()), Offset(x, size.height - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round, dots)
 }) {
     val to = next?.let { listOfNotNull(trip.elsewhere(it), it.place.replace("the bus on", "the replacement bus on")).joinToString() } ?: if (trip.bused == null) goal else "the replacement bus"
-    Text("Walk ${walkMinutes(walk.arrive - walk.depart)} min to $to", color = MaterialTheme.colorScheme.quiet, style = Type.small)
+    val minutes = walkMinutes(walk.arrive - walk.depart)
+    Text(walk.via.takeIf { it.isNotEmpty() }?.let { "$it · $minutes min" } ?: "Walk $minutes min to $to", color = MaterialTheme.colorScheme.quiet, style = Type.small)
     next?.trouble(LocalClock.current)?.let { Warning(it) }
 }
 

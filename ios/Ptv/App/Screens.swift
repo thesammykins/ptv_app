@@ -42,6 +42,8 @@ struct Journey: Hashable {
     var time = Time.now
     /// The `Itinerary.name` of the one to open, when a widget showed it.
     var shown: String?
+    /// Even a new search with the same ends needs its own consent.
+    private let searchID = UUID()
 }
 
 enum Time: Hashable {

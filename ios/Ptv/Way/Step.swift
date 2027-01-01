@@ -21,15 +21,29 @@ extension Following {
     /// What the lock screen shows at one moment.
     func card(at now: Int, clock: Clock) -> WayCard.ContentState {
         var card = step(at: now, clock: clock).card
-        card.rail = itinerary.rail(at: now, to: destination)
+        if !noStepFreeAlternative { card.rail = itinerary.rail(at: now, to: destination) }
         return card
     }
 
     /// The ride that is about to end for the rider, or nil. One this short from the start says nothing they don't know.
-    func ending(_ now: Int) -> Riding? { itinerary.rides.first { $0.depart <= now && now < $0.arrive && $0.arrive - now <= ready && $0.isWorthABuzz } }
+    func ending(_ now: Int) -> Riding? { noStepFreeAlternative ? nil : itinerary.rides.first { $0.depart <= now && now < $0.arrive && $0.arrive - now <= ready && $0.isWorthABuzz } }
 
     /// The step at one moment, and why the app changed the trip for as long as that is news.
     func step(at now: Int, clock: Clock) -> Step {
+        var step = direction(at: now, clock: clock)
+        if !itinerary.unknown.isEmpty {
+            let access = "Step-free access unknown"
+            step.warning = [step.warning, access].compactMap(\.self).joined(separator: " · ")
+            step.card.warning = [step.card.warning, access].compactMap(\.self).joined(separator: " · ")
+        }
+        return step
+    }
+
+    private func direction(at now: Int, clock: Clock) -> Step {
+        if noStepFreeAlternative {
+            let todo = "No confirmed step-free alternative"
+            return Step(todo: todo, card: .init(todo: todo))
+        }
         guard let change, change.at < itinerary.rides.count else { return itinerary.step(at: now, to: destination, clock: clock) }
         let ride = itinerary.rides[change.at]
         if now >= (change.ride == nil ? ride.depart : ride.arrive) { return itinerary.step(at: now, to: destination, clock: clock) }
@@ -50,17 +64,18 @@ private extension Itinerary {
     func step(at now: Int, to destination: String, clock: Clock, sooner: Bool = false) -> Step {
         guard let i = stages.firstIndex(where: { now < $0.arrive }) else { return bused.map(boarding) ?? Step(todo: "You’re at \(destination)", arrived: true, card: .init(todo: "You’re at \(destination)")) }
         switch stages[i] {
-        case .walk(let from, let to, _):
+        case .walk(let from, let to, _, let via):
             guard i + 1 < stages.count, let next = stages[i + 1].ride else {
                 let todo = bused == nil ? "Walk to \(destination)" : "Walk to the replacement bus", left = walkMinutes(to - max(now, from)), time = bused == nil ? clock.time(to) : nil
-                return Step(todo: todo, detail: ["\(left) min", time].compactMap(\.self).joined(separator: ", "), card: .init(todo: todo, detail: time ?? "", isSettled: true, left: left, time: time))
+                return Step(todo: via.isEmpty ? todo : via, detail: ["\(left) min", time].compactMap(\.self).joined(separator: ", "), card: .init(todo: via.isEmpty ? todo : via, detail: time ?? "", isSettled: true, left: left, time: time))
             }
             if now < from {
                 var step = waiting(next, "Leave at \(clock.time(from))", now, clock, from: true)
+                if !via.isEmpty { step.detail = "\(via) · \(step.detail)"; step.card.detail = step.detail }
                 (step.card.left, step.card.time) = (from - now < 3_600 ? minutes(to: from, from: now) : nil, nil)
                 return step
             }
-            return waiting(next, "Walk to \([elsewhere(next), next.place].compactMap(\.self).joined(separator: ", "))", now, clock)
+            return waiting(next, via.isEmpty ? "Walk to \([elsewhere(next), next.place].compactMap(\.self).joined(separator: ", "))" : via, now, clock)
         case .ride(let ride):
             if now >= ride.depart { return riding(ride, i, now, clock, sooner) }
             let wait = ride.line.replaces ? "for" : ride.platform.first?.isNumber == true ? "on" : "at"
@@ -124,7 +139,7 @@ private extension Itinerary {
     /// What follows the ride at `i`, and what could go wrong with it.
     func after(_ i: Int, _ clock: Clock) -> (String?, brief: String?, String?) {
         var walk: String?, away = "", n = i + 1
-        if n < stages.count, case .walk(let from, let to, _) = stages[n] {
+        if n < stages.count, case .walk(let from, let to, _, _) = stages[n] {
             walk = "walk \(walkMinutes(to - from)) min"
             away = ", \(walkMinutes(to - from)) min walk"
             n += 1
@@ -149,7 +164,7 @@ private extension Itinerary {
     func rail(at now: Int, to destination: String) -> WayCard.Rail? {
         guard let i = stages.firstIndex(where: { now < $0.arrive }) else { return nil }
         let next = i + 1 < stages.count ? stages[i + 1].ride : nil
-        if case .walk(let from, let to, _) = stages[i], now >= from || next == nil {
+        if case .walk(let from, let to, _, _) = stages[i], now >= from || next == nil {
             return .init(leg: .walk(share(now, from, to)), next: "Walk", end: next.map { shortName($0.from.name) } ?? bused.map { shortName($0.from) } ?? destination)
         }
         guard let ride = stages[i].ride ?? next else { return nil }

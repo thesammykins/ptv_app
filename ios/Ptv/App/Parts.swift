@@ -21,8 +21,17 @@ import Observation
     let voice = Voice()
     let compass: Compass
     let now: () -> Int
+    private let shared: UserDefaults
+    var stepFree: Bool {
+        didSet {
+            shared.stepFreeTrips = stepFree
+            follower.useStepFree(stepFree)
+        }
+    }
 
     init(feedsFrom: String? = nil, server: Server = Server(), shelf: Shelf = .own, published: URL = Published.ptv, whereabouts: Whereabouts = Whereabouts(), saved: Saved = Saved(.shared), shared: UserDefaults = .shared, relay: String = Push.relay, now: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }) {
+        self.shared = shared
+        stepFree = shared.stepFreeTrips
         let feeds = LiveFeeds(keys, server, from: feedsFrom)
         self.server = server
         self.feeds = feeds
@@ -45,11 +54,12 @@ import Observation
     var hasNotices: Bool { keys.timetable != nil || server.answering?.notices == true }
 
     /// The trip for someone at `here` who picked this ride from a line or a vehicle.
-    func board(_ ride: RideKey, from here: Here?, _ planner: Planner) async throws -> Following {
+    func board(_ ride: RideKey, from here: Here?, _ planner: Planner, stepFree: Bool) async throws -> Following {
         let boarded = try await streets.settled(within: 2, feet: { (said: Boarded) in said.trip.feet }) { walked in
-            try await timetables.ask(planner) { try await $0.board(ride, here: here, now: now(), walked: walked.first?.seconds) }
+            try await timetables.ask(planner) { try await $0.board(ride, here: here, now: now(), walked: walked.first?.seconds, stepFree: stepFree) }
         }
-        return Following(itinerary: Itinerary(boarded.trip), to: boarded.to, planner: planner)
+        guard !stepFree || boarded.unknown != nil else { throw RefusedError(errorDescription: "Connie couldn’t check step-free access for this trip.") }
+        return Following(itinerary: Itinerary(boarded.trip, unknown: stepFree ? boarded.unknown ?? "" : ""), to: boarded.to, planner: planner, stepFree: stepFree)
     }
 
     /// Finds out which buses go between home and work, both ways on a weekday and on a day of the weekend, unless that's known for this timetable.

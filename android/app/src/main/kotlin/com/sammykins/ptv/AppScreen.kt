@@ -124,12 +124,14 @@ fun AppScreen(
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val snacks = remember { SnackbarHostState() }
+    val stepFree by parts.stepFree.enabled.collectAsStateWithLifecycle()
+    LaunchedEffect(stepFree) { if (stepFree) snacks.currentSnackbarData?.dismiss() }
     // A trip that can still be brought back needs the timetable it came from.
     val refresh = suspend { parts.timetables.refresh { parts.follower.current.value != null || snacks.currentSnackbarData != null || screens.canGoBack } }
     val end = { trip: Following ->
         parts.follower.stop()
         screens.back()
-        scope.launch {
+        if (!parts.stepFree.enabled.value) scope.launch {
             // Whoever opens something else is done with the old trip, and needs the room.
             val here = screens.number
             val leaving =
@@ -139,7 +141,7 @@ fun AppScreen(
                 }
             val answer = snacks.showSnackbar("Trip ended", "Undo", duration = SnackbarDuration.Long)
             leaving.cancel()
-            if (answer == SnackbarResult.ActionPerformed) {
+            if (answer == SnackbarResult.ActionPerformed && !parts.stepFree.enabled.value) {
                 parts.follower.start(trip)
                 screens.openWay()
                 onGo()
@@ -367,8 +369,11 @@ private fun OnTheWay(
         }
     }
     val now = rememberNow(parts.now)
-    if (screens.otherWays && trip.ways(now).size > 1) {
-        OtherWays(trip, now, onDismiss = { screens.otherWays = false }) {
+    val stepFree by parts.stepFree.enabled.collectAsStateWithLifecycle()
+    val ways = trip.ways(now, stepFree)
+    LaunchedEffect(stepFree, ways.size) { if (stepFree && ways.size < 2) screens.otherWays = false }
+    if (screens.otherWays && ways.size > 1) {
+        OtherWays(trip, ways, now, onDismiss = { screens.otherWays = false }) {
             screens.otherWays = false
             parts.follower.take(it)
         }

@@ -29,12 +29,12 @@ struct WayScreen: View {
                         StepWords(step: step, isTitle: true).frame(maxWidth: .infinity, alignment: .leading)
                         if !isOver { Speaker(speech: following.speech ?? parts.speech.usual, usual: parts.speech.usual, hasHeadphones: parts.voice.hasHeadphones, onChange: parts.follower.hear) }
                     }
-                    if isPartWay { goal }
+                    if isPartWay, !following.noStepFreeAlternative { goal }
                     if !isOver, following.ways(now).count > 1 { Button("Other ways") { showsOthers = true }.fontWeight(.medium).buttonStyle(.bordered).buttonBorderShape(.capsule) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, edge)
             } rest: {
-                rest(step)
+                if !following.noStepFreeAlternative { rest(step) }
             }
             // Keeps the vehicle in sight, with the stop that it has just left. Without room for both, what to do now matters more.
             .task(id: ride?.along(now).map(Int.init)) {

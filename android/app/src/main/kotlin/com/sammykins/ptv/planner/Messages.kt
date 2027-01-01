@@ -318,13 +318,16 @@ internal data class Board(
     val here: Here?,
     val now: Long,
     val walked: Int?,
+    @SerialName("step_free") val stepFree: Boolean = false,
 )
 
 /** The trip on a service that the rider picked from a line, and [to] is where they get off. */
 @Serializable
 data class Boarded(
-    val trip: Trip,
-    val to: Place,
+    val trip: Trip? = null,
+    val to: Place? = null,
+    /** Null when no access verdict was sent; nonempty when the selected ride needs consent. */
+    val unknown: String? = null,
 )
 
 /** From a place by ID or from [here], and to one by ID or to [there]. One of [leave] and [arrive] is set. */
@@ -339,6 +342,7 @@ data class Plan(
     val now: Long,
     val shared: Boolean = false,
     val walked: List<Walked> = emptyList(),
+    @SerialName("step_free") val stepFree: Boolean = false,
 )
 
 @Serializable
@@ -446,6 +450,8 @@ data class Trips(
     val lost: List<Lost> = emptyList(),
     /** "from" or "to" for an end that's more than half an hour's walk from any stop. */
     val far: String = "",
+    /** Null when no access verdict was sent; nonempty when all results, including [bused], need consent. */
+    val unknown: String? = null,
 )
 
 @Serializable
@@ -482,6 +488,8 @@ data class Leg(
     /** Null for a walk that's too short for directions, or that stays inside a station. */
     val foot: Foot? = null,
     val ride: Ride? = null,
+    /** The instruction for a walk along a particular path. */
+    val via: String = "",
 )
 
 /**
@@ -553,6 +561,7 @@ internal data class Follow(
     val others: List<List<FollowLeg>>,
     val shared: Boolean,
     val walked: List<Walked>,
+    @SerialName("step_free") val stepFree: Boolean = false,
 )
 
 @Serializable

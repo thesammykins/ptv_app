@@ -231,12 +231,16 @@ struct Board: Encodable {
     let now: Int
     /// How long a map says that the walk in the last answer takes.
     let walked: Int?
+    var stepFree = false
+
+    private enum CodingKeys: String, CodingKey { case ride, here, now, walked, stepFree = "step_free" }
 }
 
 /// The trip on a service that the rider picked from a line, and `to` is where they get off.
 struct Boarded: Decodable, Hashable {
     let trip: Trip
     let to: Place
+    let unknown: String?
 }
 
 /// From a place by ID or from `here`, and to one by ID or to `there`. One of `leave` and `arrive` is set.
@@ -252,6 +256,9 @@ struct Plan: Encodable, Hashable {
     /// The numbers of buses that trips between these ends have used before, which only `Glance` needs.
     var also: [String] = []
     var walked: [Walked] = []
+    var stepFree = false
+
+    private enum CodingKeys: String, CodingKey { case from, here, to, there, leave, arrive, now, shared, also, walked, stepFree = "step_free" }
 }
 
 /// How long a map says that a walk takes, by the stops that its `Foot` gave.
@@ -398,6 +405,8 @@ struct Trips: Codable, Hashable {
     let lost: [Lost]
     /// "from" or "to" for an end that's more than half an hour's walk from any stop.
     let far: String
+    /// Nil only for older answers. Empty means the returned trips need no consent.
+    var unknown: String? = nil
 
     var feet: [Foot] { (trips + [bused?.first].compactMap(\.self)).flatMap(\.feet) }
 }
@@ -434,6 +443,7 @@ struct Leg: Codable, Hashable {
     /// Nil for a walk that's too short for directions, or that stays inside a station.
     let foot: Foot?
     var ride: Ride?
+    var via: String? = nil
 }
 
 struct Ride: Codable, Hashable {
@@ -477,6 +487,9 @@ struct Follow: Encodable {
     let others: [[FollowLeg]]
     let shared: Bool
     let walked: [Walked]
+    var stepFree = false
+
+    private enum CodingKeys: String, CodingKey { case legs, to, there, now, others, shared, walked, stepFree = "step_free" }
 }
 
 struct FollowLeg: Encodable {

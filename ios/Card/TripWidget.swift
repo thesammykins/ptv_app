@@ -16,8 +16,11 @@ private struct TripLook: View {
     private let clock = Clock()
 
     var body: some View {
-        let about = moment.told.about, way = moment.news?.way(about.to), trips = way?.ahead(moment.now, fresh: !moment.isOld) ?? [], isSmall = family == .systemSmall
+        let about = moment.told.about, isCurrent = about.stepFree == UserDefaults.shared.stepFreeTrips, way = moment.news?.way(about.to), isSmall = family == .systemSmall
+        let canShow = isCurrent && (!about.stepFree || way?.trips.unknown == "")
+        let trips = canShow ? way?.ahead(moment.now, fresh: !moment.isOld) ?? [] : []
         let link = { (trip: Itinerary) in WidgetLink.trips(to: about.to, fromOther: way?.from != nil, name: trip.name).url }
+        let review = isCurrent ? about.reviewFromOther.map { WidgetLink.trips(to: about.to, fromOther: $0, name: nil).url } : nil
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
                 if isSmall { TagButton(tag: about.to, does: about.to.other) } else {
@@ -27,8 +30,11 @@ private struct TripLook: View {
                 UpdateButton(isDue: moment.isDue)
             }
             .frame(height: 24)
-            if trips.isEmpty {
-                Words(moment.words(clock)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isSmall ? .bottomLeading : .center)
+            if let review {
+                if isSmall { Words("Step-free access unknown. Open Connie to check.").frame(maxHeight: .infinity, alignment: .bottomLeading) }
+                else { Link(destination: review) { Words("Step-free access unknown. Open Connie to check.").frame(maxWidth: .infinity, maxHeight: .infinity) } }
+            } else if trips.isEmpty {
+                Words(isCurrent ? moment.words(clock) : "Updating trips").frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isSmall ? .bottomLeading : .center)
             } else if isSmall {
                 Spacer(minLength: 0)
                 OneTrip(trip: trips[0], now: moment.now, clock: clock)
@@ -36,7 +42,7 @@ private struct TripLook: View {
                 TripRows(trips: trips, link: link, now: moment.now, clock: clock, isTall: family == .systemLarge)
             }
         }
-        .widgetURL(about.missing.map { WidgetLink.trips(to: $0, fromOther: false, name: nil).url } ?? (isSmall ? trips.first.map(link) : nil))
+        .widgetURL(about.missing.map { WidgetLink.trips(to: $0, fromOther: false, name: nil).url } ?? (isSmall ? review ?? trips.first.map(link) : nil))
         .dynamicTypeSize(...(family == .systemMedium ? DynamicTypeSize.xxLarge : .xxxLarge))
     }
 }
@@ -147,7 +153,7 @@ private struct RideBar: View {
                 let x = { (at: Int) in scale.x(at, room.size.width) }, middle = high / 2
                 ZStack(alignment: .leading) {
                     Path {
-                        for case .walk(let from, let to, _) in trip.stages where x(to) - x(from) > 9 {
+                        for case .walk(let from, let to, _, _) in trip.stages where x(to) - x(from) > 9 {
                             $0.move(to: .init(x: x(from) + 4.5, y: middle))
                             $0.addLine(to: .init(x: x(to) - 4.5, y: middle))
                         }

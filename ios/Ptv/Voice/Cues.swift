@@ -35,9 +35,10 @@ extension Following {
         for (i, stage) in stages.enumerated() {
             let next = i + 1 < stages.count ? stages[i + 1].ride : nil
             switch stage {
-            case .walk(let from, let to, let foot) where i > 0 || !isOut:
+            case .walk(let from, let to, let foot, let via) where i > 0 || !isOut:
                 let leaves = next.map { " The \($0.called) leaves at \(clock.time($0.depart))." } ?? ""
-                all.append(Cue("walk \(String(describing: foot)) \(next?.keys ?? [])", .steps, from, from + fresh, "\(i == 0 ? "Leave now. " : "")Walk \(some(walkMinutes(to - from), "minute")) to \(next?.start ?? end).\(leaves)"))
+                let instruction = via.isEmpty ? "Walk \(some(walkMinutes(to - from), "minute")) to \(next?.start ?? end)." : via + (via.hasSuffix(".") ? "" : ".")
+                all.append(Cue("walk \(String(describing: foot)) \(next?.keys ?? [])", .steps, from, from + fresh, "\(i == 0 ? "Leave now. " : "")\(instruction)\(leaves)"))
             case .walk: break
             case .ride(let ride): all += itinerary.cues(i, ride, from: i > 0 ? stages[i - 1].arrive : nil, now)
             }
@@ -88,7 +89,7 @@ private extension Itinerary {
     /// What follows the ride at `i`.
     func after(_ i: Int) -> String {
         var walk: String?, n = i + 1
-        if n < stages.count, case .walk(let from, let to, _) = stages[n] {
+        if n < stages.count, case .walk(let from, let to, _, _) = stages[n] {
             walk = "walk \(some(walkMinutes(to - from), "minute"))"
             n += 1
         }

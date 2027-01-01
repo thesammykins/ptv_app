@@ -23,9 +23,11 @@ struct TripNews: Reply {
     let home: Way?
     let work: Way?
     let live: Bool
+    // Nil on old cache entries, which were requested with step-free trips off.
+    var stepFree: Bool? = nil
 
     private static let file = Kept<TripNews>(name: "trips.json")
-    static var kept: TripNews? { file.read() }
+    static func kept(stepFree: Bool) -> TripNews? { file.read().flatMap { ($0.stepFree ?? false) == stepFree ? $0 : nil } }
 
     func way(_ to: Tag) -> Way? { to == .home ? home : work }
 
@@ -35,7 +37,8 @@ struct TripNews: Reply {
     func isAbout(_ home: Place?, _ work: Place?) -> Bool { [(self.home?.to, home), (self.work?.to, work)].allSatisfy { $0 == nil && $1 == nil || $0?.isSame($1) == true } }
 
     func keep() -> TripNews {
-        let best = orBetter(Self.kept)
+        // A new access decision takes precedence over previously cached live times.
+        let best = stepFree == true ? self : orBetter(Self.kept(stepFree: false))
         if best.at == at { Self.file.write(self) }
         return best
     }
@@ -48,6 +51,9 @@ struct TripNews: Reply {
         let to: Tag
         /// The place that has to be saved first.
         var missing: Tag?
+        /// Unconfirmed timings stay hidden. The rider can ask again in the app.
+        var reviewFromOther: Bool?
+        var stepFree = false
     }
 
     /// Where the rider said to go, and where they were.
@@ -66,26 +72,31 @@ struct TripNews: Reply {
     static func ask(inGallery gallery: Bool = false) async -> Told<TripNews, About> { await Asking.inTurn { await answer(gallery) } }
 
     /// What the last answer was, until there's another.
-    nonisolated static var kept: Told<TripNews, About> { Told(now: Asking.now(), about: About(to: .home), news: TripNews.kept, until: (TripNews.kept?.at ?? 0) + Shown.life, hasLiveTimes: false) }
+    nonisolated static var kept: Told<TripNews, About> {
+        let stepFree = UserDefaults.shared.stepFreeTrips, news = TripNews.kept(stepFree: stepFree)
+        let way = news?.home, review = stepFree && way?.trips.unknown?.isEmpty == false
+        return Told(now: Asking.now(), about: About(to: .home, reviewFromOther: review ? way?.from != nil : nil, stepFree: stepFree), news: news, why: review ? "Step-free access unknown" : nil, until: (news?.at ?? 0) + Shown.life, hasLiveTimes: false)
+    }
 
     static func choose(_ to: Tag) {
-        chosen.write(Chosen(to: to, spot: TripNews.kept?.here))
+        chosen.write(Chosen(to: to, spot: TripNews.kept(stepFree: UserDefaults.shared.stepFreeTrips)?.here))
         Taps.tapped()
     }
 
     private static func answer(_ gallery: Bool) async -> Told<TripNews, About> {
-        let means = Means(), now = means.now, saved = Saved(.shared)
+        let means = Means(), now = means.now, saved = Saved(.shared), stepFree = UserDefaults.shared.stepFreeTrips
         var places: [Tag: Place] = [:]
         for tag in Tag.allCases { places[tag] = saved.place(tag) }
         if gallery, places.isEmpty { places = example }
-        let home = places[.home], work = places[.work], kept = TripNews.kept.flatMap { $0.isAbout(home, work) ? $0 : nil }
+        let home = places[.home], work = places[.work], kept = TripNews.kept(stepFree: stepFree).flatMap { $0.isAbout(home, work) ? $0 : nil }
         let told = { (news: TripNews?, here: Here?, why: String?) in
             let to = goal(from: here, places), finder = Finder()
             // Without the rider's location, trips can only start at the other place.
             let missing = places[to] == nil ? to : here == nil && !finder.isAllowed && places[to.other] == nil ? to.other : nil
             let way = news?.way(to), until = way.map { $0.trips.bused == nil ? ($0.trips.trips.map { Itinerary($0).depart }.max() ?? news!.at + 1_800) + 30 : news!.at + 3_600 } ?? 0
-            let nothing = way.flatMap { !$0.trips.far.isEmpty ? "No stop is within a 30 minute walk" : $0.trips.trips.isEmpty && $0.trips.bused == nil ? "Nothing goes there soon" : nil }
-            return Told(now: now, about: About(to: to, missing: missing), news: news, why: missing.map { "Set \($0.name.lowercased())" } ?? why ?? nothing ?? (news == nil ? finder.why : nil), until: until, hasLiveTimes: means.hasLiveTimes)
+            let review = missing == nil && stepFree && way?.trips.unknown?.isEmpty == false
+            let nothing = way.flatMap { !$0.trips.far.isEmpty ? "No stop is within a 30 minute walk" : $0.trips.trips.isEmpty && $0.trips.bused == nil ? (stepFree ? "No step-free trips found" : "Nothing goes there soon") : nil }
+            return Told(now: now, about: About(to: to, missing: missing, reviewFromOther: review ? way?.from != nil : nil, stepFree: stepFree), news: news, why: missing.map { "Set \($0.name.lowercased())" } ?? why ?? (review ? "Step-free access unknown" : nothing) ?? (news == nil ? finder.why : nil), until: until, hasLiveTimes: means.hasLiveTimes)
         }
         if let kept, gallery || kept.age(now) < 35 || Taps.isNew && !kept.isOld(now) { return told(kept, kept.here, nil) }
         if home == nil && work == nil { return told(nil, nil, nil) }
@@ -97,15 +108,18 @@ struct TripNews: Reply {
             guard let to else { return nil }
             var from: Place?
             if here == nil || here!.metres(to: to.at) < there {
-                guard let other else { return TripNews.Way(to: to, from: nil, trips: Trips(trips: [], bused: nil, lost: [], far: "")) }
+                guard let other else { return TripNews.Way(to: to, from: nil, trips: Trips(trips: [], bused: nil, lost: [], far: "", unknown: "")) }
                 from = other
             }
-            return (try? await glance.plan(Plan(from: from?.id ?? "", here: from == nil ? here : from?.spot, to: to.id, there: to.spot, leave: now, now: now, also: also))).map { TripNews.Way(to: to, from: from, trips: $0) }
+            guard let trips = try? await glance.plan(Plan(from: from?.id ?? "", here: from == nil ? here : from?.spot, to: to.id, there: to.spot, leave: now, now: now, also: also, stepFree: stepFree)), !stepFree || trips.unknown != nil else { return nil }
+            return TripNews.Way(to: to, from: from, trips: trips)
         }
         let ways = (await way(home, work), await way(work, home))
-        if ways.0 == nil && ways.1 == nil { return told(kept, here, nil) }
+        if ways.0 == nil && ways.1 == nil {
+            return stepFree ? told(nil, here, "Couldn’t check step-free access") : told(kept, here, nil)
+        }
         let isEmpty = [ways.0, ways.1].allSatisfy { $0?.trips.trips.isEmpty ?? true }
-        let news = TripNews(at: now, here: here, home: ways.0, work: ways.1, live: isEmpty || means.feeds.isAnswering)
+        let news = TripNews(at: now, here: here, home: ways.0, work: ways.1, live: isEmpty || means.feeds.isAnswering, stepFree: stepFree)
         return told(gallery ? news : news.keep(), here, nil)
     }
 

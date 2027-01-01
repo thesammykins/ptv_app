@@ -59,6 +59,7 @@ class Widgets(
     private val means: Means,
     private val saved: Saved,
     private val streets: Streets,
+    private val stepFree: () -> Boolean,
 ) {
     private val alarms = means.context.getSystemService(AlarmManager::class.java)
     private val near = NearDesk(means)
@@ -68,7 +69,19 @@ class Widgets(
     /** Those with a widget on the home screen now. */
     private fun desks(): List<Desk<*>> {
         near.ids = ids(NearWidget::class.java)
-        return listOfNotNull(near.takeIf { it.ids.isNotEmpty() }) + ids(LineWidget::class.java).map(::line) + ids(TripWidget::class.java).map { id -> trips.getOrPut(id) { TripDesk(means, id, saved, streets) } }
+        return listOfNotNull(near.takeIf { it.ids.isNotEmpty() }) + ids(LineWidget::class.java).map(::line) + tripDesks()
+    }
+
+    private fun tripDesks() = ids(TripWidget::class.java).map { id -> trips.getOrPut(id) { TripDesk(means, id, saved, streets, stepFree) } }
+
+    /** Redraw on a preference change without asking PTV while the widget is out of sight. */
+    fun redrawTrips() {
+        CoroutineScope(Dispatchers.Main).launch {
+            for (desk in tripDesks()) {
+                desk.open()
+                desk.draw(means.now())
+            }
+        }
     }
 
     private fun ids(kind: Class<out Widget>) = means.home.getAppWidgetIds(ComponentName(means.context, kind)).toList()

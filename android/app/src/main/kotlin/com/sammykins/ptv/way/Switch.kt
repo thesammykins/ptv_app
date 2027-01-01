@@ -29,6 +29,7 @@ data class Switch(
     val at: Int,
     /** Every way there that the planner found, and the trip they had. */
     val ways: List<Itinerary>,
+    val stepFree: Boolean = false,
 ) {
     /** The ways that a rider on [current] can still take. Live times can bring the old trip back. */
     fun open(
@@ -95,6 +96,7 @@ data class Switch(
             before: Following,
             rescue: Rescue,
             now: Long,
+            stepFree: Boolean = false,
         ): Pair<Itinerary, Switch>? {
             val old = before.itinerary
             val aboard = (rescue.ways.firstOrNull() ?: rescue.bused?.first)?.legs?.firstOrNull()?.ride
@@ -105,7 +107,7 @@ data class Switch(
             val best = ways.firstOrNull() ?: return null
             val at = best.rides.indexOfFirst { it.arrive > now }.let { if (it < 0) best.rides.size else it }
             val was = before.switch?.was ?: old.arrive.takeIf { old.bused == null }
-            return best to Switch(rescue, was, old.trip.legs.getOrNull(on)?.ride, at, ways + old)
+            return best to Switch(rescue, was, old.trip.legs.getOrNull(on)?.ride, at, if (stepFree) ways else ways + old, stepFree)
         }
 
         private fun Trip.after(behind: List<Leg>) = if (behind.isEmpty()) this else copy(depart = behind.first().depart, legs = behind + legs)

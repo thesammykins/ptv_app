@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.sammykins.ptv.trips.AccessWarning
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.ui.Corners
 import com.sammykins.ptv.ui.LocalClock
@@ -39,12 +40,12 @@ import com.sammykins.ptv.ui.warning
 @Composable
 fun OtherWays(
     following: Following,
+    ways: List<Itinerary>,
     now: Long,
     onDismiss: () -> Unit,
     onTake: (Itinerary) -> Unit,
 ) {
     val switch = following.switch ?: return
-    val ways = following.ways(now)
     val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ModalBottomSheet(onDismiss, sheetState = sheet, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow, dragHandle = null) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 14.dp), Arrangement.spacedBy(SEAM)) {
@@ -79,6 +80,7 @@ private fun Option(
             Text(name.first, style = Type.body)
             if (name.second.isNotEmpty()) Text(name.second, color = colours.quiet, style = Type.small)
             way.tight?.let { Text(it.replaceFirstChar(Char::uppercase), color = colours.warning, style = Type.small) }
+            if (way.unknown.isNotEmpty()) AccessWarning(way.unknown)
         }
     }
 }

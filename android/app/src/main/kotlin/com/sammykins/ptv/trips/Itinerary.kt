@@ -20,8 +20,9 @@ import com.sammykins.ptv.ui.street
 class Itinerary(
     val trip: Trip,
     val bused: Bused? = null,
+    val unknown: String = "",
 ) {
-    constructor(bused: Bused, now: Long) : this(bused.first ?: Trip(now, now, emptyList()), bused)
+    constructor(bused: Bused, now: Long, unknown: String = "") : this(bused.first ?: Trip(now, now, emptyList()), bused, unknown)
 
     val stages: List<Stage> = stages(trip)
     val rides: List<Stage.Ride> = stages.filterIsInstance<Stage.Ride>()
@@ -67,7 +68,7 @@ class Itinerary(
                 val ride = leg.ride
                 val last = out.lastOrNull()
                 if (ride == null) {
-                    if (leg.arrive - leg.depart >= SHORTEST_WALK) out += Stage.Walk(leg.depart, leg.arrive, leg.foot)
+                    if (leg.arrive - leg.depart >= SHORTEST_WALK || leg.via.isNotEmpty()) out += Stage.Walk(leg.depart, leg.arrive, leg.foot, leg.via)
                 } else if (ride.key.stay && last is Stage.Ride) {
                     out[out.lastIndex] = last.goOn(ride.key, ride.line, ride.toward, ride.calls)
                 } else {
@@ -88,6 +89,7 @@ sealed interface Stage {
         override val depart: Long,
         override val arrive: Long,
         val foot: Foot?,
+        val via: String = "",
     ) : Stage
 
     data class Ride(

@@ -73,19 +73,19 @@ fn all_the_way(walked: [Walked]) -> Option<i64> {
 }
 
 /// The walks between two stops, with what's inside a station at either end.
-fn measured(t: ptv.pack.Timetable, walked: [Walked]) -> Vec<ptv.plan.Measured> {
+fn measured(t: ptv.pack.Timetable, walked: [Walked], paths: ptv.plan.Paths) -> Vec<ptv.plan.Measured> {
     let out: Vec<ptv.plan.Measured> = []
     for w in walked {
-        if w.from is .Some(a) && w.to is .Some(b) && a < t.net.stops.len() && b < t.net.stops.len() && outside(t, a, b) is .Some((_, _, inside)) { out.push(ptv.plan.Measured { from: a, to: b, seconds: w.seconds + inside }) }
+        if w.from is .Some(a) && w.to is .Some(b) && a < t.net.stops.len() && b < t.net.stops.len() && outside(t, a, b, paths) is .Some((_, _, inside)) { out.push(ptv.plan.Measured { from: a, to: b, seconds: w.seconds + inside }) }
     }
     out
 }
 
 /// Where a walk leaves the street and joins it. `start` and `end` are the rider's own ends, when somebody knows.
-fn foot(t: ptv.pack.Timetable, w: ptv.plan.Walk, start: Option<Here>, end: Option<Here>) -> Option<Foot> {
+fn foot(t: ptv.pack.Timetable, w: ptv.plan.Walk, start: Option<Here>, end: Option<Here>, paths: ptv.plan.Paths) -> Option<Foot> {
     let (from, to, a, b) = match (w.from, w.to) {
         (.Some(x), .Some(y)) => {
-            let .Some((leaves, enters, _)) = outside(t, x, y) else { return .None }
+            let .Some((leaves, enters, _)) = outside(t, x, y, paths) else { return .None }
             (w.from, w.to, spot(t.net, .Some(leaves)), spot(t.net, .Some(enters)))
         }
         (.None, .Some(_)) => (Option.None<u64>, w.by, start, spot(t.net, w.by))
@@ -109,11 +109,11 @@ fn same_station(a: ptv.pack.Stop, b: ptv.pack.Stop) -> bool {
 
 /// Where someone walking between two stops comes out onto the street and leaves it again, and the seconds that they spend
 /// inside a station. `.None` when they never go outside.
-fn outside(t: ptv.pack.Timetable, from: u64, to: u64) -> Option<(u64, u64, u32)> {
+fn outside(t: ptv.pack.Timetable, from: u64, to: u64, paths: ptv.plan.Paths) -> Option<(u64, u64, u32)> {
     if from == to || same_station(t.net.stops[from], t.net.stops[to]) { return .None }
     let best: Option<(u32, u64, u64, u32)> = .None
-    let enters = doors_of(t, to, false)
-    for (a, out) in doors_of(t, from, true) {
+    let enters = doors_of(t, to, false, paths)
+    for (a, out) in doors_of(t, from, true, paths) {
         for (b, back) in enters {
             if t.net.stops[a].at is .Some(x) && t.net.stops[b].at is .Some(y) {
                 let all = out + back + along_streets(ptv.pack.distance(x, y))
@@ -126,7 +126,8 @@ fn outside(t: ptv.pack.Timetable, from: u64, to: u64) -> Option<(u64, u64, u32)>
 }
 
 /// The ways from a stop to the street, or from the street to it, and how long each takes inside the station.
-fn doors_of(t: ptv.pack.Timetable, stop: u64, leaves: bool) -> Vec<(u64, u32)> {
+fn doors_of(t: ptv.pack.Timetable, stop: u64, leaves: bool, paths: ptv.plan.Paths) -> Vec<(u64, u32)> {
+    if !paths.access.at(t.net, stop) { return [] }
     if t.net.stops[stop].street { return [(stop, 0)] }
     let .Some(station) = t.net.stops[stop].parent else { return [] }
     let inside = [s for s in 0..t.net.stops.len() if t.net.stops[s].parent == .Some(station)]
@@ -140,7 +141,8 @@ fn doors_of(t: ptv.pack.Timetable, stop: u64, leaves: bool) -> Vec<(u64, u32)> {
                 if t.net.stops[b].parent != .Some(station) { continue }
                 let (x, y) = if leaves { (a, b) } else { (b, a) }
                 let .Some(there) = least.lookup(x) else { continue }
-                let seconds = there + t.walk_seconds[w]
+                let .Some(duration) = paths.seconds(t, a, w) else { continue }
+                let seconds = there + duration
                 if least.lookup(y) is .Some(before) && before <= seconds { continue }
                 least.insert(y, seconds)
                 shorter = true

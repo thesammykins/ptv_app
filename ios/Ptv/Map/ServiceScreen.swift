@@ -75,13 +75,14 @@ struct ServiceScreen: View {
             // The map moves to show the ride, and the stop has to stay in what's left of the sheet.
             .onChange(of: off ?? start) { _, at in if let at { Task { try? await Task.sleep(for: .milliseconds(350)); withAnimation(.smooth) { list.scrollTo(StopRow.stop(at - first), anchor: .center) } } } }
         }
-        .safeAreaBar(edge: .bottom) { if off != nil, screens.height != .low { GoButton(act: go).disabled(isGoing) } }
+        .safeAreaBar(edge: .bottom) { if off != nil, screens.height != .low { GoButton { isGoing = true }.disabled(isGoing) } }
         .toolbar { ToolbarItem(placement: .principal) { LineTitle(line: line, toward: isLarge || line.isLong ? nil : toward, isCut: $isCut) } }
         .task(id: ride) { await load() }
         .task(id: Drawn(ride: ride, on: on, off: off, next: found == nil ? nil : next)) { await draw() }
         .onChange(of: parts.city.spotted) { see() }
         // The rider can't get on where it has already been.
         .onChange(of: next) { if let start, start < next { (on, off) = (.unsaid, nil) } }
+        .modifier(BoardCheck(parts: parts, planner: planner, screens: screens, selection: off.map { ride.part(boardingAt, $0) }, checking: $isGoing, here: boardingFrom))
     }
 
     // MARK: What it says
@@ -165,18 +166,14 @@ struct ServiceScreen: View {
         withAnimation(.move) { (ride, on, off) = (due.ride.whole, .unsaid, nil) }
     }
 
-    private func go() {
-        guard let off else { return }
-        let from = start ?? max(0, next - 1), here = parts.whereabouts.here, stop = track?.stops.first
+    private var boardingAt: Int { start ?? max(0, next - 1) }
+
+    private var boardingFrom: Here? {
+        guard off != nil, calls.indices.contains(boardingAt) else { return nil }
+        let here = parts.whereabouts.here, stop = track?.stops.first
         // Someone who couldn't walk there in time will get there some other way.
-        let isNear = start != nil && (start == mine || here.flatMap { me in stop.map { me.metres(to: $0) / 60 < Double(calls[from].at - now) / 60 } } ?? false)
-        isGoing = true
-        Task {
-            defer { isGoing = false }
-            guard let trip = try? await parts.board(ride.part(from, off), from: isNear ? here : nil, planner) else { return }
-            parts.follower.start(trip)
-            screens.show(.way)
-        }
+        let isNear = start != nil && (start == mine || here.flatMap { me in stop.map { me.metres(to: $0) / 60 < Double(calls[boardingAt].at - now) / 60 } } ?? false)
+        return isNear ? here : nil
     }
 
     // MARK: What it knows

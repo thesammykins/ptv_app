@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +47,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sammykins.ptv.Parts
 import com.sammykins.ptv.Screen
 import com.sammykins.ptv.Screens
@@ -81,6 +84,7 @@ import com.sammykins.ptv.ui.Name
 import com.sammykins.ptv.ui.Piece
 import com.sammykins.ptv.ui.SEAM
 import com.sammykins.ptv.ui.RoundButton
+import com.sammykins.ptv.ui.TextLink
 import com.sammykins.ptv.ui.Type
 import com.sammykins.ptv.ui.allow
 import com.sammykins.ptv.ui.bottomInset
@@ -105,6 +109,8 @@ private sealed interface Answer {
 
     data object NoLocation : Answer
 
+    data object NoAccessVerdict : Answer
+
     /** Null is where the rider is. */
     data class TooFar(
         val from: Place?,
@@ -113,6 +119,7 @@ private sealed interface Answer {
     data class Found(
         val trips: List<Itinerary>,
         val lost: List<Lost>,
+        val unknown: String,
     ) : Answer
 }
 
@@ -128,12 +135,14 @@ fun TripsScreen(
     onGo: () -> Unit,
 ) {
     val clock = LocalClock.current
-    var answer by remember(screen) { mutableStateOf<Answer>(Answer.NotYet) }
-    var chosen by remember(screen) { mutableStateOf<Int?>(null) }
+    val stepFree by parts.stepFree.enabled.collectAsStateWithLifecycle()
+    var answer by remember(screen, planner, stepFree) { mutableStateOf<Answer>(Answer.NotYet) }
+    var chosen by remember(screen, planner, stepFree) { mutableStateOf<Int?>(null) }
+    var revealed by remember(answer) { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var here by remember(screen) { mutableStateOf(screens.here) }
-    LaunchedEffect(screen, planner) {
+    LaunchedEffect(screen, planner, stepFree) {
         if (screen.from == null || screen.to == null) {
             here = parts.whereabouts.find()
             if (here == null) {
@@ -141,15 +150,19 @@ fun TripsScreen(
                 return@LaunchedEffect
             }
         }
-        answer = ask(parts, planner, screen, here).also { if (screen.shown != null && it is Answer.Found) chosen = Itinerary.among(it.trips, screen.shown) }
+        answer = ask(parts, planner, screen, here, stepFree).also {
+            if (screen.shown != null && it is Answer.Found && it.unknown.isEmpty()) chosen = Itinerary.among(it.trips, screen.shown)
+        }
     }
     DisposableEffect(chosen != null) {
         screens.choosing = chosen != null
         onDispose { screens.choosing = false }
     }
     val found = answer as? Answer.Found
-    val pick = chosen?.let { found?.trips?.getOrNull(it) }
-    val shown = pick ?: found?.trips?.firstOrNull()
+    val hidden = !revealed && !found?.unknown.isNullOrEmpty()
+    val visible = found?.trips.orEmpty().takeUnless { hidden }.orEmpty()
+    val pick = chosen?.let(visible::getOrNull)
+    val shown = pick ?: visible.firstOrNull()
     val room = LocalRoom.current
     if (room.map || room.wide) {
         LaunchedEffect(screen, here, shown) {
@@ -201,16 +214,26 @@ fun TripsScreen(
             when (val said = answer) {
                 Answer.NotYet -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), MaterialTheme.colorScheme.primary, 2.dp) }
                 Answer.NoLocation -> Note("Your phone can’t find where you are")
+                Answer.NoAccessVerdict -> Note("Connie couldn’t check step-free access for this search")
                 is Answer.TooFar -> Note("No stop is within a 30 minute walk of ${said.from?.let(parts.saved::nameOf) ?: "you"}")
                 is Answer.Found -> {
-                    said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
-                        Text(it.joinToString("\n"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
-                    }
-                    if (said.trips.isEmpty()) {
-                        Note(if (screen.time is Time.Arrive) "It’s too late to get there by ${clock.time(screen.time.at)}" else "Nothing goes there then")
+                    if (hidden) {
+                        AccessGate(said.unknown, Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) { revealed = true }
                     } else {
-                        val goal = screen.to?.let(parts.saved::nameOf) ?: "where you are"
-                        TripList(said.trips, goal, chosen, FLOATING + barHeight + bottomInset(), Modifier.weight(1f)) { chosen = if (chosen == it) null else it }
+                        if (said.unknown.isNotEmpty()) TextLink("Hide unconfirmed trips") { chosen = null; revealed = false }
+                        said.lost.map { words(it, clock) }.distinct().takeIf { it.isNotEmpty() }?.let {
+                            Text(it.joinToString("\n"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), MaterialTheme.colorScheme.warning, style = Type.small)
+                        }
+                        if (visible.isEmpty()) {
+                            Note(when {
+                                stepFree -> "No step-free trips found"
+                                screen.time is Time.Arrive -> "It’s too late to get there by ${clock.time(screen.time.at)}"
+                                else -> "Nothing goes there then"
+                            })
+                        } else {
+                            val goal = screen.to?.let(parts.saved::nameOf) ?: "where you are"
+                            TripList(visible, goal, chosen, FLOATING + barHeight + bottomInset(), Modifier.weight(1f)) { chosen = if (chosen == it) null else it }
+                        }
                     }
                 }
             }
@@ -220,7 +243,8 @@ fun TripsScreen(
                 GoButton("Go") {
                     if (pick == null) return@GoButton
                     val to = screen.to ?: here?.let { Place("", "Your location", "", false, it.lat, it.lon) } ?: return@GoButton
-                    parts.follower.start(Following(pick, to, planner))
+                    if (parts.stepFree.enabled.value != stepFree) return@GoButton
+                    parts.follower.start(Following(pick, to, planner, checkedStepFree = stepFree))
                     screens.setOff(pick.rides.firstOrNull()?.line)
                     onGo()
                 }
@@ -241,6 +265,7 @@ private suspend fun ask(
     planner: Planner,
     screen: Screen.Trips,
     here: Here?,
+    stepFree: Boolean,
 ): Answer {
     val now = parts.now()
     val plan =
@@ -252,6 +277,7 @@ private suspend fun ask(
             leave = if (screen.time is Time.Leave) screen.time.at else if (screen.time is Time.Now) now else null,
             arrive = (screen.time as? Time.Arrive)?.at,
             now = now,
+            stepFree = stepFree,
         )
     val said =
         try {
@@ -264,7 +290,10 @@ private suspend fun ask(
             Trips(emptyList())
         }
     if (said.far.isNotEmpty()) return Answer.TooFar(if (said.far == "to") screen.to else screen.from)
-    return Answer.Found(listOfNotNull(said.bused?.let { Itinerary(it, now) }) + said.trips.map { Itinerary(it) }, said.lost)
+    val hasTrips = said.trips.isNotEmpty() || said.bused != null
+    if (stepFree && hasTrips && said.unknown == null) return Answer.NoAccessVerdict
+    val unknown = said.unknown.takeIf { stepFree && hasTrips }.orEmpty()
+    return Answer.Found(listOfNotNull(said.bused?.let { Itinerary(it, now, unknown) }) + said.trips.map { Itinerary(it, unknown = unknown) }, said.lost, unknown)
 }
 
 @Composable
@@ -322,6 +351,7 @@ private fun TripCard(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             if (trip.bused != null) Bused(trip, trip.bused) else if (scale != null) Timed(trip, scale)
+            if (open && trip.unknown.isNotEmpty()) Text(ACCESS_UNKNOWN, Modifier.padding(top = 4.dp), color = colours.warning, style = Type.small)
         }
         val motion = MaterialTheme.motionScheme
         AnimatedVisibility(

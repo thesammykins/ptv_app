@@ -25,6 +25,7 @@ struct OtherWays: View {
                                 Text(name)
                                 if !more.isEmpty { Text(more).font(.plex(.footnote)).foregroundStyle(.secondary) }
                                 if let tight = way.tight { Text(tight.upperFirst).font(.plex(.footnote)).foregroundStyle(Color.warning) }
+                                if !way.unknown.isEmpty { Text("Step-free access unknown").font(.plex(.footnote)).foregroundStyle(Color.warning) }
                             }
                             Spacer(minLength: 0)
                             if on { Image(.done) }

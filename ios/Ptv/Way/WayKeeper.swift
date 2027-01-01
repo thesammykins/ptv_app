@@ -23,6 +23,7 @@ import UserNotifications
     private var isTalking = false
     /// The trip that iOS has buzzes of its own for.
     private var caught: Itinerary?
+    private var wasBlocked = false
     /// What the app had leave for when it last asked for more.
     private var asked: Whereabouts.Leave?
 
@@ -75,6 +76,7 @@ import UserNotifications
     /// Says what the rider needs to hear now and hasn't heard yet.
     private func talk() {
         guard let following = follower.current, case let speech = following.speech ?? choice.usual, speech.isHeard(voice.hasHeadphones) else { return hush() }
+        guard !following.noStepFreeAlternative else { return hush() }
         let now = now(), walk = following.itinerary.stages.first { now < $0.arrive }.flatMap { $0.foot != nil && now > $0.depart - Self.early ? $0 : nil }
         whereabouts.isExact = speech.detail == .turns && walk != nil
         let on = whereabouts.isExact ? walk?.foot.flatMap(progress) : nil, turns = on.map { $0.path.cues($0.metres, on: walk!) } ?? []
@@ -149,10 +151,12 @@ import UserNotifications
     /// Has iOS buzz by itself before each stop, going by the times that the app has now. That's only heard when the app has
     /// stopped or has no card, because the app is 20 seconds ahead of it.
     private func catches(_ following: Following) {
-        guard caught != following.itinerary else { return }
+        guard caught != following.itinerary || wasBlocked != following.noStepFreeAlternative else { return }
         caught = following.itinerary
+        wasBlocked = following.noStepFreeAlternative
         let center = UNUserNotificationCenter.current(), now = now()
         center.removePendingNotificationRequests(withIdentifiers: (0..<Self.most).map(Self.name))
+        guard !wasBlocked else { return }
         for (i, ride) in following.itinerary.rides.enumerated() where ride.isWorthABuzz && ride.arrive - ready > now {
             let then = ride.arrive - ready
             center.add(UNNotificationRequest(identifier: Self.name(i), content: News(off: ride, then, following.step(at: then, clock: clock)).notice, trigger: UNTimeIntervalNotificationTrigger(timeInterval: Double(ride.arrive - ready - now + 20), repeats: false)))
@@ -209,14 +213,17 @@ private struct News: Sendable {
 private struct Bell {
     private var change: Rescue?
     private var stop: RideKey?
+    private var wasBlocked = false
 
     mutating func rings(_ following: Following, _ now: Int) -> Bool {
         let change = following.change?.rescue, stop = following.ending(now)?.keys.last
         defer {
+            wasBlocked = following.noStepFreeAlternative
             self.change = change
             // PTV can guess wrong about a bus. When the stop turns out to be 4 minutes away or more, it's worth saying again.
             self.stop = stop ?? self.stop.flatMap { last in following.itinerary.rides.contains { $0.keys.last == last && $0.arrive > now && $0.arrive - now < 240 } ? last : nil }
         }
+        if following.noStepFreeAlternative { return !wasBlocked }
         return change != nil && change != self.change || stop != nil && stop != self.stop
     }
 }

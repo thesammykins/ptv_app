@@ -68,7 +68,8 @@ fun Following.cues(
                 is Stage.Walk -> {
                     val far = some(walkMinutes(stage.arrive - stage.depart).toInt(), "minute")
                     val leaves = next?.let { " The ${it.called} leaves at ${clock.time(it.depart)}." }.orEmpty()
-                    val words = if (i == 0) "Leave now. Walk $far to ${next?.start ?: end}.$leaves" else "Walk $far to ${next?.start ?: end}.$leaves"
+                    val instruction = stage.via.trimEnd('.').ifEmpty { "Walk $far to ${next?.start ?: end}" }
+                    val words = "${if (i == 0) "Leave now. " else ""}$instruction.$leaves"
                     if (i > 0 || !isOut) add(Cue("walk ${stage.foot} ${next?.keys}", Detail.Steps, stage.depart, stage.depart + FRESH, words))
                 }
                 is Stage.Ride -> addAll(itinerary.cues(i, stage, stages.getOrNull(i - 1)?.arrive, now))
@@ -115,6 +116,7 @@ private fun left(
 /** What follows the ride at [i]. */
 private fun Itinerary.after(i: Int): String {
     val walk = stages.getOrNull(i + 1) as? Stage.Walk
+    if (walk != null && walk.via.isNotEmpty()) return " ${walk.via.trimEnd('.')}."
     val next = stages.getOrNull(if (walk == null) i + 1 else i + 2) as? Stage.Ride
     val far = walk?.let { "walk ${some(walkMinutes(it.arrive - it.depart).toInt(), "minute")}" }
     return when {

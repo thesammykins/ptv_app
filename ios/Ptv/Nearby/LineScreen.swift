@@ -73,7 +73,7 @@ struct LineScreen: View {
             // The map moves to show the ride, and the stop has to stay in what's left of the sheet.
             .onChange(of: off) { if let off { Task { try? await Task.sleep(for: .milliseconds(350)); withAnimation(.smooth) { list.scrollTo(StopRow.stop(off), anchor: .center) } } } }
         }
-        .safeAreaBar(edge: .bottom) { if off != nil, screens.height != .low { GoButton(act: go).disabled(isGoing) } }
+        .safeAreaBar(edge: .bottom) { if off != nil, screens.height != .low { GoButton { isGoing = true }.disabled(isGoing) } }
         .toolbar {
             ToolbarItem(placement: .principal) { LineTitle(line: line, toward: isLarge || line.isLong ? nil : toward, isCut: $isCut).id(screens.path.count) }
             ToolbarItem(placement: .topBarTrailing) { FollowButton(watcher: parts.watcher, line: near.line, spot: away ?? here, seen: near.notices.map(\.id)) }
@@ -83,6 +83,7 @@ struct LineScreen: View {
         .onChange(of: way?.direction) { (chosen, offAt) = (best?.ride, nil) }
         .task(id: due?.ride) { await load() }
         .task(id: Chosen(ride: due?.ride, off: off)) { await draw() }
+        .modifier(BoardCheck(parts: parts, planner: planner, screens: screens, selection: boardingRide, checking: $isGoing, here: (way?.metres ?? far) < far ? here : nil))
     }
 
     /// Where to get on, such as `Platform 2` or `Gold St, 2 min walk`.
@@ -156,16 +157,9 @@ struct LineScreen: View {
         sights = Sights(about: "\(near.line.id) \(way?.direction ?? 0) \(off ?? 0)", line: line, track: track, ends: off != nil, names: [stopName(way?.stop ?? ""), off.map { stopName(calls[$0].name) } ?? ""], rides: due.map { [$0.ride] } ?? [], seen: seen, rider: rider, look: look)
     }
 
-    private func go() {
-        guard let way, let due, let off else { return }
-        let ride = RideKey(trip: due.ride.trip, day: due.ride.day, on: due.ride.on, off: due.ride.on + off, stay: due.ride.stay)
-        isGoing = true
-        Task {
-            defer { isGoing = false }
-            guard let trip = try? await parts.board(ride, from: way.metres < far ? here : nil, planner) else { return }
-            parts.follower.start(trip)
-            screens.show(.way)
-        }
+    private var boardingRide: RideKey? {
+        guard let due, let off else { return nil }
+        return RideKey(trip: due.ride.trip, day: due.ride.day, on: due.ride.on, off: due.ride.on + off, stay: due.ride.stay)
     }
 }
 

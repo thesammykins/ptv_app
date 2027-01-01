@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// The rider's keys and places, and what the app has to work with.
 struct SettingsSheet: View {
@@ -44,7 +45,19 @@ struct SettingsSheet: View {
                         }
                     }
                 }
-                Section { NavigationLink { SpeechPage(choice: parts.speech, voice: parts.voice) } label: { LabeledContent(spokenDirections, value: parts.speech.usual.detail.label) } }
+                Section {
+                    NavigationLink { SpeechPage(choice: parts.speech, voice: parts.voice) } label: { LabeledContent(spokenDirections, value: parts.speech.usual.detail.label) }
+                    Toggle(isOn: Binding(get: { parts.stepFree }, set: {
+                        parts.stepFree = $0
+                        WidgetCenter.shared.reloadTimelines(ofKind: "trip")
+                    })) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Step-free trips")
+                            Text("Avoid stairs at stations and steps when getting on or off. Connie asks before showing trips if PTV hasn’t confirmed access.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section {
                     LabeledContent {
                         Text("Until \(dayAndMonth(opened.lastDay))")

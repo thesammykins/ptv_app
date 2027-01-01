@@ -20,6 +20,7 @@ import com.sammykins.ptv.search.Addresses
 import com.sammykins.ptv.search.PhoneAddresses
 import com.sammykins.ptv.search.Recents
 import com.sammykins.ptv.server.Server
+import com.sammykins.ptv.settings.StepFree
 import com.sammykins.ptv.timetable.PhoneInternet
 import com.sammykins.ptv.timetable.Published
 import com.sammykins.ptv.timetable.Timetables
@@ -66,8 +67,9 @@ class Parts(
     val compass: Compass,
     /** Unix time. */
     val now: () -> Long,
+    val stepFree: StepFree,
 ) {
-    val follower = Follower(timetables, streets, now)
+    val follower = Follower(timetables, streets, now) { stepFree.enabled.value }
 
     companion object {
         fun of(app: Application): Parts {
@@ -86,8 +88,9 @@ class Parts(
             val saved = Saved(app)
             val tiles = Tiles(File(app.cacheDir, "map"))
             val streets = Streets(tiles)
-            val widgets = Widgets(Means(app, timetables, feeds, whereabouts, now), saved, streets)
-            return Parts(key, timetableKey, server, feeds, timetables, whereabouts, Recents(app), saved, follows, watcher, push, widgets, PhoneAddresses(app), tiles, streets, SpeechChoice(app), Compass(app), now)
+            val stepFree = StepFree(app)
+            val widgets = Widgets(Means(app, timetables, feeds, whereabouts, now), saved, streets) { stepFree.enabled.value }
+            return Parts(key, timetableKey, server, feeds, timetables, whereabouts, Recents(app), saved, follows, watcher, push, widgets, PhoneAddresses(app), tiles, streets, SpeechChoice(app), Compass(app), now, stepFree)
         }
     }
 }

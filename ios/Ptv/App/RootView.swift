@@ -137,6 +137,7 @@ private struct Rooms: View {
             guard screens.ended != nil, (try? await Task.sleep(for: .seconds(8))) != nil else { return }
             withAnimation(.move) { screens.ended = nil }
         }
+        .onChange(of: parts.stepFree) { screens.ended = nil }
         // Lines from the last timetable mean nothing to this one.
         .onChange(of: ObjectIdentifier(planner)) { screens.nearby = nil }
         .onChange(of: following == nil) {

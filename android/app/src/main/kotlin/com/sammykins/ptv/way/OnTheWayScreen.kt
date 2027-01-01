@@ -46,6 +46,7 @@ import com.sammykins.ptv.map.Sights
 import com.sammykins.ptv.nearby.rememberAsk
 import com.sammykins.ptv.planner.Foot
 import com.sammykins.ptv.planner.Line
+import com.sammykins.ptv.trips.AccessWarning
 import com.sammykins.ptv.trips.Itinerary
 import com.sammykins.ptv.trips.Stage
 import com.sammykins.ptv.trips.StageList
@@ -102,6 +103,7 @@ fun OnTheWayScreen(
     onOther: () -> Unit,
 ) {
     val now = rememberNow(parts.now)
+    val stepFree by parts.stepFree.enabled.collectAsStateWithLifecycle()
     val trip = following.itinerary
     val step = following.stepAt(now, LocalClock.current)
     val ride = trip.rides.firstOrNull { now < it.arrive }
@@ -133,6 +135,10 @@ fun OnTheWayScreen(
             }
             Column(Modifier.weight(1f).arrives(1).padding(horizontal = 10.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).verticalScroll(scroll)) {
                 if (!room.tall) Box(Modifier.bleeds(10.dp)) { head() }
+                if (trip.unknown.isNotEmpty()) AccessWarning(trip.unknown, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                if (stepFree && following.noStepFreeWay) {
+                    Text("No confirmed step-free alternative found", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.warning, style = Type.body)
+                }
                 if (walk != null) {
                     val goal = ride?.from?.name ?: trip.bused?.from ?: following.destination
                     val gone = if (sights?.rider == null) walk.metres * (now - stage.depart) / (stage.arrive - stage.depart) else walk.place(sights.rider)?.first ?: 0.0
@@ -163,7 +169,7 @@ fun OnTheWayScreen(
                     if (it.detail == Detail.Turns) ask()
                 }
             }
-            if (!step.arrived && following.ways(now).size > 1) SideButton("Other ways", Modifier.arrives(1), onOther)
+            if (!step.arrived && following.ways(now, stepFree).size > 1) SideButton("Other ways", Modifier.arrives(1), onOther)
             Box(Modifier.arrives(1)) { SideButton(if (step.arrived) "Done" else "End trip", Modifier.travels(ACT, null, above = 3f), if (step.arrived) onDone else onEnd) }
         }
     }

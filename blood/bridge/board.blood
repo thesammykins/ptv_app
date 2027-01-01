@@ -3,6 +3,7 @@ namespace ptvbridge
 /// A service that the rider picked from a line, with where they get on and off.
 @derive(std.Json)
 struct Board {
+    step_free: bool = false
     ride: RideKey
     here: Option<Here> = .None
     now: i64
@@ -12,6 +13,7 @@ struct Board {
 
 @derive(std.Json)
 struct Boarded {
+    unknown: str = ""
     trip: Trip
     /// Where they get off.
     to: PlaceRow
@@ -21,11 +23,16 @@ fn board(mut t: ptv.pack.Timetable, zone: time.TimeZone, b: Board) -> str needs 
     let .Some(r) = b.ride.ride(t, zone) else { return refused("that service isn't in this timetable") }
     let calls = ptv.lookup.calls(t, r.trip)
     let .Some(to) = t.net.places.find_index({ p => p.stops.contains(calls[r.off].stop) }) else { return refused("that stop has no name") }
+    let paths = ptv.plan.Paths.new(t, if b.step_free { .StepFree } else { .Any })
+    if b.step_free && !can_board(t, paths, r.trip, calls[r.on].stop, calls[r.off].stop) {
+        paths = ptv.plan.Paths.new(t, .Unconfirmed)
+        if !can_board(t, paths, r.trip, calls[r.on].stop, calls[r.off].stop) { return refused("This trip isn’t step-free.") }
+    }
     let legs: Vec<ptv.plan.Leg> = []
     if b.here is .Some(h) {
         // The way in that gets the rider to the platform first.
         let best: Option<(u32, u64, u32)> = .None
-        for (door, inside) in doors_of(t, calls[r.on].stop, false) {
+        for (door, inside) in doors_of(t, calls[r.on].stop, false, paths) {
             let .Some(p) = t.net.stops[door].at else { continue }
             let outdoors = along_streets(ptv.pack.distance(point(h), p))
             if best is .None || (best is .Some(least) && outdoors + inside < least.0) { best = .Some((outdoors + inside, door, inside)) }
@@ -39,5 +46,11 @@ fn board(mut t: ptv.pack.Timetable, zone: time.TimeZone, b: Board) -> str needs 
     let news = ptv.trips.Bulletin { heard: ptv.realtime.Heard { feeds: [] }, notices: alerts(t, zone, [], b.now) }
     let buses = bus_lines_on(t, legs)
     news.heard.listen(mut t, zone, [ptv.lookup.route_of(t, r.trip).mode], { x => hear(x, buses) })
-    std.json.encode(Boarded { trip: trip(t, zone, news, news.about(t, zone, journey_of(legs)), b.here, .None), to: place_row(t.net, to) })
+    let c = news.about(t, zone, journey_of(legs))
+    let unknown = if paths.access == .Unconfirmed || (b.step_free && news.on(c).any({ n => access_notice(t, n, c) })) { unchecked(t, news, [c.clone()]) } else { "" }
+    std.json.encode(Boarded { trip: trip(t, zone, news, c, b.here, .None, paths), to: place_row(t.net, to), unknown })
+}
+
+fn can_board(t: ptv.pack.Timetable, paths: ptv.plan.Paths, vehicle: u64, on: u64, off: u64) -> bool {
+    paths.access.allows(t.vehicle_access(vehicle)) && !doors_of(t, on, false, paths).is_empty() && !doors_of(t, off, true, paths).is_empty()
 }

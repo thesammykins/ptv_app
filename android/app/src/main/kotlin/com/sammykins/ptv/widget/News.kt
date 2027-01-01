@@ -74,8 +74,9 @@ data class TripNews(
     override val here: Here?,
     val ways: Map<Label, TripsTo>,
     override val live: Boolean,
+    val stepFree: Boolean = false,
 ) : News {
-    override fun isSpent(now: Long) = ways.values.any { it.isSpent(now) }
+    override fun isSpent(now: Long) = ways.values.any { it.isSpent(now, stepFree) }
 }
 
 @Serializable
@@ -86,9 +87,11 @@ data class TripsTo(
     val trips: Trips,
 ) {
     /** Those that the rider can still set out for. */
-    fun ahead(now: Long): List<Itinerary> = listOfNotNull(trips.bused?.let { Itinerary(it, now) }) + trips.trips.map { Itinerary(it) }.filter { it.depart > now - 30 }
+    fun ahead(now: Long, stepFree: Boolean): List<Itinerary> =
+        if (stepFree && trips.unknown != "") emptyList()
+        else listOfNotNull(trips.bused?.let { Itinerary(it, now) }) + trips.trips.map { Itinerary(it) }.filter { it.depart > now - 30 }
 
-    fun isSpent(now: Long) = trips.trips.isNotEmpty() && ahead(now).isEmpty()
+    fun isSpent(now: Long, stepFree: Boolean) = (!stepFree || trips.unknown == "") && trips.trips.isNotEmpty() && ahead(now, stepFree).isEmpty()
 
     fun timetabled() = copy(trips = trips.copy(trips = trips.trips.map { trip -> trip.copy(legs = trip.legs.map { it.copy(ride = it.ride?.copy(late = null)) }) }))
 }

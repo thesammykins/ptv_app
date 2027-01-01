@@ -71,7 +71,7 @@ final class Planner: Sendable {
     func calls(_ ride: RideKey) async throws -> [Call] { try await (ask(Question(calls: ride)) as Calls).calls }
 
     /// The trip for someone at `here` who picked this service and where to get off it.
-    func board(_ ride: RideKey, here: Here?, now: Int, walked: Int?) async throws -> Boarded { try await ask(Question(board: Board(ride: ride, here: here, now: now, walked: walked))) }
+    func board(_ ride: RideKey, here: Here?, now: Int, walked: Int?, stepFree: Bool = false) async throws -> Boarded { try await ask(Question(board: Board(ride: ride, here: here, now: now, walked: walked, stepFree: stepFree))) }
 
     func plan(_ plan: Plan) async throws -> Trips {
         var plan = plan
@@ -80,8 +80,8 @@ final class Planner: Sendable {
     }
 
     /// How the trip that the rider is on to `place` is running, and `others` that they could change to.
-    func follow(_ trip: Trip, to place: Place, now: Int, others: [Trip], walked: [Walked]) async throws -> Followed {
-        try await ask(Question(follow: Follow(legs: trip.sent, to: place.id, there: place.spot, now: now, others: others.map(\.sent), shared: shared(), walked: walked)))
+    func follow(_ trip: Trip, to place: Place, now: Int, others: [Trip], walked: [Walked], stepFree: Bool = false) async throws -> Followed {
+        try await ask(Question(follow: Follow(legs: trip.sent, to: place.id, there: place.spot, now: now, others: others.map(\.sent), shared: shared(), walked: walked, stepFree: stepFree)))
     }
 
     /// Where rides go on a map.
